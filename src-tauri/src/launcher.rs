@@ -1697,9 +1697,10 @@ fn parse_repo(link: &str) -> Option<String> {
     (ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
 }
 
-/// The list: LinkoArts build, and nothing else. Nothing is asked of any server for it.
+/// The list: LinkoArts build, and the base it grew from to compare it with. Nothing is asked of
+/// any server for the list itself.
 fn fetch_projects() -> Result<Vec<Project>, String> {
-    Ok(vec![linko::project()])
+    Ok(vec![linko::project(), linko::base_project()])
 }
 
 /// Runs a spawned program without a console window opening (Windows).

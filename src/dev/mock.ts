@@ -127,6 +127,19 @@ function project(locale: string): Project {
   }
 }
 
+/** The base, listed beside the build to compare the two. */
+function base(): Project {
+  return {
+    ...other(),
+    name: "VIctory-NVIDIA",
+    repo: "trustno1-coder/VIctory-NVIDIA",
+    owner: "trustno1-coder",
+    summary: "VIctory on NVIDIA by trustno1-coder: the base LinkoArts build grew from, here to compare the two on your own PC.",
+    custom: false,
+    web_url: "https://github.com/trustno1-coder/VIctory-NVIDIA",
+  }
+}
+
 /** A build the player added by link, as the launcher lists it. */
 function other(): Project {
   return {
@@ -170,7 +183,7 @@ function snapshot(): Snapshot {
     locale,
     notice_accepted: state.notice,
     brand: { name: "LinkoArts Launcher", team: "LinkoArts", site: `https://github.com/${REPO}`, site_label: `github.com/${REPO}`, source: "https://github.com/linkoovosh/LinkoArts-build/tree/launcher", platform: "windows" },
-    list: { status: "ready", error: null, items: [project(locale)] },
+    list: { status: "ready", error: null, items: [project(locale), base()] },
     custom: state.other ? [other()] : [],
     selected: state.selected,
     settings: {

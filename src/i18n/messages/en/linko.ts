@@ -126,7 +126,7 @@ export default {
     imported: "From a ZIP",
     byLink: "Added by link",
     local: "On this PC",
-    otherTitle: "For builds you added",
+    otherTitle: "For the other builds",
     otherDescription: "LinkoArts build does not use these: it brings its own settings, chosen on its Mode tab.",
   },
 } as const

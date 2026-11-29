@@ -6,6 +6,14 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.1.2
+
+### New
+- **VIctory-NVIDIA in the list:** the base LinkoArts build grew from (trustno1-coder/VIctory-NVIDIA) is listed beside it, for anyone who wants to compare the two on their own PC. Install downloads its source with Git and builds it on the PC with Rust, as VILauncher does; it is played with its own settings and its own F1 menu. Its saves and shader cache are its own; a save of LinkoArts build can be copied to it from the save picker.
+
+### Not checked yet
+- VIctory-NVIDIA was not installed, built or played through this version: that path is VILauncher's code, unchanged.
+
 ## 0.1.1
 
 ### New

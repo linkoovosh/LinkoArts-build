@@ -74,7 +74,7 @@ function Builds() {
     if (working) return <><Spinner className="size-3 text-accent-fg" /> {shortStage(working.stage_kind, working.stage)}</>
     if (p.update) return t("linko.builds.update")
     if (!p.installed) return t("linko.builds.notInstalled")
-    return p.kind === "zip" ? t("linko.builds.imported") : p.kind === "local" ? t("linko.builds.local") : p.kind === "git" ? t("linko.builds.byLink") : t("linko.builds.installed")
+    return p.kind === "zip" ? t("linko.builds.imported") : p.kind === "local" ? t("linko.builds.local") : p.custom ? t("linko.builds.byLink") : t("linko.builds.installed")
   }
   return (
     <section aria-label={t("linko.builds.title")}>

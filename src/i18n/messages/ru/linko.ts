@@ -126,7 +126,7 @@ export default {
     imported: "Из ZIP",
     byLink: "Добавлен по ссылке",
     local: "С этого ПК",
-    otherTitle: "Для добавленных билдов",
+    otherTitle: "Для остальных билдов",
     otherDescription: "LinkoArts build этим не пользуется: у него свои настройки, они выбираются на его вкладке «Режим».",
   },
 } as const

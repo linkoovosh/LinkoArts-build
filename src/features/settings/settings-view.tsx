@@ -32,7 +32,7 @@ export function SettingsView() {
   const [env, setEnv] = useDraft(s.extra_env, (v) => void run({ type: "set_settings", patch: { extra_env: v } }))
   const busy = snap.job.running || snap.active_builds > 0
   // Builds the player added: only they use the launcher's own graphics, tools and defaults.
-  const hasOther = snap.custom.length > 0
+  const hasOther = snap.custom.length > 0 || snap.list.items.some((p) => p.kind !== "release")
   const u = snap.updater
   return (
     <div className="h-full overflow-y-auto">

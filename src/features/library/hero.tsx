@@ -34,7 +34,7 @@ export function Hero({ project: p }: { project: Project }) {
   const alias = useAlias()(p)
   const playing = useStore((s) => s.snap!.job.running && s.snap!.job.stage_kind === "playing")
   // i18n-ignore: the maker's name
-  const source = p.kind === "release" ? "LinkoArts" : p.kind === "zip" ? t("library.hero.imported") : p.kind === "local" ? t("linko.builds.local") : t("library.hero.addedByLink")
+  const source = p.kind === "release" ? "LinkoArts" : p.kind === "zip" ? t("library.hero.imported") : p.kind === "local" ? t("linko.builds.local") : p.custom ? t("library.hero.addedByLink") : (p.owner ?? p.repo)
   const lead = screenshot ? null : leadSentence(p.summary)
   return (
     <section className="relative isolate shrink-0" style={{ minHeight: "clamp(360px, 50vh, 520px)" }}>

@@ -6,9 +6,10 @@ This file says what was changed, as the licence asks. The changes were made on 2
 
 ## One build in place of a library, and builds the player adds
 
-- The project list is no longer read from VIPortLive or PortWatch. It holds one fixed entry,
-  LinkoArts build (`linkoovosh/LinkoArts-build`), and nothing is asked of any server for it
-  (`src-tauri/src/launcher.rs`, `fetch_projects`).
+- The project list is no longer read from VIPortLive or PortWatch. It holds two fixed entries:
+  LinkoArts build (`linkoovosh/LinkoArts-build`) and, since 0.1.2, the base it grew from
+  (`trustno1-coder/VIctory-NVIDIA`, an ordinary Git project of the launcher) to compare it with.
+  Nothing is asked of any server for the list (`src-tauri/src/launcher.rs`, `fetch_projects`).
 - New module `src-tauri/src/launcher/linko.rs`:
   - **Install and update** download `LinkoArts-build.zip` from the newest release of the build's
     repository (pre-releases included), check its size and SHA-256 against what GitHub's API gives,

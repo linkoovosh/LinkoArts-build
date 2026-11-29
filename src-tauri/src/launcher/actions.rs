@@ -1535,6 +1535,13 @@ fn saves_list(project: &Project) -> Value {
             }
         }
     }
+    if !linko::is(&project.repo) {
+        if let Some(path) = saves::save_folder(&super::project_data(linko::REPO)) {
+            if !other_builds.iter().any(|(_, other)| *other == path) {
+                other_builds.push((linko::NAME.to_owned(), path));
+            }
+        }
+    }
     other_builds.sort();
     let mut favorites = Vec::new();
     for entry in std::fs::read_dir(&checkpoint_root)
