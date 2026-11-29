@@ -22,7 +22,7 @@ const MAX_BYTES: u64 = 64 * 1024 * 1024;
 #[cfg(not(windows))]
 const MAX_BYTES: u64 = 400 * 1024 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Release {
     pub tag_name: String,
     #[serde(default)]
@@ -40,7 +40,7 @@ impl Release {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Asset {
     name: String,
     size: u64,
@@ -72,6 +72,9 @@ pub struct Updater {
     pub state: State,
     pub restart_requested: bool,
     pub restart_error: Option<String>,
+    /// The newer release the last check found, kept while it downloads, once it is ready and
+    /// after a failed download: the window names it in each of those, and Update tries it again.
+    pub release: Option<Release>,
     result: Option<Receiver<Result<State, String>>>,
 }
 
@@ -87,6 +90,16 @@ impl Updater {
             }
         };
         self.result = None;
+        self.keep_release();
+    }
+
+    /// Keeps the release a check found; forgets it when the check says this version is current.
+    fn keep_release(&mut self) {
+        match &self.state {
+            State::Available(release) => self.release = Some(release.clone()),
+            State::Current => self.release = None,
+            _ => {}
+        }
     }
 
     pub fn check(&mut self, ctx: &Ctx) {
@@ -95,9 +108,13 @@ impl Updater {
         self.start(ctx, State::Checking, check_release);
     }
 
+    /// Downloads the release found: from "available", or again after a failed download.
+    /// Anything else (a download already running, one ready) is left as it is.
     pub fn download(&mut self, ctx: &Ctx) {
-        let State::Available(release) = std::mem::take(&mut self.state) else {
-            return;
+        let release = match (&self.state, &self.release) {
+            (State::Available(release), _) => release.clone(),
+            (State::Failed(_), Some(release)) => release.clone(),
+            _ => return,
         };
         self.restart_requested = true;
         self.restart_error = None;
@@ -539,6 +556,36 @@ fn the_newest_launcher_release_is_found_among_the_builds_releases() {
     assert_eq!(version, [0, 1, 10]);
     assert_eq!(found.shown(), "v0.1.10");
     assert!(newest(vec![release("v0.11", false, "LinkoArts-build.zip")]).is_none());
+}
+
+#[cfg(test)]
+fn release_fixture(tag: &str) -> Release {
+    Release {
+        tag_name: tag.into(),
+        draft: false,
+        assets: Vec::new(),
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_release_found_is_kept_through_its_download_and_a_failure() {
+    let mut updater = Updater {
+        state: State::Available(release_fixture("v9.0.0")),
+        ..Updater::default()
+    };
+    updater.keep_release();
+    // A download that fails keeps the release, so the window still names it.
+    updater.state = State::Failed("offline".into());
+    updater.keep_release();
+    assert_eq!(
+        updater.release.as_ref().map(|r| r.tag_name.as_str()),
+        Some("v9.0.0")
+    );
+    // A later check that finds this version current forgets it.
+    updater.state = State::Current;
+    updater.keep_release();
+    assert!(updater.release.is_none());
 }
 
 #[cfg(test)]
