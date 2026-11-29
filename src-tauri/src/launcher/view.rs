@@ -757,6 +757,34 @@ impl App {
         installed
     }
 
+    /// What the player changed in LinkoArts build's F1 menu and is the launcher's own to keep
+    /// (DLSS, frame generation, the frame-rate cap, the panel, the mouse) becomes the launcher's
+    /// setting and leaves the menu's file; the runner's switches stay in the file and are set at
+    /// every start (`linko::environment`). Not while a game runs: the runner writes the file then.
+    fn take_f1_menu(&mut self) {
+        if self.job.lock().unwrap().running {
+            return;
+        }
+        let file = linko::menu_file();
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            return;
+        };
+        let choices = linko::menu_choices(&text, self.saved.linko_mode);
+        if !choices.folded {
+            return;
+        }
+        // The file first: left as it was, the same choices would be taken again at every look,
+        // over what the player set in the window since.
+        let written = if choices.switches.is_empty() {
+            std::fs::remove_file(&file)
+        } else {
+            std::fs::write(&file, &choices.rest)
+        };
+        if written.is_ok() {
+            self.saved.linko_mode = choices.mode.checked();
+        }
+    }
+
     /// What background work finished since the last look.
     fn tick(&mut self) {
         self.updater.poll();
@@ -766,6 +794,7 @@ impl App {
             self.apply_job_results(&job);
         }
         self.apply_job_results(&self.job.clone());
+        self.take_f1_menu();
         let found = {
             let mut finding = self.finding.lock().unwrap();
             if matches!(*finding, Some(Some(_))) {

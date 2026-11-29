@@ -6,6 +6,18 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.1.4
+
+### Fixed
+- **What is changed in the game's F1 menu is kept.** The runner saved every change of its F1 menu to a file, and the launcher never read it, so the next start was as before. Now the launcher gives the runner a file of its own for the menu and reads it at every start:
+  - DLSS, frame generation, the frame-rate cap, the numbers panel and the mouse capture become the launcher's own settings (the Mode tab shows them once the game is closed), and the menu in the game shows what is really on;
+  - every other line of the menu (the light estimate, the fog cap, the water light and the rest of the runner's switches) is set again at each start, over the build's own settings; the start's log names them, and the menu's RESET line takes them back;
+  - frame generation turned off in the menu stays ready, so F6 still turns it on in the game.
+- The menu's lines this build has no like of (Series X and its picture sizes, the frame-generation type, the downloaded frame-generation mod) change nothing.
+
+### Not checked yet
+- This version was not built or run on the author's PC (its memory is being checked): GitHub built it and ran its tests. The F1 menu itself was not looked at in a game with it.
+
 ## 0.1.3
 
 ### Fixed

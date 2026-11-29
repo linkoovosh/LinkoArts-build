@@ -184,6 +184,140 @@ impl Mode {
     }
 }
 
+/// The file the build's F1 menu saves a change in (the runner is told by `VICTORY_MENU_FILE`).
+/// The launcher's own, in its notes on the build: what another launcher's menu saved (in
+/// `%LOCALAPPDATA%\victory`) is not taken for this build's, and an update of the build keeps it.
+pub(crate) fn menu_file() -> PathBuf {
+    project_state(REPO).join("f1-menu.txt")
+}
+
+/// What the F1 menu's file holds, told apart.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct MenuChoices {
+    /// The mode with the launcher's own choices among them put in (DLSS, frame generation, the
+    /// frame-rate cap, the panel, the mouse).
+    pub mode: Mode,
+    /// The runner's switches: set to the value, or (an empty one) taken away.
+    pub switches: Vec<(String, String)>,
+    /// The file's text with the switches alone: what stays in it.
+    pub rest: String,
+    /// Whether the file held more than switches, and is to be written again as `rest`.
+    pub folded: bool,
+}
+
+/// Names in the F1 menu's file that are not switches for the runner: the launcher's own
+/// choices (which it turns into switches itself), what only the base's own launcher acts on
+/// (the frame-generation mod it downloads), and the folders the launcher alone decides.
+fn menu_is_launchers(name: &str) -> bool {
+    name.starts_with("VICTORY_MENU_")
+        || matches!(
+            name,
+            "VICTORY_PANEL"
+                | "VICTORY_MOUSE_CAPTURE"
+                | "VICTORY_MFG_UNLOCKER"
+                | "VICTORY_FORCE_MFG_RTX40"
+                | "VICTORY_CACHE_DIR"
+                | "VICTORY_DATA_DIR"
+                | "VICTORY_STREAMLINE_DIR"
+                | "VICTORY_HOME"
+        )
+}
+
+/// Reads the F1 menu's file (`VICTORY_NAME=value` lines; the runner writes one for every
+/// setting changed in the menu) over `mode`.
+pub(crate) fn menu_choices(text: &str, mode: Mode) -> MenuChoices {
+    let mut choices = MenuChoices {
+        mode,
+        ..MenuChoices::default()
+    };
+    for line in text.lines() {
+        let line = line.trim();
+        if line.starts_with('#') {
+            // Its heading stays.
+            choices.rest.push_str(line);
+            choices.rest.push_str("\r\n");
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        let (name, value) = (name.trim(), value.trim());
+        if !name.starts_with("VICTORY_") || !script_preset::is_switch_name(name) {
+            continue;
+        }
+        if !menu_is_launchers(name) {
+            choices.rest.push_str(name);
+            choices.rest.push('=');
+            choices.rest.push_str(value);
+            choices.rest.push_str("\r\n");
+            choices.switches.push((name.to_owned(), value.to_owned()));
+            continue;
+        }
+        choices.folded = true;
+        match name {
+            "VICTORY_MENU_DLSS" => {
+                choices.mode.dlss = match value {
+                    "off" => Dlss::Off,
+                    // The build has no DLAA: its sharpest mode instead.
+                    "quality" | "dlaa" => Dlss::Quality,
+                    "balanced" => Dlss::Balanced,
+                    "performance" => Dlss::Performance,
+                    _ => choices.mode.dlss,
+                };
+            }
+            // Turned off in the menu it stays ready, so that F6 still turns it on in the game.
+            "VICTORY_MENU_FRAMEGEN" => {
+                choices.mode.framegen = match (value.parse::<u32>(), choices.mode.framegen) {
+                    (Ok(0), FrameGen::On) => FrameGen::Keys,
+                    (Ok(0), other) => other,
+                    (Ok(_), _) => FrameGen::On,
+                    (Err(_), other) => other,
+                };
+            }
+            // The menu's "none" is a cap of 1000.
+            "VICTORY_MENU_FPS" => {
+                if let Ok(cap) = value.parse::<u32>() {
+                    choices.mode.fps_cap = if cap >= 1000 { 0 } else { cap };
+                }
+            }
+            "VICTORY_PANEL" => choices.mode.panel = value == "1",
+            "VICTORY_MOUSE_CAPTURE" => choices.mode.mouse = value == "1",
+            // The console and its picture size (the build is Series S, sized by the DLSS mode),
+            // and the rest of the list above: not this build's to change.
+            _ => {}
+        }
+    }
+    choices
+}
+
+/// What the F1 menu shows as the launcher's own choices: it reads them from these variables,
+/// so they are given what the start really sets.
+fn menu_shown(mode: &Mode, settings: &BTreeMap<String, String>) -> Vec<(&'static str, String)> {
+    let dlss = settings
+        .get("VICTORY_DLSS_MODE")
+        .filter(|_| settings.get("VICTORY_DLSS").is_some_and(|on| on == "1"))
+        .map_or("off", String::as_str);
+    let size = match dlss {
+        "balanced" => "626",
+        "performance" => "540",
+        _ => "720",
+    };
+    let generated = settings
+        .get("VICTORY_FRAMEGEN_X")
+        .map_or("0", String::as_str);
+    let cap = if mode.fps_cap == 0 {
+        1000
+    } else {
+        mode.fps_cap
+    };
+    vec![
+        ("VICTORY_MENU_DLSS", dlss.to_owned()),
+        ("VICTORY_MENU_S_RES", size.to_owned()),
+        ("VICTORY_MENU_FRAMEGEN", generated.to_owned()),
+        ("VICTORY_MENU_FPS", cap.to_string()),
+    ]
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 struct LeaveOut {
     #[serde(default)]
@@ -481,6 +615,14 @@ pub(crate) fn environment(
         }
         return Ok(notes);
     }
+    // What the player changed in the F1 menu: the launcher's own choices among it go over the
+    // mode here (the window takes them into its settings as well, `App::take_f1_menu`), and
+    // the runner's switches are set below.
+    let menu = menu_choices(
+        &std::fs::read_to_string(menu_file()).unwrap_or_default(),
+        *mode,
+    );
+    let mode = &menu.mode;
     let nvidia = nvidia_dir();
     let ready = nvidia_ready();
     let nvidia_text = nvidia.display().to_string();
@@ -507,6 +649,35 @@ pub(crate) fn environment(
     }
     for (name, value) in &settings {
         command.env(name, value);
+    }
+    // The F1 menu: what it shows as chosen, where it saves a change, and the switches changed
+    // in it earlier, over the build's own.
+    for (name, value) in menu_shown(mode, &settings) {
+        command.env(name, value);
+    }
+    let _ = std::fs::create_dir_all(project_state(REPO));
+    command.env("VICTORY_MENU_FILE", menu_file());
+    for (name, value) in &menu.switches {
+        if value.is_empty() {
+            command.env_remove(name);
+        } else {
+            command.env(name, value);
+        }
+    }
+    if !menu.switches.is_empty() {
+        notes.push(format!(
+            "Changed in the F1 menu and kept, over the build's own settings ({}): {}. The menu's RESET line takes them back.",
+            menu.switches.len(),
+            menu.switches
+                .iter()
+                .map(|(name, value)| if value.is_empty() {
+                    format!("{name} unset")
+                } else {
+                    format!("{name}={value}")
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
     }
     let data = project_data(REPO);
     let _ = std::fs::create_dir_all(&data);
@@ -1041,6 +1212,111 @@ mod tests {
         assert_eq!(interval(60), "16667");
         // 7812.5: PowerShell rounds a half to the even number.
         assert_eq!(interval(128), "7812");
+    }
+
+    #[test]
+    fn what_the_f1_menu_saved_is_told_apart() {
+        let heading = "# Saved by the F1 menu; applied over the play settings at every start (an empty value: unset).";
+        let text = format!(
+            "{heading}\r\nVICTORY_MENU_DLSS=performance\r\nVICTORY_MENU_S_RES=540\r\nVICTORY_AMBIENT=1\r\nVICTORY_MENU_FRAMEGEN=2\r\nVICTORY_MENU_FPS=60\r\nVICTORY_PANEL=0\r\nVICTORY_WATER_LIGHT=\r\nVICTORY_MFG_UNLOCKER=1\r\nnot a line\r\n"
+        );
+        let choices = menu_choices(&text, Mode::default());
+        assert_eq!(
+            choices.mode,
+            Mode {
+                dlss: Dlss::Performance,
+                framegen: FrameGen::On,
+                fps_cap: 60,
+                panel: false,
+                ..Mode::default()
+            }
+        );
+        assert_eq!(
+            choices.switches,
+            vec![
+                ("VICTORY_AMBIENT".to_owned(), "1".to_owned()),
+                ("VICTORY_WATER_LIGHT".to_owned(), String::new()),
+            ]
+        );
+        assert!(choices.folded);
+        assert_eq!(
+            choices.rest,
+            format!("{heading}\r\nVICTORY_AMBIENT=1\r\nVICTORY_WATER_LIGHT=\r\n")
+        );
+        // What stays in the file is switches alone: nothing more to take from it.
+        let again = menu_choices(&choices.rest, choices.mode);
+        assert!(!again.folded);
+        assert_eq!(again.mode, choices.mode);
+        assert_eq!(again.switches, choices.switches);
+    }
+
+    #[test]
+    fn the_f1_menus_choices_the_build_has_no_like_of_change_nothing() {
+        let on = Mode {
+            framegen: FrameGen::On,
+            ..Mode::default()
+        };
+        // Turned off in the menu, frame generation stays ready for F6.
+        let off = "VICTORY_MENU_FRAMEGEN=0";
+        assert_eq!(menu_choices(off, on).mode.framegen, FrameGen::Keys);
+        assert_eq!(
+            menu_choices(off, Mode::default()).mode.framegen,
+            FrameGen::Off
+        );
+        let capped = Mode {
+            fps_cap: 60,
+            ..Mode::default()
+        };
+        assert_eq!(
+            menu_choices("VICTORY_MENU_FPS=1000", capped).mode.fps_cap,
+            0
+        );
+        assert_eq!(
+            menu_choices("VICTORY_MENU_DLSS=dlaa", Mode::default())
+                .mode
+                .dlss,
+            Dlss::Quality
+        );
+        // No Series X, and no folder of the launcher's from a file.
+        let other = menu_choices(
+            "VICTORY_MENU_CONSOLE=series-x\nVICTORY_DATA_DIR=C:\\elsewhere\nVICTORY_MENU_DLSS=8k",
+            Mode::default(),
+        );
+        assert_eq!(other.mode, Mode::default());
+        assert!(other.switches.is_empty());
+        assert!(other.folded);
+        assert!(other.rest.is_empty());
+    }
+
+    #[test]
+    fn the_f1_menu_is_shown_what_the_start_sets() {
+        let manifest = Manifest::builtin();
+        let mode = Mode {
+            dlss: Dlss::Performance,
+            framegen: FrameGen::Keys,
+            fps_cap: 60,
+            ..Mode::default()
+        };
+        let shown = menu_shown(&mode, &manifest.settings(&mode, Some("D:\\nvidia")));
+        assert_eq!(
+            shown,
+            vec![
+                ("VICTORY_MENU_DLSS", "performance".to_owned()),
+                ("VICTORY_MENU_S_RES", "540".to_owned()),
+                ("VICTORY_MENU_FRAMEGEN", "0".to_owned()),
+                ("VICTORY_MENU_FPS", "60".to_owned()),
+            ]
+        );
+        // Without NVIDIA's files DLSS and frame generation are off whatever the mode says.
+        let shown = menu_shown(&mode, &manifest.settings(&mode, None));
+        assert_eq!(shown[0].1, "off");
+        assert_eq!(shown[1].1, "720");
+        assert_eq!(shown[2].1, "0");
+        let free = Mode::default();
+        let shown = menu_shown(&free, &manifest.settings(&free, Some("D:\\nvidia")));
+        assert_eq!(shown[0].1, "balanced");
+        assert_eq!(shown[1].1, "626");
+        assert_eq!(shown[3].1, "1000");
     }
 
     #[test]

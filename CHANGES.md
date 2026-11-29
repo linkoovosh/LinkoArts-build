@@ -37,6 +37,9 @@ This file says what was changed, as the licence asks. The changes were made on 2
   `...\nvidia-sdk\Streamline\bin\x64`. Uninstalling the build leaves the shader cache.
 - No build tools are asked for LinkoArts build (its kind in the snapshot is `release`); a build
   added from a Git link asks for them as in VILauncher.
+- The build's F1 menu (the runner's own): the launcher names it a file of its own
+  (`VICTORY_MENU_FILE`, `f1-menu.txt` in its notes on the build) and reads it at every start
+  (`launcher/linko.rs`: `menu_choices`, `menu_shown`; `launcher/view.rs`: `take_f1_menu`).
 - New module `src-tauri/src/github.rs`: the repository's list of releases is asked for once for
   both the build and the launcher, kept for a few minutes in memory and on disk, and used again
   when GitHub refuses (its limit of 60 requests an hour without an account).
