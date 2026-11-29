@@ -22,6 +22,18 @@ pub(super) fn commit_charge() -> Option<super::CommitCharge> {
     super::commit_from_pages(info.CommitLimit, info.CommitTotal, info.PageSize)
 }
 
+/// The physical memory free for programs now, in GB, from GetPerformanceInfo.
+pub(super) fn free_ram_gb() -> Option<f64> {
+    use windows_sys::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
+    let mut info: PERFORMANCE_INFORMATION = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<PERFORMANCE_INFORMATION>() as u32;
+    info.cb = size;
+    if unsafe { GetPerformanceInfo(&mut info, size) } == 0 {
+        return None;
+    }
+    Some(info.PhysicalAvailable as f64 * info.PageSize as f64 / (1024.0 * 1024.0 * 1024.0))
+}
+
 /// The main display's size in real pixels. Read from its display mode, which does not depend on
 /// whether this process is DPI aware: the window is, but `--fix` runs without one, and there
 /// `GetSystemMetrics` would give a scaled size (2560x1440 for a 4K screen at 150%).
@@ -93,17 +105,23 @@ pub(super) fn stop_program(pid: u32) {
     });
 }
 
-/// Whether a VILauncher other than `me` runs, from tasklist's CSV output.
+/// Whether a LinkoArts Launcher other than `me` runs, from tasklist's CSV output.
 pub(super) fn other_launcher_running(me: u32) -> Result<bool, String> {
     let mut command = Command::new("tasklist");
-    command.args(["/FI", "IMAGENAME eq VILauncher.exe", "/FO", "CSV", "/NH"]);
+    command.args([
+        "/FI",
+        "IMAGENAME eq LinkoArts-Launcher.exe",
+        "/FO",
+        "CSV",
+        "/NH",
+    ]);
     hide_window(&mut command);
     let output = command.output().map_err(|_| {
-        "could not check whether VILauncher is running (tasklist failed), so Fix was not started"
+        "could not check whether LinkoArts Launcher is running (tasklist failed), so Fix was not started"
             .to_string()
     })?;
     if !output.status.success() {
-        return Err("could not check whether VILauncher is running (tasklist failed), so Fix was not started".into());
+        return Err("could not check whether LinkoArts Launcher is running (tasklist failed), so Fix was not started".into());
     }
     let text = String::from_utf8_lossy(&output.stdout);
     Ok(text

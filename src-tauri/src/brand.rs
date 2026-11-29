@@ -1,42 +1,43 @@
-//! Who VILauncher is and where it talks to: one place for the names, links
-//! and folders, so a fork only has to change this file.
+//! Who this launcher is and where it talks to: one place for the names, links
+//! and folders.
+//!
+//! LinkoArts Launcher is a fork of VILauncher by the VIPortLive team (itself a
+//! fork of Mandyhub by Zettrox), cut down to one build: LinkoArts build. The
+//! build itself is described in `launcher/linko.rs`.
 
-/// The launcher's name, in the title bar, the folders and the updater.
-pub const NAME: &str = "VILauncher";
+/// The launcher's name, in the title bar and the updater.
+pub const NAME: &str = "LinkoArts Launcher";
 /// Who makes it.
-pub const TEAM: &str = msg_str!("VIPortLive team");
-/// The site the launcher belongs to.
-pub const SITE: &str = "https://viportlive.com";
-pub const SITE_LABEL: &str = "viportlive.com";
-/// The launcher's own code and releases on GitHub (`owner/name`).
-pub const REPOSITORY: &str = "dazacode/vilauncher";
-pub const SOURCE_URL: &str = "https://github.com/dazacode/vilauncher";
-/// The release download the updater looks for, for this system. The macOS
-/// bundle is a `.app.tar.gz` of a universal binary; Windows ships a portable exe.
+pub const TEAM: &str = msg_str!("LinkoArts");
+/// The page the launcher belongs to: the build's repository.
+pub const SITE: &str = "https://github.com/linkoovosh/LinkoArts-build";
+pub const SITE_LABEL: &str = "github.com/linkoovosh/LinkoArts-build";
+/// The repository on GitHub (`owner/name`) that holds the launcher's code and releases. It is the
+/// build's repository: the launcher's code is its `launcher` branch, and the launcher's releases
+/// are the ones tagged `launcher-v<version>`, beside the build's own (`v<number>`).
+pub const REPOSITORY: &str = "linkoovosh/LinkoArts-build";
+#[cfg(test)]
+pub const SOURCE_BRANCH: &str = "launcher";
+pub const SOURCE_URL: &str = "https://github.com/linkoovosh/LinkoArts-build/tree/launcher";
+/// What a launcher release's tag starts with, before its `v<version>`.
+pub const RELEASE_TAG_PREFIX: &str = "launcher-";
+/// The release download the updater looks for, for this system. Windows ships a
+/// portable exe; the other names are kept so the tree still builds off Windows.
 #[cfg(windows)]
-pub const RELEASE_ASSET: &str = "VILauncher.exe";
+pub const RELEASE_ASSET: &str = "LinkoArts-Launcher.exe";
 #[cfg(target_os = "macos")]
-pub const RELEASE_ASSET: &str = "VILauncher-macos.app.tar.gz";
+pub const RELEASE_ASSET: &str = "LinkoArts-Launcher-macos.app.tar.gz";
 #[cfg(all(unix, not(target_os = "macos")))]
-pub const RELEASE_ASSET: &str = "VILauncher.AppImage";
+pub const RELEASE_ASSET: &str = "LinkoArts-Launcher.AppImage";
 
-/// Where the list of projects comes from, tried in order: VIPortLive's
-/// launcher feed (PortWatch's tracker with VIPortLive's corrections and
-/// hidden entries applied), then PortWatch's own file if VIPortLive is down.
-pub const PROJECT_SOURCES: &[(&str, &str)] = &[
-    ("VIPortLive", "https://viportlive.com/api/launcher"),
-    ("PortWatch", "https://portwatch-vi.xyz/data/tracker.json"),
-];
-
-/// The folder under the system's data folder: projects, pictures and
+/// The folder under the system's data folder: the build, pictures and
 /// settings. Windows: `%LOCALAPPDATA%` / `%APPDATA%`. macOS: both are
 /// `~/Library/Application Support`, the app's own folder there.
-pub const FOLDER: &str = "VILauncher";
-/// The launcher's earlier names: settings are carried over from these and
-/// already installed projects are found there (see `migrate_old_folders`).
-pub const LEGACY_FOLDERS: &[&str] = &["Mandyhub", "VI Launcher"];
+pub const FOLDER: &str = "LinkoArts-Launcher";
+/// Earlier names of this launcher, whose folders would be carried over. It has none.
+pub const LEGACY_FOLDERS: &[&str] = &[];
 
-/// The data folder (projects, pictures): `%LOCALAPPDATA%` on Windows, the
+/// The data folder (the build, pictures): `%LOCALAPPDATA%` on Windows, the
 /// platform's own data folder elsewhere.
 pub fn local_base() -> std::path::PathBuf {
     #[cfg(windows)]
@@ -82,7 +83,7 @@ fn data_base() -> std::path::PathBuf {
 }
 
 /// What the launcher calls itself to web servers.
-pub const USER_AGENT: &str = concat!("VILauncher/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("LinkoArts-Launcher/", env!("CARGO_PKG_VERSION"));
 
 #[cfg(test)]
 mod tests {
@@ -104,10 +105,23 @@ mod tests {
     #[test]
     fn the_release_asset_matches_the_system() {
         if cfg!(windows) {
-            assert_eq!(RELEASE_ASSET, "VILauncher.exe");
+            assert_eq!(RELEASE_ASSET, "LinkoArts-Launcher.exe");
         }
         if cfg!(target_os = "macos") {
             assert!(RELEASE_ASSET.ends_with(".app.tar.gz"));
         }
+    }
+
+    #[test]
+    fn the_launcher_lives_on_a_branch_of_the_builds_repository() {
+        assert_eq!(
+            SOURCE_URL,
+            format!("https://github.com/{REPOSITORY}/tree/{SOURCE_BRANCH}")
+        );
+        assert_eq!(REPOSITORY, crate::launcher::linko::REPO);
+        assert_eq!(
+            SITE,
+            format!("https://github.com/{}", crate::launcher::linko::REPO)
+        );
     }
 }

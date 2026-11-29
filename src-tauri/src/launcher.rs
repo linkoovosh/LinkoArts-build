@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 mod actions;
+pub(crate) mod linko;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
 mod presets;
@@ -192,8 +193,10 @@ pub(crate) struct Saved {
     controller_key_bindings: std::collections::BTreeMap<String, u16>,
     /// Ids of the responsibility warnings the player accepted ("import-repo", "agent-access", "agent-patch").
     acknowledged: Vec<String>,
-    /// The window's language as a tag ("en", "zh-TW", "zh-CN"); none: the system's.
+    /// The window's language as a tag ("en", "ru"); none: the system's.
     pub(crate) language: Option<String>,
+    /// How LinkoArts build is started: DLSS, frame generation and the build's other switches.
+    linko_mode: linko::Mode,
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
@@ -451,6 +454,11 @@ impl Saved {
             .and_then(|p| p.args.as_deref())
             .unwrap_or(&self.launch_args);
         let switches = project.and_then(|p| p.switches.as_deref());
+        // LinkoArts build brings its own measured settings: the launcher's general graphics
+        // fixes are not added to them, only the player's own lines.
+        if linko::is(repo) {
+            return (split_args(args), switches.unwrap_or_default().to_owned());
+        }
         let mut extra = switches.map_or_else(|| self.extra_env.clone(), |_| String::new());
         if graphics.fix_8gb {
             extra.push_str("\nVICTORY_TEXTURE_DROP_MIPS=2\nVICTORY_NULL_COLOR=grey");
@@ -717,6 +725,8 @@ struct Launch {
     gpu_vendor: Option<&'static str>,
     /// What the PC is, for the advice conditions (known_problems.rs).
     hardware: crate::known_problems::Hardware,
+    /// How LinkoArts build is started (linko.rs).
+    linko: linko::Mode,
 }
 
 /// How long the game files are trusted before they are looked at again.
@@ -1106,6 +1116,9 @@ fn rust_install(repo: &str) -> Option<RustInstall> {
 }
 
 fn project_installed(repo: &str) -> bool {
+    if linko::is(repo) {
+        return linko::runner_exe().is_file();
+    }
     match rust_install(repo) {
         Some(install) => install
             .executable
@@ -1120,6 +1133,9 @@ fn target_dir(repo: &str) -> PathBuf {
     workspace().join("target").join(slug(repo))
 }
 fn built_exe(repo: &str) -> PathBuf {
+    if linko::is(repo) {
+        return linko::runner_exe();
+    }
     let dir = repo_dir(repo);
     let workspace = cargo_workspace(&dir).unwrap_or_else(|_| dir.clone());
     let target = target_dir(repo);
@@ -1304,7 +1320,10 @@ fn repo_state(p: &Project) -> RepoState {
             .ok()
             .map(|s| s.trim().to_string()),
         // A taken-down project is not fetched from its repo again: its copy stays as it is.
-        remote: if p.is_source_archive() || p.listing.nuked.is_some() {
+        remote: if linko::is(&p.repo) {
+            // The newest release's tag stands where a git project has its newest commit.
+            linko::latest().ok().map(|release| release.tag)
+        } else if p.is_source_archive() || p.listing.nuked.is_some() {
             None
         } else {
             remote_head(p)
@@ -1428,7 +1447,7 @@ fn search_drives() -> Result<String, String> {
     Err(msg_str!("The game was not found on any drive. Choose its folder with Browse.").into())
 }
 
-/// Where the launcher keeps repos it downloads: `%LOCALAPPDATA%\VILauncher` unless moved.
+/// Where the launcher keeps repos it downloads: `%LOCALAPPDATA%\LinkoArts-Launcher` unless moved.
 fn workspace() -> PathBuf {
     INSTALL_DIR
         .lock()
@@ -1437,7 +1456,7 @@ fn workspace() -> PathBuf {
         .unwrap_or_else(default_workspace)
 }
 
-/// `%LOCALAPPDATA%\VILauncher`: where projects go unless the player chose
+/// `%LOCALAPPDATA%\LinkoArts-Launcher`: where projects go unless the player chose
 /// another folder (Settings: Install folder).
 pub(crate) fn default_workspace() -> PathBuf {
     brand::local_base().join(brand::FOLDER)
@@ -1476,8 +1495,21 @@ fn cache_root() -> PathBuf {
         .unwrap_or_else(|| workspace().join("cache"))
 }
 
+/// The folder a build's shader cache is in: the caches' folder, and for LinkoArts build the
+/// folder its own scripts keep the cache in.
+fn cache_parent(repo: &str, cache: &Path) -> PathBuf {
+    if linko::is(repo) {
+        cache.parent().map(Path::to_path_buf).unwrap_or_default()
+    } else {
+        cache_root()
+    }
+}
+
 /// The build's shader cache (`VICTORY_CACHE_DIR`).
 fn project_cache(repo: &str) -> PathBuf {
+    if linko::is(repo) {
+        return linko::cache_dir(CACHE_DIR.lock().unwrap().clone());
+    }
     cache_root().join(slug(repo))
 }
 
@@ -1489,6 +1521,9 @@ fn shared_saves() -> Option<PathBuf> {
 /// The folder a build plays from (`VICTORY_DATA_DIR`, its save profiles): the shared
 /// saves folder when one is set, else the build's own `<workspace>\data\<build>`.
 fn project_data(repo: &str) -> PathBuf {
+    if linko::is(repo) {
+        return shared_saves().unwrap_or_else(linko::data_dir);
+    }
     shared_saves().unwrap_or_else(|| project_state(repo))
 }
 
@@ -1574,59 +1609,6 @@ fn legacy_workspace() -> Option<PathBuf> {
         .iter()
         .map(|name| base.join(name))
         .find(|dir| has_projects(dir))
-}
-
-/// Words kept out of the source as text: the game's name in the ways other
-/// sites write it, to replace or skip (`clean_text`, `names_the_game`), and
-/// PortWatch's field name for scores. Each byte is XORed with 0x5A.
-const NAMES: &[&[u8]] = &[
-    &[
-        29, 40, 59, 52, 62, 122, 14, 50, 63, 60, 46, 122, 27, 47, 46, 53, 122, 12, 19,
-    ],
-    &[
-        29, 40, 59, 52, 62, 122, 14, 50, 63, 60, 46, 122, 27, 47, 46, 53, 122, 108,
-    ],
-    &[29, 14, 27, 122, 12, 19],
-    &[29, 14, 27, 122, 108],
-    &[29, 14, 27, 108],
-    &[29, 14, 27, 12, 19],
-    &[61, 46, 59, 108],
-    &[61, 46, 59, 122, 108],
-];
-const KEYS: &[&[u8]] = &[
-    &[61, 46, 59, 108],
-    &[61, 46, 59, 44, 51],
-    &[61, 40, 59, 52, 62, 46, 50, 63, 60, 46, 59, 47, 46, 53],
-];
-const FIELD: &[u8] = &[61, 46, 59];
-
-fn hidden(words: &[&[u8]]) -> Vec<String> {
-    words
-        .iter()
-        .map(|w| w.iter().map(|b| (b ^ 0x5A) as char).collect())
-        .collect()
-}
-
-/// Text from other sites without the game's name: "the game" in its place.
-fn clean_text(s: &str) -> String {
-    let mut out = s.to_string();
-    for pat in hidden(NAMES) {
-        let pat = pat.as_str();
-        for (from, to) in [
-            (format!("{pat}'s"), "the game's".to_string()),
-            (pat.to_string(), "the game".to_string()),
-        ] {
-            out = out.replace(&from, &to);
-        }
-    }
-    out.replace(" PC port of the game", " PC port")
-        .replace("the game PC", "the game on PC")
-}
-
-/// Whether a repo's own name carries the game's name (not shown).
-fn names_the_game(s: &str) -> bool {
-    let l = s.to_lowercase().replace(['-', '_', ' ', '.'], "");
-    hidden(KEYS).iter().any(|k| l.contains(k.as_str()))
 }
 
 /// `owner/name` from a GitHub link or `owner/name` itself.
@@ -1715,99 +1697,9 @@ fn parse_repo(link: &str) -> Option<String> {
     (ok(owner) && ok(name)).then(|| format!("{owner}/{name}"))
 }
 
-/// The public projects, best first: from VIPortLive, else from PortWatch.
+/// The list: LinkoArts build, and nothing else. Nothing is asked of any server for it.
 fn fetch_projects() -> Result<Vec<Project>, String> {
-    let mut errors = Vec::new();
-    for (name, url) in brand::PROJECT_SOURCES {
-        match fetch_list(name, url) {
-            Ok(list) => return Ok(list),
-            Err(e) => errors.push(e),
-        }
-    }
-    // One per line, so the window can show each in the player's language.
-    Err(errors.join("\n"))
-}
-
-/// A list of strings from the tracker, without the game's name and blanks.
-fn texts(v: &serde_json::Value) -> Vec<String> {
-    v.as_array()
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(|x| x.as_str())
-                .map(|s| clean_text(s.trim()))
-                .filter(|s| !s.is_empty())
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// One source's list. VIPortLive's feed has the same shape as PortWatch's tracker.
-fn fetch_list(name: &str, url: &str) -> Result<Vec<Project>, String> {
-    let body: serde_json::Value = ureq::get(url)
-        .set("User-Agent", brand::USER_AGENT)
-        .timeout(std::time::Duration::from_secs(20))
-        .call()
-        .map_err(|error| msg!("{name} could not be reached: {error}."))?
-        .into_json()
-        .map_err(|error| msg!("{name} sent something unreadable: {error}."))?;
-    let efforts = body["efforts"]
-        .as_array()
-        .ok_or_else(|| msg!("{name}'s list has no projects."))?;
-    // PortWatch keeps each project's scores under a field named after the game.
-    let field = hidden(&[FIELD]).remove(0);
-    let mut out: Vec<Project> = efforts
-        .iter()
-        .filter_map(|e| {
-            let repo = e["repo"].as_str()?.to_string();
-            parse_repo(&repo)?;
-            if names_the_game(&repo) || names_the_game(e["name"].as_str().unwrap_or("")) {
-                return None;
-            }
-            if e["stats"]["missing"].as_bool() == Some(true)
-                || e["stats"]["archived"].as_bool() == Some(true)
-            {
-                return None;
-            }
-            Some(Project {
-                name: clean_text(e["name"].as_str().unwrap_or(&repo)),
-                branch: e["branch"].as_str().map(str::to_string),
-                gpu: e["gpu"]
-                    .as_array()
-                    .map(|g| {
-                        g.iter()
-                            .filter_map(|x| x.as_str().map(str::to_string))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                fps: e[field.as_str()]["fps"].as_f64(),
-                render: e[field.as_str()]["render"].as_f64(),
-                verified: e["verification"].as_str() == Some("portwatch"),
-                summary: clean_text(e["summary"].as_str().unwrap_or("")),
-                highlights: texts(&e["highlights"]),
-                blockers: texts(&e["blockers"]),
-                listing: Listing {
-                    id: e["id"].as_str().map(str::to_string),
-                    // `nuked` is an object (a note on the takedown) when the project was taken down.
-                    nuked: e["nuked"]
-                        .as_object()
-                        .map(|_| clean_text(e["nuked"]["note"].as_str().unwrap_or("Taken down"))),
-                    tier: e["tier"].as_str().map(str::to_string),
-                    stars: e["stats"]["stars"].as_u64(),
-                    commits7d: e["stats"]["commits7d"].as_u64(),
-                },
-                custom: false,
-                local_exe: None,
-                archive_exe: None,
-                repo,
-            })
-        })
-        .collect();
-    let score = |p: &Project| {
-        p.render.unwrap_or(0.0) * 10.0 + p.fps.unwrap_or(0.0) + if p.verified { 5.0 } else { 0.0 }
-    };
-    out.sort_by(|a, b| score(b).total_cmp(&score(a)));
-    Ok(out)
+    Ok(vec![linko::project()])
 }
 
 /// Runs a spawned program without a console window opening (Windows).
@@ -2139,6 +2031,24 @@ impl App {
         (newer && !later).then_some(remote)
     }
 
+    /// What Play would start LinkoArts build with, for `--print-launch` (nothing is started).
+    pub(crate) fn linko_preview(&self) -> Result<Vec<String>, String> {
+        let (args, extra) = self.saved.launch_overrides(linko::REPO);
+        // The window's look at the PC may still be running: look here, as a start would.
+        let system = crate::system::detect();
+        let nvidia = system
+            .gpus
+            .iter()
+            .any(|gpu| gpu.vendor == crate::system::Vendor::Nvidia);
+        linko::preview(
+            Path::new(self.saved.game_dir.trim()),
+            &args,
+            &self.saved.linko_mode.checked(),
+            &extra,
+            nvidia,
+        )
+    }
+
     /// Development only: whether the current job runs, and its stage.
     pub(crate) fn job_running(&self) -> (bool, String) {
         let job = self.job.lock().unwrap();
@@ -2244,6 +2154,7 @@ impl App {
             graphics,
             gpu_vendor,
             hardware: self.hardware(),
+            linko: self.saved.linko_mode.checked(),
             fsr_dll: self.saved.fsr_dll.as_ref().map(PathBuf::from),
             metalfx: {
                 crate::runner::apply(&self.saved.mac_runner);
@@ -2252,6 +2163,17 @@ impl App {
         };
         let (ctx, repos) = (ctx.clone(), self.repos.clone());
         std::thread::spawn(move || {
+            // LinkoArts build's shaders are translated for the card's maker: a start made before
+            // the window's look at the PC finished looks here.
+            if linko::is(&p.repo)
+                && launch.hardware.gpus.is_empty()
+                && matches!(kind, Kind::Play(_) | Kind::Warm)
+            {
+                launch.hardware = crate::known_problems::Hardware::from_system(
+                    &crate::system::detect(),
+                    cfg!(windows),
+                );
+            }
             let r = match &kind {
                 Kind::Install => install(&job, &ctx, &p, updating, &mut launch),
                 Kind::Play(choice) => play(&job, &ctx, &p, &mut launch, choice),
@@ -2372,6 +2294,9 @@ fn install(
     updating: bool,
     l: &mut Launch,
 ) -> Result<(), String> {
+    if linko::is(&p.repo) {
+        return linko::install(job, ctx, updating);
+    }
     let ws = workspace();
     std::fs::create_dir_all(ws.join("repos"))
         .map_err(|e| format!("cannot make {}: {e}", ws.display()))?;
@@ -2605,19 +2530,25 @@ fn build_project(
 /// Swaps the installed build with the previous one (the one before the last update).
 fn rollback(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
     stage(job, ctx, msg_str!("Restoring the previous build"));
+    if linko::is(&p.repo) {
+        return linko::rollback(job);
+    }
     previous::swap(&previous_dir(&p.repo), &built_file(&p.repo))
 }
 
 fn uninstall(job: &Arc<Mutex<Job>>, ctx: &Ctx, p: &Project) -> Result<(), String> {
     if p.local_exe.is_some() {
-        return Err("this build was not installed by VILauncher".into());
+        return Err("this build was not installed by LinkoArts Launcher".into());
     }
     stage(job, ctx, msg_str!("Uninstalling"));
-    for dir in [
-        repo_dir(&p.repo),
-        target_dir(&p.repo),
-        project_cache(&p.repo),
-    ] {
+    // LinkoArts build's shader cache is the one its own scripts use too: it stays (Settings clears
+    // it); the build kept for a restore goes with the build.
+    let last = if linko::is(&p.repo) {
+        previous_dir(&p.repo)
+    } else {
+        project_cache(&p.repo)
+    };
+    for dir in [repo_dir(&p.repo), target_dir(&p.repo), last] {
         if dir.exists() {
             job.lock()
                 .unwrap()
@@ -2754,6 +2685,7 @@ fn test_launch(dir: PathBuf) -> Launch {
         },
         gpu_vendor: Some("nvidia"),
         hardware: Default::default(),
+        linko: linko::Mode::default(),
         fsr_dll: None,
         metalfx: None,
     }
@@ -2914,10 +2846,23 @@ fn project_exe(p: &Project) -> Result<PathBuf, String> {
     }
 }
 
+/// Whether the PC has an NVIDIA card (the shaders are translated for its 32-lane waves then).
+fn nvidia_card(l: &Launch) -> bool {
+    l.hardware
+        .gpus
+        .iter()
+        .any(|(vendor, _)| *vendor == Some("nvidia"))
+}
+
 /// The environment victory.exe runs with, the same for the warm-up and for
 /// Play: the project's own env vars (from its scripts/play.ps1) first, then
 /// the mode, its data and cache folders, and the player's switches.
 fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
+    if linko::is(&p.repo) {
+        // The runner's `shaders`: as the build's shaders.ps1 sets it. Play sets its own (see `play`).
+        let _ = linko::environment(c, false, &l.linko, &l.extra, nvidia_card(l));
+        return;
+    }
     if let Some(program) = p.archive_program() {
         if let Some(directory) = program.parent() {
             c.current_dir(directory);
@@ -3464,14 +3409,38 @@ fn prepare_ahead(
 ) -> Result<(), String> {
     let cache = project_cache(&p.repo);
     let rpf = l.game_dir.join("shaders.rpf");
+    let ours = linko::is(&p.repo);
     // The player's own warm-up (Settings) translated them already for this Play.
     if !l.warm_first && rpf.is_file() && victory_help(exe, "shaders").is_some() {
         let mut command = Command::new(exe);
-        command.arg("shaders").arg(&rpf);
+        command.arg("shaders");
+        if ours {
+            // The four files the build's own shaders.ps1 gives the runner.
+            command.args(
+                WARM_FILES
+                    .iter()
+                    .map(|f| l.game_dir.join(f))
+                    .filter(|f| f.is_file()),
+            );
+        } else {
+            command.arg(&rpf);
+        }
         victory_env(&mut command, p, l);
         let stamp = shader_stamp(exe, &command);
         let mark = cache.join(SHADERS_AHEAD_MARK);
-        let have = std::fs::read_to_string(&mark).unwrap_or_default();
+        let mut have = std::fs::read_to_string(&mark).unwrap_or_default();
+        // A cache the build's own scripts filled before the launcher was used has no mark: it is
+        // taken as made for this runner, so the first Play does not translate everything again.
+        if ours && have.is_empty() && cache.join("shaders").is_dir() {
+            if let Some(stamp) = &stamp {
+                let _ = std::fs::write(&mark, stamp);
+                have = stamp.clone();
+                job.lock().unwrap().log.push(format!(
+                    "The shader cache in {} was made earlier: it is used as it is.",
+                    cache.display()
+                ));
+            }
+        }
         if stamp.as_deref() != Some(have.trim()) {
             stage(
                 job,
@@ -3492,10 +3461,13 @@ fn prepare_ahead(
         }
     }
     let pipelines = cache.join("pipelines");
-    if warm_needed(
-        &pipelines.join(PIPELINE_BOOK),
-        &pipelines.join(PIPELINES_WARMED_MARK),
-    ) && victory_help(exe, "warm").is_some()
+    // LinkoArts build was measured without the runner's `warm`: that step is left out for it.
+    if !ours
+        && warm_needed(
+            &pipelines.join(PIPELINE_BOOK),
+            &pipelines.join(PIPELINES_WARMED_MARK),
+        )
+        && victory_help(exe, "warm").is_some()
     {
         stage(
             job,
@@ -3870,8 +3842,8 @@ fn clear_shader_cache_job(
 
 /// Clears the project's shader cache folder (the one `VICTORY_CACHE_DIR` names) and checks it.
 fn clear_shader_cache(p: &Project) -> Result<String, String> {
-    let root = cache_root();
     let dir = project_cache(&p.repo);
+    let root = cache_parent(&p.repo, &dir);
     let bytes = crate::shader_cache::clear(&root, &dir)?;
     Ok(format!(
         "Cleared {:.1} MB from {} and checked it is empty; the next Play fills it again.",
@@ -4270,6 +4242,12 @@ fn fix_known_problems(
     l: &mut Launch,
 ) -> Result<(), String> {
     stage(job, ctx, msg_str!("Checking every known problem"));
+    if linko::is(&p.repo) {
+        if project_exe(p).is_err() {
+            linko::install(job, ctx, false)?;
+        }
+        return linko_check(job, l);
+    }
     if project_exe(p).is_err() {
         let done = fix_build(job, ctx, p, l)?;
         job.lock()
@@ -4581,11 +4559,18 @@ fn play(
         return result;
     }
     let (exe, _) = crate::platform::program_for(&runnable(project_exe(p)?)?);
+    let ours = linko::is(&p.repo);
     // Quick known problems are repaired and checked before the game starts; one that cannot
     // be repaired stops the launch here, rather than starting a game that will fail. Heavy ones
     // (a tool install, a rebuild) are left to Fix and verify.
     stage(job, ctx, msg_str!("Checking known problems"));
-    run_fixes(job, ctx, p, l, false)?;
+    if ours {
+        // The general fixers are written for builds made from source here (tools, rebuilds, the
+        // launcher's graphics settings): this build has its own short check.
+        linko_check(job, l)?;
+    } else {
+        run_fixes(job, ctx, p, l, false)?;
+    }
     // A damaged or missing game program stops Play now, before minutes of shader work it would waste.
     if let Some(problem) = game_program_problem(&l.game_dir) {
         return Err(problem);
@@ -4612,7 +4597,9 @@ fn play(
     };
     // A build whose own `play` applies the F1 menu's saved choices is started through it: through
     // `run`, those choices would never apply, and its "save and restart" could not restart.
-    let native = match victory_help(&exe, "play").filter(|help| has_native_play(help)) {
+    // LinkoArts build is always started through `run` with its own measured settings: its
+    // runner's `play` would start it with the base's.
+    let native = match victory_help(&exe, "play").filter(|help| !ours && has_native_play(help)) {
         None => None,
         Some(help) => match native_nvidia_args(l, &help) {
             Ok((args, notes)) => {
@@ -4632,6 +4619,14 @@ fn play(
             .unwrap()
             .log
             .push("Using native NVIDIA Play for saved F1 settings.".into());
+        command
+    } else if ours {
+        let mut command = Command::new(&exe);
+        command.args(linko::play_args(&l.game_dir)?);
+        // The player's own: more `run` flags, and after `--` the game's.
+        command.args(&l.args);
+        let notes = linko::environment(&mut command, true, &l.linko, &l.extra, nvidia_card(l))?;
+        job.lock().unwrap().log.extend(notes);
         command
     } else {
         let mut command = Command::new(&exe);
@@ -4656,8 +4651,17 @@ fn play(
         command
     };
     let project_data = project_data(&p.repo);
+    let played_before = saves::active_data(&project_data).unwrap_or_else(|_| project_data.clone());
     let data = saves::prepare(&project_data, choice)
         .map_err(|error| format!("Could not prepare saves: {error}"))?;
+    if ours {
+        if let Some(file) = linko::carry_title_settings(&played_before, &data) {
+            job.lock().unwrap().log.push(format!(
+                "The game's own settings were copied to the new save profile: {}",
+                file.display()
+            ));
+        }
+    }
     if data != project_data {
         c.env("VICTORY_DATA_DIR", data);
     }
@@ -4665,7 +4669,7 @@ fn play(
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
-    let result = run_until_f1_restart(job, ctx, &mut c, l, |pid| {
+    let spawned = |pid: u32| {
         record_play_spawn(job, p, pid);
         if p.local_exe.is_none() {
             if let Err(error) = build_activity::BuildActivity::record_run(&target_dir(&p.repo)) {
@@ -4678,7 +4682,14 @@ fn play(
         if fullscreen {
             fullscreen::keep_borderless(pid);
         }
-    });
+    };
+    // The watch on another fork's F1 menu file (it closes and restarts the game) and that fork's
+    // DLSS switches are not for this build: its settings are all set above.
+    let result = if ours {
+        run_with(job, ctx, &mut c, spawned)
+    } else {
+        run_until_f1_restart(job, ctx, &mut c, l, spawned)
+    };
     // The player's Stop is not a crash: nothing is reported for it.
     let stopped = {
         let mut j = job.lock().unwrap();
@@ -4686,10 +4697,28 @@ fn play(
         j.pid = None;
         j.stopped
     };
-    if result.is_err() && !stopped {
+    if result.is_err() && !stopped && !ours {
         report_known_problems(job, p);
     }
     result
+}
+
+/// LinkoArts build's check before a start: the game's folder (found again when it moved) and
+/// what the PC has free. Nothing is changed but the remembered game folder.
+fn linko_check(job: &Arc<Mutex<Job>>, l: &mut Launch) -> Result<(), String> {
+    let log = |line: String| job.lock().unwrap().log.push(line);
+    if !game_files_ok(&l.game_dir) {
+        let found = fix_game_files(l, &log)?;
+        log(found);
+    }
+    if let Some(free) = crate::platform::free_ram_gb() {
+        if free < 20.0 {
+            log(format!(
+                "Only {free:.1} GB of memory is free, and the game needs about 24 GB: close the browser and other heavy programs."
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// After the game stopped badly, names the known problems in its last output lines and

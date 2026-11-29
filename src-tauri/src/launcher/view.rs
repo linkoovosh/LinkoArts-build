@@ -10,7 +10,7 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub(crate) struct Snapshot {
     version: &'static str,
-    /// The language the launcher's messages below are in: "en", "zh-TW" or "zh-CN".
+    /// The language the launcher's messages below are in: "en" or "ru".
     locale: &'static str,
     /// Whether the player agreed to the current legal notice.
     notice_accepted: bool,
@@ -29,6 +29,17 @@ pub(crate) struct Snapshot {
     backgrounds: Vec<String>,
     /// The player's PC; none while it is still being looked at.
     system: Option<crate::system::SystemInfo>,
+    /// LinkoArts build: how it is started, and what that needs.
+    linko: LinkoView,
+}
+
+#[derive(Serialize)]
+struct LinkoView {
+    mode: linko::Mode,
+    /// NVIDIA's files are there: without them DLSS and frame generation stay off.
+    nvidia_ready: bool,
+    /// The installed build's release ("v0.10"), when one is installed.
+    installed: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -422,12 +433,9 @@ impl App {
                 mac_runner: self.mac_runner_view(),
                 workspace: workspace().display().to_string(),
                 install_dir_custom: !self.saved.install_dir.is_empty(),
-                cache_dir: cache_root().display().to_string(),
+                cache_dir: project_cache(linko::REPO).display().to_string(),
                 cache_dir_custom: !self.saved.cache_dir.is_empty(),
-                saves_dir: shared_saves()
-                    .unwrap_or_else(|| workspace().join("data"))
-                    .display()
-                    .to_string(),
+                saves_dir: project_data(linko::REPO).display().to_string(),
                 saves_shared: !self.saved.saves_dir.is_empty(),
                 warm_before_play: self.saved.warm_before_play,
                 warm_pipelines: self.saved.warm_pipelines,
@@ -457,9 +465,10 @@ impl App {
                 searching,
                 find_error: localize_opt(self.find_error.as_deref()),
             },
-            tools: tools::current().map(|t| ToolsView {
-                ready: t.ready(),
-                missing: t.missing().into_iter().map(localize).collect(),
+            // The build comes ready-made from its releases: no Git, Rust or build tools are asked for.
+            tools: Some(ToolsView {
+                ready: true,
+                missing: Vec::new(),
             }),
             job,
             active_builds: self.builds.running(),
@@ -474,6 +483,13 @@ impl App {
                 .map(|p| p.display().to_string())
                 .collect(),
             system: self.system.lock().unwrap().clone(),
+            linko: LinkoView {
+                mode: self.saved.linko_mode.checked(),
+                nvidia_ready: linko::nvidia_ready(),
+                installed: project_installed(linko::REPO)
+                    .then(linko::installed_tag)
+                    .flatten(),
+            },
         }
     }
 
@@ -533,11 +549,12 @@ impl App {
 
     fn nvidia_view(&self) -> NvidiaView {
         let fetch = self.streamline.lock().unwrap().clone();
-        let dir = crate::streamline::default_dir();
+        // The folder the build's own scripts look in, so files fetched by either are used by both.
+        let dir = linko::nvidia_dir();
         NvidiaView {
             busy: fetch.busy,
             status: localize_opt(fetch.status.as_deref()),
-            ready: crate::streamline::missing(&dir, &crate::streamline::needed(true, true))
+            ready: crate::streamline::present(&dir, &crate::streamline::needed(true, true))
                 .is_none(),
             got_mb: fetch.got >> 20,
             total_mb: fetch.total >> 20,
@@ -550,7 +567,9 @@ impl App {
             UpdaterState::Idle => ("idle", None, None),
             UpdaterState::Checking => ("checking", None, None),
             UpdaterState::Current => ("current", None, None),
-            UpdaterState::Available(release) => ("available", Some(release.tag_name.clone()), None),
+            UpdaterState::Available(release) => {
+                ("available", Some(release.shown().to_owned()), None)
+            }
             UpdaterState::Downloading => ("downloading", None, None),
             UpdaterState::Downloaded(_) => ("downloaded", None, None),
             UpdaterState::Failed(error) => ("failed", None, Some(localize(error))),
@@ -644,9 +663,9 @@ impl App {
                 .map(|job| JobView::from(&*job.lock().unwrap())),
             render: p.render,
             verified: p.verified,
-            summary: p.summary.clone(),
-            highlights: p.highlights.clone(),
-            blockers: p.blockers.clone(),
+            summary: localize(&p.summary),
+            highlights: p.highlights.iter().map(|text| localize(text)).collect(),
+            blockers: p.blockers.iter().map(|text| localize(text)).collect(),
             branch: p.branch.clone(),
             branch_chosen: self.chosen_branch(&p.repo).is_some(),
             advice: self.advice_for(&p.repo, &effective),
@@ -662,7 +681,11 @@ impl App {
             checking: state.checking,
             built: state.built.clone(),
             update: self.update_for(p),
-            previous_build: previous::previous_commit(&previous_dir(&p.repo)),
+            previous_build: if linko::is(&p.repo) {
+                linko::previous_tag()
+            } else {
+                previous::previous_commit(&previous_dir(&p.repo))
+            },
             standalone,
             runnable,
             activity: state.activity.as_ref().map(|a| ActivityView {

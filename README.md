@@ -1,187 +1,117 @@
 <p align="center">
-  <img src="assets/banner.png" alt="VILauncher by VIPortLive" width="960">
+  <img src="assets/icon-1024.png" alt="LinkoArts Launcher" width="128">
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-ff4fa8"></a>
-  <a href="https://github.com/dazacode/vilauncher/actions/workflows/build.yml"><img alt="Build" src="https://github.com/dazacode/vilauncher/actions/workflows/build.yml/badge.svg"></a>
-  <a href="https://github.com/dazacode/vilauncher/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/dazacode/vilauncher?color=ff4fa8&cacheSeconds=300"></a>
-</p>
+# LinkoArts Launcher
 
-A launcher for community game projects, for Windows, macOS and Linux. It lists projects from [VIPortLive](https://viportlive.com), downloads and builds them with Git and Cargo, and starts them with **your own copy of the game files**.
+Запускатель для одного билда — [LinkoArts build](https://github.com/linkoovosh/LinkoArts-build). Он скачивает билд из его выпусков на GitHub, проверяет скачанное, обновляет и запускает игру **с вашей собственной копией файлов игры**.
 
-![VILauncher library: recommended builds, filters and a project's overview](assets/screenshots/library.png)
+> **Игры в нём нет.** Запускатель не содержит, не скачивает и не распространяет файлы игры и не связан ни с одним издателем игр. См. [LEGAL.md](LEGAL.md).
 
-> **No game is included.** VILauncher ships no game files, downloads none, and is not affiliated with Rockstar Games, Take-Two Interactive, or any other publisher. See [LEGAL.md](LEGAL.md).
+*English summary: [below](#in-english).*
 
-## Where it came from
+## Что он делает
 
-VILauncher is a fork of [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by Zettrox, redesigned and extended by the VIPortLive team. It has grown well past what Mandyhub did:
+- **Устанавливает билд.** Берёт `LinkoArts-build.zip` из самого нового выпуска `linkoovosh/LinkoArts-build`, сверяет размер и SHA-256 с тем, что сообщает GitHub, и распаковывает. На компьютере ничего не компилируется: Git, Rust и средства сборки не нужны.
+- **Обновляет.** Когда выходит новый выпуск, показывает это и по вашему нажатию заменяет билд. Прежний билд сохраняется — к нему можно один раз вернуться.
+- **Запускает игру в выбранном режиме** (вкладка «Режим»): DLSS (выкл. / качество / баланс / скорость), генерация кадров (выкл. / по клавише F6 / с самого старта), меньше теней, потолок кадров, панель с цифрами. Запускатель задаёт раннеру ровно те настройки, которые задал бы собственный `scripts\play.ps1` билда; это проверяет тест на 264 сочетаниях ключей.
+- **Готовит шейдеры** один раз для каждого нового раннера перед первым запуском (несколько минут).
+- **Скачивает файлы NVIDIA** для DLSS по нажатию кнопки — с GitHub самой NVIDIA, с проверкой SHA-256 архива и подписи NVIDIA у каждой библиотеки. В билде и в запускателе этих файлов нет.
+- **Сохранения** (вкладка «Сохранения»): экспорт текущего сохранения в ZIP, импорт из ZIP, именованные контрольные точки, «сделать текущим» для любой из них. При нажатии «Играть» можно продолжить, начать заново или сыграть с копии. Ничего не затирается: удаление переносит папку в `deleted-saves`.
+- **Журнал запуска** целиком, отчёт о кадрах после каждой игры (среднее, медиана, 5 % и 1 % худших), свой счётчик времени в игре.
+- **Место на диске:** сколько занимают билд, прежний билд, кэш шейдеров и сохранения; кэш и прежний билд можно очистить, сохранения — никогда.
+- **Языки:** русский и английский (по языку системы или по выбору в настройках).
 
-- Its project library is not limited to VIctory builds. Any Rust project with a Git URL, any prebuilt ZIP, and any build already on your PC can be added and managed the same way.
-- It checks a project's own notes and reports for known problems, and can fix and verify many of them (see [Features](#features)).
-- It has a one-level rollback for updates, a disk-space manager, a problem-report button that opens a GitHub issue, and an optional AI-agent interface for developers.
+Сохранения и кэш шейдеров лежат там же, где их держат собственные сценарии билда (`%LOCALAPPDATA%\VIctory\…`). Поэтому тем, кто раньше запускал игру через `Играть.cmd`, ничего переносить не надо, и оба способа запуска работают с одними и теми же файлами.
 
-Mandyhub's settings and installed projects are carried over on first start, so nothing is rebuilt needlessly.
+## Чего он не обещает
 
-## What you can and can't do with it
+Это тестовая программа для тестового билда.
 
-**You can fork it, and we want you to.** The code is GPL-3.0-or-later. You may use, study, change and redistribute it, including as a base for your own launcher or to contribute back. The license requires that any copy or modified version you distribute:
+- Билд может не запуститься или вылететь. Перед игрой сохраните открытую работу в других программах.
+- Цифры в окне — замеры автора билда на Ryzen 5 7500F с RTX 4060 в 1080p. На другом компьютере будет иначе; 30 настоящих кадров в секунду на RTX 4060 получить не удалось.
+- Exe не подписан сертификатом. Windows SmartScreen может предупредить о неизвестном издателе, а антивирусы с машинным обучением — пометить свежую сборку. Сверяйте SHA-256 файла со страницей выпуска.
 
-- stays under GPL-3.0-or-later and comes with its source code,
-- keeps the copyright and license notices and credits Mandyhub and VILauncher's authors,
-- marks clearly what you changed.
+## Что нужно
 
-**You can't take it closed-source.** A modified version you distribute must be released under the same license. That is the rule the GPL sets, not a courtesy we are asking for.
+- Windows 10 или 11, 64-бит, с WebView2 (в Windows 11 он есть).
+- Ваша собственная копия игры (папка с `game_scarlett_master.exe`).
+- Видеокарта NVIDIA с 8 ГБ видеопамяти и около 24 ГБ свободной оперативной памяти — под это настроен билд.
 
-**The projects are not ours.** VILauncher manages projects made by other people. It does not review, certify or vouch for their code. Read what you run.
+## Как пользоваться
 
-**Rockstar and GTA.** VILauncher shows community projects for a game whose files you must already own. It never includes, downloads or distributes game files. Rockstar Games and Take-Two Interactive are not affiliated with this project and have not endorsed it. Their names and marks belong to them.
+1. Скачайте `LinkoArts-Launcher.exe` со страницы [выпусков](https://github.com/linkoovosh/LinkoArts-build/releases) — он лежит в выпуске с названием «LinkoArts Launcher» (метка `launcher-v…`) — и запустите. Установка не нужна.
+2. Прочитайте уведомление и согласитесь с ним.
+3. Нажмите **Установить** — билд скачается (около 7 МБ).
+4. Нажмите **Настроить** и укажите папку с файлами игры (или «Найти»).
+5. Если нужен DLSS — «Настройки → DLSS и генерация кадров → Получить файлы NVIDIA».
+6. Нажмите **Играть**. Перед первым запуском несколько минут готовятся шейдеры.
 
-## What's new
+## Где что лежит
 
-The newest release, its notes and its downloads are always at [Releases](https://github.com/dazacode/vilauncher/releases/latest). The badges above update themselves: the release badge shows the newest version, and the build badge shows whether the `main` branch builds.
+| Папка | Что в ней |
+| --- | --- |
+| `%LOCALAPPDATA%\LinkoArts-Launcher` | Билд (`repos`), прежний билд (`previous`), журналы (`logs`), фоновые картинки. Папку можно сменить в настройках. |
+| `%APPDATA%\LinkoArts-Launcher\settings.json` | Настройки запускателя |
+| `%LOCALAPPDATA%\VIctory\data-coolfox` | Сохранения (общие со сценариями билда) |
+| `%LOCALAPPDATA%\VIctory\cache-victory-nvidia-b2` | Кэш шейдеров (общий со сценариями билда) |
+| `%LOCALAPPDATA%\VIctory\nvidia-sdk\Streamline\bin\x64` | Файлы NVIDIA для DLSS |
 
-## Download
+Обновление, откат и очистка кэша сохранения не трогают.
 
-Get these from [Releases](https://github.com/dazacode/vilauncher/releases/latest):
+## Проверка без окна
 
-- **Windows:** `VILauncher.exe` (portable) or the installer.
-- **macOS:** the `.dmg` (universal: Apple silicon and Intel). Drag VILauncher to Applications. Gatekeeper and checking the download: [docs/MACOS.md](docs/MACOS.md).
-- **Linux:** the AppImage or the `.deb`.
-
-On Windows and macOS the launcher checks for its own updates at start and replaces itself (the portable exe, or the whole app on macOS) after verifying the download's SHA-256 digest. On Linux, update from Releases.
-
-Prebuilt builds in the list are Windows programs. On macOS and Linux you can install them, but running one needs a compatibility runner; Rust projects build and run natively.
-
-### Antivirus flags
-
-A signed release verifies with `Get-AuthenticodeSignature` (signer: VIPortLive team) and a SHA-256 digest on the release page; while a release is unsigned, compare its SHA-256 instead. Machine-learning engines such as Trapmine still flag fresh builds now and then. Why, and how to report it: [docs/FALSE-POSITIVES.md](docs/FALSE-POSITIVES.md).
-
-### Linux
-
-The launcher runs natively on Linux. Use the **AppImage** (`VILauncher_<version>_amd64.AppImage`) or the **.deb** from the same release page:
-
-```sh
-chmod +x VILauncher_*_amd64.AppImage
-./VILauncher_*_amd64.AppImage
+```powershell
+LinkoArts-Launcher.exe --print-launch    # с чем была бы запущена игра: раннер, аргументы, все переменные. Ничего не запускает
+LinkoArts-Launcher.exe --install-build   # установить или обновить билд, напечатать журнал
+LinkoArts-Launcher.exe --dump-snapshot   # состояние запускателя в JSON
+LinkoArts-Launcher.exe --update          # обновить сам запускатель до самого нового выпуска
 ```
 
-- The `VILauncher.exe` file is the Windows build. Under Proton it needs Microsoft's WebView2 runtime, which Proton does not provide. Install it into the Proton prefix you run it in, with Protontricks (`protontricks <appid> webview2`) or Winetricks (`WINEPREFIX=<prefix> winetricks webview2`). Prefer the AppImage or .deb.
-- If the window stays white, the launcher turns off WebKit's DMA-BUF renderer at startup. To try the other setting, start it with `WEBKIT_DISABLE_DMABUF_RENDERER=0`.
-- The games are Windows programs. The launcher can build and start them on Linux, but whether a particular game runs depends on the game and on Proton.
+У exe нет консоли, поэтому вывод виден только через конвейер: `.\LinkoArts-Launcher.exe --print-launch | more`.
 
-## Features
+## Обновления
 
-- **Library.** Projects from VIPortLive, your own Git repos, and prebuilt ZIPs. Each shows its reported frame rate, the graphics cards it was made for, and whether it is verified. Projects VIPortLive has taken down are hidden by default; you can show them, and they open VIPortLive's page. A copy you already installed stays listed and can still be played; its repo is not checked for updates.
-- **Fit warnings.** The launcher reads your graphics card, memory and processor, and compares them with what each build's author reported. A build that doesn't fit shows a warning; this is usage the author saw, not a minimum. You can set your own RAM and video memory under *Advanced: by PC spec*. There is no "recommended" list: these projects are too new for their reports to rank them.
-- **Filter and sort.** Sort by name, frame rate, stars or recent commits; filter by tier and graphics card.
-- **Tool setup.** Finds Git, Rust and the build tools Rust links with, and installs missing ones: with winget on Windows (the C++ build tools), with Apple's installer and rustup on macOS (Xcode Command Line Tools). The system asks for permission.
-- **Install, update, play.** Downloaded and built once, then kept. Updates save any uncommitted edits as a patch file, keep the previous build for one-step rollback, and show a warning first.
-- **Known-problem fixes.** Before Play, and from the Activity tab, the launcher checks the project's own notes and build for known problems and fixes what it can. Agility SDK files are fetched from Microsoft's NuGet package and checked against pinned SHA-256 hashes; missing files are searched for; tools are installed; caches are cleared; graphics settings are lowered after out-of-memory or lost-device crashes. Every result is read back.
-- **Report a problem.** After a failed job, one click opens a GitHub issue with the log filled in. Names and folders are removed first. Nothing is sent until you press Submit on GitHub.
-- **Storage.** Settings shows how much disk each project uses (sources, builds, previous build, shader cache, saves). You can clear previous builds and shader caches. Saves are never cleared from here.
-- **Saves.** Continue a save, start fresh, copy from another build, or start from a named checkpoint. Import or export save ZIPs.
-- **Launch presets and graphics.** Named argument and environment presets per project, and per-project graphics overrides. The graphics presets (Fast, Balanced, Best quality) each set a whole setup: console profile, render scale, an output fitted to your screen, and a memory saver for 16 GB PCs and 8 GB cards. The Graphics tab says which one suits your PC.
-- **Shader warm-up.** Builds the shader cache before the first launch where a project supports it. On builds that offer it, Play translates the game's shaders once per shader translator and makes the pipelines earlier runs recorded, so the game doesn't compile them while you play.
-- **Session frame-rate report.** After each Play the log gives the average, median, 5 % and 1 % lows, and the time spent in each frame-rate band, leaving out the first two minutes.
-- **Activity log.** Full Git and Cargo output, copyable and exportable. Each job's log is also kept on disk.
-- **AI-agent access (off by default).** Lets an AI agent read logs and, after you confirm, apply a patch and run the project's build. See [Agent tools](#agent-tools).
-- **Screenshot mode.** Hides names, paths, notes and logs for sharing pictures.
-- **Languages.** English, 繁體中文, 简体中文, Français, Español and Русский: the system's language by default, or your choice under *Settings → Appearance → Language*. Project names and notes, and build logs, stay as written. See [docs/I18N.md](docs/I18N.md) to add or improve a language.
+- **Билд.** Запускатель сам проверяет, вышел ли новый выпуск LinkoArts build, и показывает кнопку «Обновить».
+- **Сам запускатель.** При старте он смотрит выпуски этого же репозитория с метками `launcher-v…`. Если есть новее — предлагает обновиться: скачивает новый exe, сверяет его SHA-256 с GitHub, заменяет себя и запускается заново. Прежний exe остаётся рядом как `LinkoArts-Launcher.vilauncher-previous.exe`.
 
-## Screenshots
+Исходники запускателя лежат в ветке [`launcher`](https://github.com/linkoovosh/LinkoArts-build/tree/launcher) репозитория билда; exe для выпусков собирает GitHub Actions из этой ветки, а не чей-то компьютер.
 
-![A project that is not installed yet, with the Set up button](assets/screenshots/first-setup.png)
+## Сборка из исходников
 
-The screenshots use example data from the browser mock, not a real PC or account.
-
-## Requirements
-
-- Windows 10 or 11, 64-bit, with WebView2 (it ships with Windows; the installer fetches it if missing)
-- or macOS 13 or later, Apple silicon or Intel
-- or a 64-bit Linux desktop with WebKitGTK 4.1
-- Your own copy of any game a project needs
-- To build Rust projects: Git, Rust and the build tools: the C++ build tools on Windows, Xcode Command Line Tools on macOS, a C compiler on Linux (VILauncher can install them on Windows and macOS)
-
-## Data folders
-
-| Path | Holds |
-| --- | --- |
-| `%LOCALAPPDATA%\VILauncher` (Windows), `~/Library/Application Support/VILauncher` (macOS), `~/.local/share/VILauncher` (Linux) | Repos, builds, shader caches, saves and profiles (`data`), previous builds, patches, logs. The install folder can be changed in Settings. |
-| `%APPDATA%\VILauncher\settings.json` (Windows); `settings.json` in the folder above on macOS and Linux | Settings |
-
-Saves live in `data` and are never touched by an update, a rollback or a cache clear.
-
-## Build from source
-
-Needs Node.js 22, pnpm 10 and Rust stable. The UI also runs in a plain browser with a mock backend during development.
+Нужны Node.js 22, pnpm 10 и Rust stable с MSVC и средствами сборки C++.
 
 ```powershell
 pnpm install
-pnpm tauri dev     # run with hot reload
-pnpm tauri build   # release build
+pnpm tauri dev                 # запуск с горячей перезагрузкой
+pnpm tauri build --no-bundle   # src-tauri\target\release\LinkoArts-Launcher.exe
+pnpm ci:check                  # те же проверки, что в CI
 ```
 
-Output:
+Окно можно открыть и в обычном браузере с подставным бэкендом: `pnpm dev`, затем `http://localhost:1420/?state=fresh` (`ready`, `update`, `job`, `nonvidia`; `&lang=ru` или `&lang=en`).
 
-- Windows: `src-tauri\target\release\VILauncher.exe` and `src-tauri\target\release\bundle\nsis\VILauncher_<version>_x64-setup.exe`
-- macOS: `src-tauri/target/release/bundle/macos/VILauncher.app` and `bundle/dmg/` (one app for both processors: see [docs/MACOS.md](docs/MACOS.md#building-on-a-mac))
-- Linux: `src-tauri/target/release/bundle/appimage/` and `bundle/deb/`
+## Откуда он взялся
 
-### Check the build like CI
+LinkoArts Launcher — форк [VILauncher](https://github.com/dazacode/vilauncher) 1.2.2 команды VIPortLive, сделанный с разрешения его автора. VILauncher, в свою очередь, — форк [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) от Zettrox. VILauncher умеет вести много проектов сообщества; здесь он урезан до одного билда и дополнен его режимами. Что именно изменено — в [CHANGES.md](CHANGES.md).
 
-```powershell
-pnpm ci:check                                  # install, typecheck, translations, vite build, cargo test
-node scripts/ci.mjs --only typecheck,test      # run a subset
-node scripts/ci.mjs --tauri --keep-going       # also build the installer, run every step
-node scripts/ci.mjs --json                     # also write .ci/last-run.json
-```
+## Благодарности
 
-Each step prints PASS or FAIL with its timing; a failing step shows the last 40 lines of its output. The exit code is 0 only when every step that ran passed. CI runs the same checks on every push and pull request; a `v*` tag publishes a release.
+- VILauncher — команда VIPortLive; редизайн — ellion369; порт на macOS — Dolo22; поддержка Linux — karrot0
+- Mandyhub — Zettrox и участники; выбор сохранений, контрольные точки и отслеживание сборок — TheGameOnAddict
+- Русский перевод VILauncher — Le-Maxime
+- VIctory — Marvisak и участники; VIctory-NVIDIA — trustno1-coder
+- Шрифты: Inter и Schibsted Grotesk (SIL Open Font License), Yellowtail (Apache License 2.0), через Fontsource
 
-## Agent tools
+## Лицензия
 
-`scripts/vilauncher-agent.mjs` (run with `pnpm agent <command>`) lets an AI agent look at the launcher's projects and builds, read the logs, run the launcher's own Fix and verify, and turn an agent's fix into a patch you review first. Read-only commands always work. Anything that changes files needs the **AI agent access** setting turned on in the launcher, and `--yes` on the command. Run `pnpm agent help` for the list and the safety rules.
+GPL-3.0-or-later, см. [LICENSE](LICENSE). Сторонние компоненты остаются под своими лицензиями.
 
-Optional: the REA MCP server (`npx rea-agents@6.10.1 mcp`, MIT, from [morluto/rea](https://github.com/morluto/rea)) gives an agent reverse-engineering tools. Its native analysis needs Hopper, Ghidra, IDA or Kuna installed by you. Only point it at builds you are allowed to analyse. VILauncher does not bundle REA.
+---
 
-## Contributing
+## In English
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request. In short: open an issue for anything large, run `pnpm ci:check`, and keep the change focused.
+LinkoArts Launcher installs, updates and starts one program: [LinkoArts build](https://github.com/linkoovosh/LinkoArts-build), a runner for a game you already own. It downloads the build's ZIP from its GitHub releases, checks it against the size and SHA-256 GitHub gives, and starts the game with **your own copy of the game files** in the mode you choose (DLSS, frame generation, fewer shadows, a frame cap). Nothing is compiled on your PC. The window speaks Russian and English.
 
-Problems with a *project* (its game, its code, its results) belong to that project's authors. Problems with the *list* belong to VIPortLive. Problems with *VILauncher itself* belong here.
+**No game is included**, and none is downloaded. The build is test software: it can crash, and the frame rates shown are its author's measurements on one PC. The exe is not code-signed; compare its SHA-256 with the release page.
 
-## Project layout
-
-| Path | Contents |
-| --- | --- |
-| `src/` | React UI (TypeScript, Tailwind CSS) |
-| `src/dev/mock.ts` | Mock backend for the browser |
-| `src-tauri/` | Rust launcher (Tauri 2): project list, Git and Cargo jobs, saves, presets, updates, diagnostics |
-| `src-tauri/src/brand.rs` | Names, links, folders and project list sources |
-| `src-tauri/src/platform/` | What differs between Windows, macOS and Linux |
-| `scripts/` | CI checks (`ci.mjs`) and the agent tool (`vilauncher-agent.mjs`) |
-
-The project list comes from `https://viportlive.com/api/launcher`. If that is unavailable, PortWatch's `tracker.json` is used.
-
-## Legal notice
-
-VILauncher is a project manager. It does not include, download or distribute any game, game build or game files. You must provide your own copy of any game a project needs. You are responsible for what you install, build and run, and for having the right to use the files you supply. The software comes with no warranty, and VILauncher is not affiliated with any game publisher or developer.
-
-The full text is in [LEGAL.md](LEGAL.md). The app shows it on first start and asks you to agree before the library opens.
-
-## Credits
-
-- Forked from [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by Zettrox, and the Mandyhub contributors
-- Launcher redesign by ellion369
-- macOS port by Dolo22
-- Linux support by karrot0
-- Save picker, checkpoints, presets and build tracking by TheGameOnAddict
-- VIctory by Marvisak and contributors
-- Project list and tracker from PortWatch, via VIPortLive
-- Fonts: Inter and Schibsted Grotesk (SIL Open Font License), Yellowtail (Apache License 2.0), via Fontsource
-
-## License
-
-GPL-3.0-or-later. See [LICENSE](LICENSE). Third-party components keep their own licenses.
+It is a fork of [VILauncher](https://github.com/dazacode/vilauncher) 1.2.2 by the VIPortLive team, made with its author's permission, which is itself a fork of [Mandyhub](https://github.com/TheGameOnAddict/mandyhub-sinkfinger) by Zettrox. What was changed is listed in [CHANGES.md](CHANGES.md). Licence: GPL-3.0-or-later. Legal notice: [LEGAL.md](LEGAL.md).

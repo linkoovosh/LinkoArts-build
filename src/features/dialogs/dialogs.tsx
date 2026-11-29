@@ -229,7 +229,8 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   if (!p) return null
   const tools = snap.tools
   const toolsBusy = snap.job.running && !snap.job.repo
-  const needTools = !p.installed && p.kind === "git"
+  // The build comes ready-made: only the game files are asked for.
+  const needTools = false
   const needFiles = !p.standalone
   const toolsOk = !needTools || !!tools?.ready
   const filesOk = !needFiles || snap.files.ok
@@ -533,7 +534,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
                 variant="ghost"
                 onClick={async () => {
                   // i18n-ignore: the suggested file name stays as it is
-                  const path = await saveFile(t("dialogs.saves.exportTitle"), "VILauncher Save.zip", [{ name: t("dialogs.saves.exportType"), extensions: ["zip"] }])
+                  const path = await saveFile(t("dialogs.saves.exportTitle"), "LinkoArts Save.zip", [{ name: t("dialogs.saves.exportType"), extensions: ["zip"] }])
                   if (path) void run({ type: "export_save", source: exportable, path }, t("dialogs.saves.exported"))
                 }}
               >

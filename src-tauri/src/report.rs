@@ -4,8 +4,8 @@
 
 use serde::Serialize;
 
-/// Where VILauncher's own problems are reported.
-pub(crate) const LAUNCHER_REPO: &str = "dazacode/vilauncher";
+/// Where the launcher's own problems are reported.
+pub(crate) const LAUNCHER_REPO: &str = crate::brand::REPOSITORY;
 /// The longest body put in the link; GitHub refuses links that are too long.
 const LINK_BODY_LIMIT: usize = 6000;
 /// The last lines of the log that go in the report.
@@ -139,7 +139,7 @@ pub(crate) fn make(f: &Facts) -> Report {
         .unwrap_or_else(|| "not found".to_string());
     let text = format!(
         "## What happened\n<!-- What did you do, and what did you expect? -->\n\n\
-         ## Launcher\n- VILauncher {}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
+         ## Launcher\n- LinkoArts Launcher {}\n- CPU: {cpu}\n- GPU: {gpus}\n- Memory: {ram}\n\n\
          ## Project\n- {} (`{}`)\n- Last stage: {stage}\n\n\
          ## Log (last {} lines)\n```text\n{}\n```\n",
         env!("CARGO_PKG_VERSION"),
@@ -217,8 +217,8 @@ fn switch_lines(extra: &str) -> Vec<String> {
 /// The plain-text summary for a bug report, in a fixed order, English throughout.
 pub(crate) fn diagnostic_summary(f: &SummaryFacts) -> String {
     let mut lines: Vec<String> = vec![
-        "VILauncher diagnostic summary".to_string(),
-        format!("Launcher: VILauncher {}", f.launcher_version),
+        "LinkoArts Launcher diagnostic summary".to_string(),
+        format!("Launcher: LinkoArts Launcher {}", f.launcher_version),
         format!("Project: {}", f.project),
         format!("Project folder: {}", f.slug),
         format!("Commit: {}", f.commit.as_deref().unwrap_or("not recorded")),
@@ -302,7 +302,7 @@ mod tests {
         let report = make(&facts(&log, "owner/victory"));
         assert!(report
             .launcher_url
-            .starts_with("https://github.com/dazacode/vilauncher/issues/new?"));
+            .starts_with("https://github.com/linkoovosh/LinkoArts-build/issues/new?"));
         assert!(report
             .build_url
             .as_deref()
@@ -330,7 +330,7 @@ mod tests {
             "esperance".to_string(),
             "Esperances-MacBook-Pro".to_string(),
         ];
-        let text = "warning in /Users/esperance/Library/Application Support/VILauncher (Esperances-MacBook-Pro)";
+        let text = "warning in /Users/esperance/Library/Application Support/LinkoArts-Launcher (Esperances-MacBook-Pro)";
         let scrubbed = scrub(text, &private);
         assert!(!scrubbed.contains("esperance"), "{scrubbed}");
         assert!(!scrubbed.contains("/Volumes/Backup"));
@@ -367,8 +367,8 @@ mod tests {
             private: vec![],
         });
         let order = [
-            "VILauncher diagnostic summary",
-            "Launcher: VILauncher 1.1.0",
+            "LinkoArts Launcher diagnostic summary",
+            "Launcher: LinkoArts Launcher 1.1.0",
             "Project: Victory",
             "Project folder: owner_victory",
             "Commit: abc1234",

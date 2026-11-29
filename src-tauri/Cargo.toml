@@ -1,16 +1,15 @@
 [package]
-name = "vilauncher"
-version = "1.2.2"
+name = "linkoarts-launcher"
+version = "0.1.0"
 edition = "2021"
 rust-version = "1.82"
-description = "VILauncher by the VIPortLive team: a community launcher for VIctory-based projects. Pick a project from VIPortLive or a custom link, check the game files, build and play. Forked from Mandyhub."
+description = "LinkoArts Launcher: installs, updates and starts LinkoArts build with your own copy of the game files. A fork of VILauncher by the VIPortLive team, which is a fork of Mandyhub."
 license = "GPL-3.0-or-later"
-repository = "https://github.com/dazacode/vilauncher"
-homepage = "https://viportlive.com"
-authors = ["VIPortLive team", "Zettrox and the Mandyhub contributors"]
+repository = "https://github.com/linkoovosh/LinkoArts-build"
+authors = ["LinkoArts", "VIPortLive team (VILauncher)", "Zettrox and the Mandyhub contributors"]
 
 [[bin]]
-name = "VILauncher"
+name = "LinkoArts-Launcher"
 path = "src/main.rs"
 
 [build-dependencies]

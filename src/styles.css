@@ -4,14 +4,14 @@
 @import "@fontsource/yellowtail/400.css";
 
 /*
- * VILauncher design tokens.
+ * LinkoArts Launcher design tokens (VILauncher's system, with LinkoArts' violet in place of its pink).
  *
  * Space: a 4 px grid (Tailwind's own scale). Pages pad 40 px, groups 24 px,
  * rows 12-16 px.
  * Type: 12 caption · 13 secondary · 14 body · 16 lead · 20 section · 28 page
- * · 52 hero. Inter for the interface, Schibsted Grotesk (VIPortLive's face)
- * for big names, Yellowtail only in the wordmark.
- * Colour: neutral graphite glass; one accent (VIPortLive pink) for the main
+ * · 52 hero. Inter for the interface, Schibsted Grotesk for big names,
+ * Yellowtail only in the wordmark.
+ * Colour: neutral graphite glass; one accent (violet) for the main
  * action, the selection and focus. Green, amber and red only for status.
  * Radius: 6 controls · 8 buttons · 12 cards · 16 dialogs.
  * Motion: 150-250 ms, ease-out; nothing moves for reduced-motion users.
@@ -33,10 +33,10 @@
   --color-fill-4: rgb(255 255 255 / 0.16);
   --color-line: rgb(255 255 255 / 0.08);
   --color-line-2: rgb(255 255 255 / 0.13);
-  --color-accent: #e0338a;
-  --color-accent-hover: #ea4598;
-  --color-accent-soft: rgb(255 95 170 / 0.16);
-  --color-accent-fg: #ff8cc4;
+  --color-accent: #6f4ff0;
+  --color-accent-hover: #7f61f7;
+  --color-accent-soft: rgb(140 115 255 / 0.16);
+  --color-accent-fg: #b8a8ff;
   --color-ok: #3ccf8e;
   --color-warn: #f4b13e;
   --color-bad: #ff6369;
@@ -45,8 +45,8 @@
   --color-glass: rgb(28 26 34 / 0.94);
   --color-glass-solid: rgb(24 22 30 / 0.82);
   --color-glass-thin: rgb(255 255 255 / 0.06);
-  --color-accent-selection: rgb(255 95 170 / 0.35);
-  --color-focus: rgb(255 120 185 / 0.75);
+  --color-accent-selection: rgb(140 115 255 / 0.35);
+  --color-focus: rgb(165 145 255 / 0.75);
 
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -73,16 +73,9 @@
   --shadow-float: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 12px 40px -12px rgb(0 0 0 / 0.6);
 }
 
-/*
- * Chinese text: the Latin faces above have no Chinese glyphs, so each language
- * names its own system faces next (Traditional and Simplified draw some
- * characters differently). The <html lang> attribute follows the window's language.
- */
+/* No Chinese text in this fork's two languages: the variable VILauncher names its Chinese faces in stays empty. */
 :root {
-  --font-cjk: "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans CJK TC", "Noto Sans TC";
-}
-:root:lang(zh-CN) {
-  --font-cjk: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Noto Sans SC";
+  --font-cjk: "Segoe UI";
 }
 
 @layer base {
@@ -144,12 +137,12 @@
   --color-fill-4: rgb(0 0 0 / 0.13);
   --color-line: rgb(0 0 0 / 0.09);
   --color-line-2: rgb(0 0 0 / 0.16);
-  --color-accent: #b3236a;
-  --color-accent-hover: #c52d7a;
-  --color-accent-soft: rgb(179 35 106 / 0.12);
-  --color-accent-fg: #a01d5e;
-  --color-accent-selection: rgb(179 35 106 / 0.22);
-  --color-focus: rgb(179 35 106 / 0.7);
+  --color-accent: #5a3fd6;
+  --color-accent-hover: #6a4fe6;
+  --color-accent-soft: rgb(90 63 214 / 0.12);
+  --color-accent-fg: #4a32b8;
+  --color-accent-selection: rgb(90 63 214 / 0.22);
+  --color-focus: rgb(90 63 214 / 0.7);
   --color-ok: #15803d;
   --color-warn: #b45309;
   --color-bad: #b91c1c;

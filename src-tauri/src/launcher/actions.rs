@@ -285,6 +285,16 @@ pub(crate) enum Action {
     SetSystemLanguages {
         languages: Vec<String>,
     },
+    /// How LinkoArts build is started: DLSS, frame generation and the build's other switches.
+    SetLinkoMode {
+        mode: linko::Mode,
+    },
+    /// Makes a copy of a listed save (a checkpoint, an earlier save) the one the next Play
+    /// continues from. The save played until now stays, as an earlier save.
+    UseSave {
+        repo: String,
+        path: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -452,7 +462,13 @@ impl App {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
                 let launch = self.saved.project_launch.get(&project_key(&p.repo));
-                match PlayPresetPicker::for_project(&p, &self.saved.launch_presets, launch) {
+                // LinkoArts build has its mode (the Mode tab) in place of launch presets.
+                let picker = if linko::is(&p.repo) {
+                    None
+                } else {
+                    PlayPresetPicker::for_project(&p, &self.saved.launch_presets, launch)
+                };
+                match picker {
                     Some(picker) => json!({ "next": "presets", "choice": picker.describe() }),
                     None => self.continue_play(&p),
                 }
@@ -506,7 +522,12 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
-                if previous::previous_commit(&previous_dir(&p.repo)).is_none() {
+                let kept = if linko::is(&p.repo) {
+                    linko::previous_tag()
+                } else {
+                    previous::previous_commit(&previous_dir(&p.repo))
+                };
+                if kept.is_none() {
                     return Err(msg_str!(
                         "There is no previous build to restore for this project."
                     )
@@ -584,6 +605,13 @@ impl App {
                 for (row, p) in view.projects.iter_mut().zip(&projects) {
                     row.repo = p.repo.clone();
                     row.label = p.name.clone();
+                    // LinkoArts build keeps its cache and saves where its own scripts do, outside
+                    // the launcher's folder: they are sized there and added to the total.
+                    if linko::is(&p.repo) {
+                        row.cache = crate::storage::dir_size(&project_cache(&p.repo));
+                        row.saves = crate::storage::dir_size(&project_data(&p.repo));
+                        view.total_bytes += row.cache + row.saves;
+                    }
                 }
                 view.free_bytes = free_bytes(&ws);
                 serde_json::to_value(view).map_err(|error| error.to_string())?
@@ -594,7 +622,7 @@ impl App {
                 Value::Null
             }
             Action::GetNvidiaFiles => {
-                crate::streamline::start(&self.streamline, &ctx, crate::streamline::default_dir());
+                crate::streamline::start(&self.streamline, &ctx, linko::nvidia_dir());
                 Value::Null
             }
             Action::SetFsrDll { path } => {
@@ -955,8 +983,8 @@ impl App {
                     }
                     ("backgrounds", _) => crate::backgrounds::folder(),
                     ("workspace", _) => workspace(),
-                    ("cache", _) => cache_root(),
-                    ("saves", _) => shared_saves().unwrap_or_else(|| workspace().join("data")),
+                    ("cache", _) => project_cache(linko::REPO),
+                    ("saves", _) => project_data(linko::REPO),
                     ("update", _) => match &self.updater.state {
                         updater::State::Downloaded(update) => update
                             .path
@@ -1049,13 +1077,44 @@ impl App {
                 self.apply_language();
                 Value::Null
             }
+            Action::SetLinkoMode { mode } => {
+                self.saved.linko_mode = mode.checked();
+                Value::Null
+            }
+            Action::UseSave { repo, path } => {
+                let p = self.project(&repo)?;
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                // Only a save the list offers: never a folder named by the window alone.
+                let listed = saves_list(&p);
+                let offered = ["this_build", "other_builds", "favorites"]
+                    .iter()
+                    .filter_map(|group| listed[*group].as_array())
+                    .flatten()
+                    .any(|option| option["path"].as_str() == Some(path.as_str()));
+                if !offered {
+                    return Err(msg_str!("That save is no longer in the list.").into());
+                }
+                let root = project_data(&p.repo);
+                let before = saves::active_data(&root).unwrap_or_else(|_| root.clone());
+                let data = saves::prepare(&root, &saves::LaunchSave::Copy(PathBuf::from(path)))
+                    .map_err(|error| msg!("Could not make that save the current one: {error}"))?;
+                if linko::is(&p.repo) {
+                    linko::carry_title_settings(&before, &data);
+                }
+                Value::Null
+            }
             Action::SetSystemLanguages { languages } => {
                 self.system_languages = languages.into_iter().take(16).collect();
                 self.apply_language();
                 Value::Null
             }
             Action::DeleteSave { path } => {
-                saves::delete_save(&workspace(), shared_saves().as_deref(), Path::new(&path))
+                // The build's saves are outside the launcher's folder (where its own scripts keep
+                // them): that folder is where a save may be moved away from.
+                let saves_root = project_data(linko::REPO);
+                saves::delete_save(&workspace(), Some(&saves_root), Path::new(&path))
                     .map_err(|error| msg!("Could not delete the save: {error}"))?;
                 Value::Null
             }
@@ -1079,12 +1138,14 @@ impl App {
             return Err(msg_str!("Wait until the current job finishes.").into());
         }
         // The shader cache can be in a folder of its own (Settings: Shader cache folder).
-        let root = if part == "cache" {
-            cache_root()
+        let (root, dir) = if part == "cache" {
+            let dir = project_cache(&p.repo);
+            (cache_parent(&p.repo, &dir), dir)
         } else {
-            workspace().join(part)
+            let root = workspace().join(part);
+            let dir = root.join(slug(&p.repo));
+            (root, dir)
         };
-        let dir = root.join(slug(&p.repo));
         let inside = if part == "cache" {
             crate::shader_cache::is_inside(&root, &dir)
         } else {

@@ -217,12 +217,12 @@ pub(super) fn other_launcher_running(me: u32) -> Result<bool, String> {
         .stderr(Stdio::null())
         .output()
         .map_err(|_| {
-            "could not check whether VILauncher is running (ps failed), so Fix was not started"
+            "could not check whether LinkoArts Launcher is running (ps failed), so Fix was not started"
                 .to_string()
         })?;
     if !output.status.success() {
         return Err(
-            "could not check whether VILauncher is running (ps failed), so Fix was not started"
+            "could not check whether LinkoArts Launcher is running (ps failed), so Fix was not started"
                 .into(),
         );
     }

@@ -28,7 +28,8 @@ export function JobCard() {
   }, [job?.running])
   const show = !!job && !!job.stage && dismissed !== key && job.stage_kind !== "playing"
   const project = job?.repo ? projects.find((p) => p.repo === job.repo) : undefined
-  const title = project ? alias(project).name : "VILauncher"
+  // i18n-ignore: the launcher's own name
+  const title = project ? alias(project).name : "LinkoArts Launcher"
   return (
     <AnimatePresence initial={false}>
       {show && job && (

@@ -45,6 +45,26 @@ export interface LaunchPreset {
   repo_script?: string | null
 }
 
+/** How LinkoArts build is started (src-tauri/src/launcher/linko.rs, `Mode`): the switches of its play.ps1. */
+export interface LinkoMode {
+  dlss: "off" | "quality" | "balanced" | "performance"
+  /** Not prepared; prepared and off (F6 turns it on while playing); on from the start. */
+  framegen: "off" | "keys" | "on"
+  /** Without the second and third square of the sun's shadow map. */
+  less_shadows: boolean
+  /** A frame-rate cap; 0: none. */
+  fps_cap: number
+  /** The numbers panel from the start (F3 shows it either way). */
+  panel: boolean
+  /** The mouse given to the game as a device instead of bound to the camera. */
+  mouse: boolean
+  /** The runner presses A on the start screen by itself. */
+  start_key: boolean
+  /** Passes the build leaves out, put back: slower. */
+  skinning: boolean
+  rays: boolean
+}
+
 /** The player's PC, as the launcher found it (src-tauri/src/system.rs). */
 export interface SystemInfo {
   gpus: { name: string; vendor: "NVIDIA" | "AMD" | "Intel" | "Apple" | "Other"; vram_gb: number | null }[]
@@ -208,7 +228,7 @@ export interface Snapshot {
     agent_access: boolean
     /** Warnings the player accepted. */
     acknowledged: ResponsibilityId[]
-    /** The player's language ("en", "zh-TW", "zh-CN"); null follows the system. */
+    /** The player's language ("en", "ru"); null follows the system. */
     language: string | null
     /** Off by default: the keyboard drives the game's controller controls while victory.exe is in front. */
     controller_keys: ControllerKeys
@@ -249,6 +269,14 @@ export interface Snapshot {
   backgrounds: string[]
   /** Null while the launcher is still looking. */
   system: SystemInfo | null
+  /** LinkoArts build: how it is started, and what that needs. */
+  linko: {
+    mode: LinkoMode
+    /** NVIDIA's files are there: without them DLSS and frame generation stay off. */
+    nvidia_ready: boolean
+    /** The installed build's release ("v0.10"); null when none is installed. */
+    installed: string | null
+  }
 }
 
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
@@ -429,3 +457,5 @@ export type Action =
   | { type: "clear_previous"; repo: string }
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
+  | { type: "set_linko_mode"; mode: LinkoMode }
+  | { type: "use_save"; repo: string; path: string }

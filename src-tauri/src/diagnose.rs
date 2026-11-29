@@ -1150,7 +1150,7 @@ pub(crate) fn from_log(lines: &[String]) -> Vec<Finding> {
     if has(&["starts only from its own launcher"]) {
         found.push(Finding {
             title: "This build starts only from its own launcher.".to_string(),
-            detail: "Its author made it refuse other launchers, so VILauncher can build it and prepare its shaders but cannot start the game. Start it from the launcher that comes with it (for KLBF Lab: KLBF Lab.exe from its release, or play.ps1 in its folder).".to_string(),
+            detail: "Its author made it refuse other launchers, so LinkoArts Launcher can build it and prepare its shaders but cannot start the game. Start it from the launcher that comes with it (for KLBF Lab: KLBF Lab.exe from its release, or play.ps1 in its folder).".to_string(),
             fix: None,
             heavy: false,
             data: None,
@@ -1449,7 +1449,7 @@ mod tests {
              \x20   [string]$To = ''\n\
              )\n\
              # The SHA-256 of the copies tested: D3D12Core.dll 1.614.1.0 first, since launchers take the first hash after\n\
-             # that name as the DLL's (VILauncher's \"Fix and verify\" took the package's and then refused every package).\n\
+             # that name as the DLL's (the launcher's \"Fix and verify\" took the package's and then refused every package).\n\
              $core = '8A23D826B25B4329522FF451CB52B7F2B34D7F2913CFEB878371CE8BD765FE2D'\n\
              # The package it comes in, Microsoft.Direct3D.D3D12 1.614.1.\n\
              $package = '9880AA91602DD51DD6CF7911A2BCA7A2323513B15338573CDE014B3356EEAFF2'\n\

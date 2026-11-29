@@ -1,9 +1,6 @@
 {
   "This project was taken down, so it cannot be installed or updated. An installed copy can still be played.": "Этот проект снят с публикации, поэтому его нельзя установить или обновить. Уже установленную копию всё ещё можно запускать.",
   "The game was not found on any drive. Choose its folder with Browse.": "Игра не найдена ни на одном диске. Выберите её папку вручную.",
-  "{name} could not be reached: {error}.": "Не удалось связаться с {name}: {error}.",
-  "{name} sent something unreadable: {error}.": "{name} вернул нечитаемый ответ: {error}.",
-  "{name}'s list has no projects.": "В списке {name} нет проектов.",
   "Extracting build ZIP": "Распаковка ZIP со сборкой",
   "Could not create a build ID.": "Не удалось создать идентификатор сборки.",
   "Build imported": "Сборка импортирована",
@@ -166,5 +163,19 @@
   "CrossOver was not found in Applications.": "CrossOver не найден в «Программах».",
   "The CrossOver bottle {bottle} was not found.": "Бутылка CrossOver {bottle} не найдена.",
   "The Wine program {wine} is not there.": "Программа Wine {wine} не найдена.",
-  "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS.": "{program} — программа для Windows. Выберите слой совместимости (CrossOver или Wine) в Настройках в разделе «Сборки Windows на этом Mac» или соберите проект из исходников на macOS."
+  "{program} is a Windows program. Choose a runner (CrossOver or Wine) in Settings under Windows builds on this Mac, or build the project from source on macOS.": "{program} — программа для Windows. Выберите слой совместимости (CrossOver или Wine) в Настройках в разделе «Сборки Windows на этом Mac» или соберите проект из исходников на macOS.",
+  "A test build on VIctory-NVIDIA, tuned for NVIDIA cards with 8 GB of video memory. Measured on a Ryzen 5 7500F with an RTX 4060 at 1080p. The game with this build uses about 24 GB of RAM. It needs your own copy of the game.": "Тестовая сборка на основе VIctory-NVIDIA, настроенная под видеокарты NVIDIA с 8 ГБ видеопамяти. Замеры сделаны на Ryzen 5 7500F с RTX 4060 в 1080p. Игра с этой сборкой занимает около 24 ГБ оперативной памяти. Нужна ваша собственная копия игры.",
+  "Build 0.10 at the dock, RTX 4060: 23.7-24.9 fps with DLSS balanced, 19.0-20.5 without DLSS.": "Билд 0.10 у причала, RTX 4060: 23,7–24,9 кадра/с с DLSS «баланс», 19,0–20,5 без DLSS.",
+  "DLSS quality, balanced or performance, and DLSS frame generation that F6 and F5 turn on and off while playing.": "DLSS «качество», «баланс» или «скорость» и генерация кадров DLSS, которую F6 и F5 включают и выключают прямо в игре.",
+  "The game's shaders are prepared once before the first start.": "Шейдеры игры готовятся один раз перед первым запуском.",
+  "30 real frames per second were not reached on an RTX 4060: heavy views run at 16-18, driving in the city at 12-19.": "30 настоящих кадров в секунду на RTX 4060 получить не удалось: тяжёлые виды идут в 16–18, езда по городу — в 12–19.",
+  "A test build: the game can crash. Save your open work before you play.": "Сборка тестовая: игра может вылететь. Перед игрой сохраните открытую работу.",
+  "Downloading LinkoArts build": "Скачивание LinkoArts build",
+  "GitHub could not be reached: {error}.": "Не удалось связаться с GitHub: {error}.",
+  "GitHub sent something unreadable: {error}.": "GitHub вернул нечитаемый ответ: {error}.",
+  "No release of LinkoArts build has a download yet.": "Ни в одном выпуске LinkoArts build пока нет файла для скачивания.",
+  "The build ZIP unpacks to more than this launcher accepts.": "ZIP со сборкой после распаковки больше, чем принимает запускатель.",
+  "The download broke off: {error}.": "Скачивание оборвалось: {error}.",
+  "That save is no longer in the list.": "Этого сохранения больше нет в списке.",
+  "Could not make that save the current one: {error}": "Не удалось сделать это сохранение текущим: {error}"
 }

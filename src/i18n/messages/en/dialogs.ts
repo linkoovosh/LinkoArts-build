@@ -14,7 +14,7 @@ export default {
     pickZip: "Import a build ZIP",
     hosts: "GitHub, GitLab, Codeberg, Gitea or your own server.",
     zipHint: "A ZIP with a Windows program and its files. Builds of VIctory (victory.exe) start with your game files; anything else starts on its own.",
-    trust: "VILauncher builds and runs this code on your PC. Add only projects from people you trust: fake repos with malware exist.",
+    trust: "LinkoArts Launcher builds and runs this code on your PC. Add only projects from people you trust: fake repos with malware exist.",
   },
   uninstall: {
     title: "Uninstall {name}?",
@@ -34,7 +34,7 @@ export default {
     titlePlay: "Get ready to play",
     titleInstall: "Get ready to install",
     ready: "Everything is in place.",
-    needed: "A few things are needed first. VILauncher can set most of them up for you.",
+    needed: "A few things are needed first. LinkoArts Launcher can set most of them up for you.",
     notNow: "Not now",
     tools: {
       title: "Build tools",
@@ -55,7 +55,7 @@ export default {
   },
   presets: {
     title: "How should it start?",
-    description: "Choose once: VILauncher remembers it for this project.",
+    description: "Choose once: LinkoArts Launcher remembers it for this project.",
     current: "Current settings",
     currentDetail: "Keep this project's arguments and switches.",
   },
@@ -82,7 +82,7 @@ export default {
     checkpointExample: "e.g. Intro complete",
     checkpointRule: "Letters, numbers, spaces, hyphens and underscores, up to 60.",
     saveCheckpoint: "Save checkpoint",
-    confirmDelete: "Delete “{name}”? The files move to VILauncher's deleted-saves folder.",
+    confirmDelete: "Delete “{name}”? The files move to the launcher's deleted-saves folder.",
     deleteSave: "Delete save",
     keep: "Keep it",
     deleted: "Moved to deleted-saves",

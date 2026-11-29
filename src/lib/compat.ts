@@ -7,7 +7,7 @@ import type { Project, SystemInfo } from "./types"
  * a minimum, so the words stay careful: "below what the author reported",
  * never "won't run".
  *
- * The verdicts are the ones "Can my PC run GTA VI?" (portwatch-vi, lib/pc-check.ts)
+ * The verdicts are the ones PortWatch's PC check (portwatch-vi, lib/pc-check.ts)
  * gives a part: yes, close, no. A part is yes at 95% of what is wanted (benchmark
  * suites differ by about that much) and close at 80%. `concern` is the "no".
  *
@@ -98,7 +98,7 @@ export function sortProjects(list: Project[], sort: number): Project[] {
   })
 }
 
-/** yes at 95% of what the author used, close at 80%, else no (the same marks as the GTA VI check). */
+/** yes at 95% of what the author used, close at 80%, else no (the same marks as PortWatch's PC check). */
 export function ratio(have: number, used: number): Level {
   return have >= used * 0.95 ? "good" : have >= used * 0.8 ? "close" : "concern"
 }

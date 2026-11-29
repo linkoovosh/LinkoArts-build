@@ -1,7 +1,8 @@
-//! VILauncher by the VIPortLive team: a community launcher for VIctory-based
-//! projects that run an Xbox Series game on PC. Forked from Mandyhub by
-//! Zettrox. This is the window: a Tauri shell around the web UI in ../src,
-//! with the launcher (src/launcher.rs) behind three commands.
+//! LinkoArts Launcher: installs, updates and starts LinkoArts build, a runner
+//! for an Xbox Series game on PC. A fork of LinkoArts Launcher by the VIPortLive team
+//! (itself forked from Mandyhub by Zettrox), cut down to that one build. This
+//! is the window: a Tauri shell around the web UI in ../src, with the launcher
+//! (src/launcher.rs) behind three commands.
 //!
 //! No game files are included or downloaded: the player supplies their own.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -96,7 +97,7 @@ fn main() {
     // Before anything else: Finder and the Dock give an app a bare PATH, and an
     // AppImage's libraries must not reach the programs the launcher starts.
     platform::init_environment();
-    // Fix and verify without a window, for the agent tool (scripts\vilauncher-agent.mjs fix):
+    // Fix and verify without a window, for a tool that drives the launcher:
     // `--fix <repo>` prints the job's log and a STAGE line. Debug and release builds alike.
     // It refuses (exit 1) unless AI agent access is on, and while another launcher window runs.
     if let Some(at) = std::env::args().position(|a| a == "--fix") {
@@ -128,6 +129,64 @@ fn main() {
                 println!("STAGE: {stage}");
                 println!("{}", app.log_from(0).lines.join("\n"));
                 return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+    // Without a window: update the launcher itself to the newest release, if there is a newer one
+    // (downloaded, checked against GitHub's SHA-256, put in this program's place and started).
+    if std::env::args().any(|a| a == "--update") {
+        match updater::update_now() {
+            Ok(done) => println!("{done}"),
+            Err(error) => {
+                eprintln!("{}", i18n::localize(&error));
+                std::process::exit(3);
+            }
+        }
+        return;
+    }
+    // Without a window: what Play would start the build with (the runner, its arguments and every
+    // variable), one per line. Nothing is started. The build's own `play.ps1 -Dry` prints the like.
+    if std::env::args().any(|a| a == "--print-launch") {
+        let app = App::new(notify::Ctx::new(|| {}), settings_store::load());
+        match app.linko_preview() {
+            Ok(lines) => println!("{}", lines.join("\n")),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(3);
+            }
+        }
+        return;
+    }
+    // Without a window: install the build, or update it to the newest release, printing the job's
+    // log. Refuses while a launcher window runs (it may hold the build's files).
+    if std::env::args().any(|a| a == "--install-build") {
+        if other_launcher_running().unwrap_or(true) {
+            eprintln!("refused: LinkoArts Launcher is running. Close it first.");
+            std::process::exit(1);
+        }
+        let mut app = App::new(notify::Ctx::new(|| {}), settings_store::load());
+        for _ in 0..100 {
+            if app.list_ready() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        let repo = launcher::linko::REPO.to_string();
+        if let Err(error) = app.act(Action::Install { repo: repo.clone() }) {
+            eprintln!("could not start the install: {error}");
+            std::process::exit(3);
+        }
+        loop {
+            let _ = app.snapshot();
+            let (running, _) = app.job_running();
+            if !running {
+                let _ = app.snapshot();
+                settings_store::save(&app.saved, &mut String::new());
+                let log = app.project_log_from(Some(&repo), 0).lines;
+                println!("{}", log.join("\n"));
+                let failed = log.iter().any(|line| line.starts_with("ERROR: "));
+                std::process::exit(if failed { 3 } else { 0 });
             }
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
@@ -185,21 +244,22 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![snapshot, act, log])
         .run(tauri::generate_context!())
-        .expect("VILauncher could not start");
+        .expect("LinkoArts Launcher could not start");
 }
 
 /// Why `--fix` may not run now, or `Ok` when it may: AI agent access must be on in
-/// settings.json, and no other VILauncher.exe (the window) may be running.
+/// settings.json, and no other LinkoArts-Launcher.exe (the window) may be running.
 fn fix_allowed() -> Result<(), String> {
     let text = std::fs::read_to_string(settings_store::file()).unwrap_or_default();
     let settings: serde_json::Value =
         serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
     if settings.get("agent_access") != Some(&serde_json::Value::Bool(true)) {
-        return Err("AI agent access is off. Ask the player to turn on 'AI agent access' in VILauncher Settings. Nothing was changed.".into());
+        return Err("AI agent access is off. Ask the player to turn on 'AI agent access' in LinkoArts Launcher Settings. Nothing was changed.".into());
     }
     if other_launcher_running()? {
         return Err(
-            "VILauncher is running. Close it first: Fix may need the files it holds.".into(),
+            "LinkoArts Launcher is running. Close it first: Fix may need the files it holds."
+                .into(),
         );
     }
     Ok(())
@@ -267,7 +327,7 @@ fn install_macos_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
 /// /proc on Linux).
 /// A `--dump-snapshot` run is a check, not a window, so it never counts as one.
 fn other_launcher_running() -> Result<bool, String> {
-    if std::env::args().any(|a| a == "--dump-snapshot") {
+    if std::env::args().any(|a| a == "--dump-snapshot" || a == "--print-launch") {
         return Ok(false);
     }
     platform::other_launcher_running(std::process::id())

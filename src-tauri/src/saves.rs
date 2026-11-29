@@ -21,7 +21,7 @@ pub fn delete_save(workspace: &Path, shared: Option<&Path>, source: &Path) -> io
         None => source.strip_prefix(&workspace).map_err(|_| {
             io::Error::new(
                 ErrorKind::InvalidInput,
-                msg_str!("The save is outside VILauncher’s workspace."),
+                msg_str!("The save is outside the launcher’s workspace."),
             )
         })?,
     };
@@ -35,7 +35,7 @@ pub fn delete_save(workspace: &Path, shared: Option<&Path>, source: &Path) -> io
     if !(save_folder || checkpoint) || !source.is_dir() {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
-            msg_str!("This is not a VILauncher save folder."),
+            msg_str!("This is not a LinkoArts Launcher save folder."),
         ));
     }
     let deleted = workspace.join("deleted-saves");

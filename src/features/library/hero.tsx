@@ -33,7 +33,8 @@ export function Hero({ project: p }: { project: Project }) {
   const backgrounds = useStore((s) => s.snap!.backgrounds)
   const alias = useAlias()(p)
   const playing = useStore((s) => s.snap!.job.running && s.snap!.job.stage_kind === "playing")
-  const source = p.kind === "zip" ? t("library.hero.imported") : p.custom ? t("library.hero.addedByLink") : "VIPortLive"
+  // i18n-ignore: the maker's name
+  const source = "LinkoArts"
   const lead = screenshot ? null : leadSentence(p.summary)
   return (
     <section className="relative isolate shrink-0" style={{ minHeight: "clamp(360px, 50vh, 520px)" }}>

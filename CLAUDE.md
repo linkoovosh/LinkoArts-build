@@ -1,41 +1,45 @@
-# VILauncher: notes for agents
+# LinkoArts Launcher: notes for agents
+
+A fork of VILauncher 1.2.2 cut down to one build, LinkoArts build. What was changed from VILauncher: CHANGES.md.
 
 ## Checking a build
 
 Run the same checks as CI, locally, before you say a change works:
 
-- `pnpm ci:check` runs typecheck, vite build and `cargo test --locked`, stopping at the first failure.
+- `pnpm ci:check` runs typecheck, the translation check, the UI tests, vite build, `cargo fmt --check`, clippy and `cargo test --locked`, stopping at the first failure.
 - `node scripts/ci.mjs --only typecheck,vite,test --json` runs a subset and writes `.ci/last-run.json`.
-- `node scripts/ci.mjs --tauri --keep-going` also builds the bundle (the installer on Windows, the `.app` and `.dmg` on macOS, the AppImage and `.deb` on Linux), and runs every step.
+- `pnpm tauri build --no-bundle` makes `src-tauri/target/release/LinkoArts-Launcher.exe`.
 
-The tree must build and test on Windows, macOS and Linux; CI runs all three. What differs between them lives in `src-tauri/src/platform/` (`mod.rs` dispatches to `windows.rs`, `macos.rs` and `linux.rs`), so other modules need no `#[cfg]` for those jobs. `cfg!(windows)` is fine for a single branch; code that names a system's own symbol needs a real `#[cfg]`.
+## Where it is published
 
-On a failure, each failing step prints its last 40 lines with colour codes removed. Read that output first; `.ci/last-run.json` has the same lines for the failing step. Fix the first error, then rerun only the failing step with `--only`.
+The code is the `launcher` branch of `linkoovosh/LinkoArts-build` (the build's own code is that repository's `main`). A release is a tag `launcher-v<version>` on that branch: the workflow builds the exe and publishes it with that version's section of CHANGELOG.md as its notes. The version is in three places that must agree: `package.json`, `src-tauri/Cargo.toml` (and its entry in `Cargo.lock`) and `src-tauri/tauri.conf.json`. The updater takes the newest `launcher-v` release that has `LinkoArts-Launcher.exe`; the build's releases (`v0.10`) are another series in the same list.
+
+On a failure, each failing step prints its last 40 lines with colour codes removed. Fix the first error, then rerun only the failing step with `--only`.
+
+Only Windows is built and released. The platform code for macOS and Linux (`src-tauri/src/platform/`) is VILauncher's and is kept so the tree still compiles there; it is not tested.
+
+## The build
+
+- `src-tauri/src/launcher/linko.rs` is everything about LinkoArts build: its release on GitHub, the download and its check, the unpacker, the mode, and the settings a start gets.
+- The settings are a table, `src-tauri/linkoarts/build-0.10.json`. It must set exactly what the build's own `scripts\play.ps1` sets. `src-tauri/linkoarts/play-0.10-settings.txt` is that script's `-Dry` output for 264 combinations of its switches, and a test compares the two. When the script changes, make the fixture again from the new script and change the table until the test passes; never change the fixture by hand.
+- A later build may bring its own table as `linkoarts.json` at the top of its ZIP. A table that cannot be read is an error, not a fall back to the built-in one: a newer build is never started with older settings.
+- `LinkoArts-Launcher.exe --print-launch` prints what Play would start (runner, arguments, every variable) without starting it. Use it, not a real start, to check a change to the settings.
+- Do not start the game to test the launcher unless the player asked for it.
 
 ## Working tree
 
-The tree often has other people's uncommitted edits. Do not revert or reformat files you did not change in this task, and do not commit unless asked.
+Do not revert or reformat files you did not change in this task, and do not commit unless asked.
 
 ## Languages
 
-The window speaks English, zh-TW, zh-CN, French, Spanish and Russian (docs/I18N.md). UI text goes through `t` / `<Trans>` from `@/i18n` with its English in `src/i18n/messages/en/<namespace>.ts` and a translation in every other language; launcher messages that reach the window are marked `msg!` / `msg_str!` in Rust and translated in `src-tauri/locales/*/*.json`. `pnpm i18n:check` and `cargo test` fail on a missing translation or English left in UI code. Logs, problem reports and the agent tool stay English.
+The window speaks English and Russian (docs/I18N.md). UI text goes through `t` / `<Trans>` from `@/i18n` with its English in `src/i18n/messages/en/<namespace>.ts` and its Russian in `src/i18n/messages/ru/`; launcher messages that reach the window are marked `msg!` / `msg_str!` in Rust and translated in `src-tauri/locales/ru/*.json`. `pnpm i18n:check` and `cargo test` fail on a missing translation or English left in UI code. Logs and problem reports stay English. The English legal notice in `src/i18n/messages/en/legal.ts` must match LEGAL.md word for word.
 
 ## Layout
 
-- `src/` React UI. `src/dev/mock.ts` is the browser mock backend; keep it in step with `src/lib/types.ts`.
-- `src-tauri/src/` Rust launcher. The project list comes from `brand::PROJECT_SOURCES`; the list's options and the PC-spec override are saved settings (`launcher.rs`, actions in `launcher/actions.rs`).
-- `src/lib/compat.ts` judges a build against the PC (yes / close / no); `withSpec` applies the player's own RAM and video memory.
-- The window knows the system from `snapshot.brand.platform` (Rust's `std::env::consts::OS`: `windows`, `macos`, `linux`); the mock's `?platform=macos` previews macOS. macOS specifics (Gatekeeper, the updater, entitlements, signing) are in `docs/MACOS.md`.
+- `src/` React UI. `src/dev/mock.ts` is the browser mock backend (`pnpm dev`, then `http://localhost:1420/?state=fresh|ready|update|job|nonvidia&lang=ru|en`); keep it in step with `src/lib/types.ts`.
+- `src-tauri/src/` Rust launcher. `brand.rs` has the names, links and folders; `launcher.rs` the jobs (install, Play, shader preparation); `launcher/actions.rs` what the window can ask; `launcher/view.rs` what it is shown.
+- Code of VILauncher that this launcher no longer reaches (Git and Cargo installs, ZIP import, add-ons, presets, the known-problem fixers) is still in the tree. Leave it unless a task is about removing it.
 
-## For AI agents
+## Texts
 
-`node scripts/vilauncher-agent.mjs <command> [--json]` (or `pnpm agent`) is the only tool to use on the launcher's projects. Run `help` for the list.
-
-- Read-only, always allowed: `status` (folders, agent access, tools, disk, projects, builds), `projects`, `log <repo>`, `patch-status <repo>`, `patch-export <repo> --out <file>` (writes only the new file, never overwrites).
-- Changing: `fix <repo> --yes` (runs the launcher's Fix and verify) and `patch-apply <repo> <file> --yes` (git apply to the working tree, never commits). Both need the player's **AI agent access** setting on (`agent_access: true` in the launcher's `settings.json`: `%APPDATA%\VILauncher` on Windows, `~/Library/Application Support/VILauncher` on macOS, `~/.local/share/VILauncher` on Linux; missing means off). Without it they exit 1 and change nothing.
-- Flow: `status` -> `log <repo>` -> make the change on a branch in `repos\<slug>` -> `patch-export <repo> --out <file>` -> `patch-apply <repo> <file> --yes` -> `fix <repo> --yes` -> `status` again.
-- Exit codes: 0 ok, 1 refused, 2 usage error, 3 failure. Errors go to stderr.
-- Changes run on the player's PC and are their responsibility. Show the patch to the player before `fix`.
-- `fix` refuses while the launcher runs (ask the player to close it). It runs the launcher's `--fix <repo>` command from `src-tauri/target/release/VILauncher` (`VILauncher.exe` on Windows) if that exists, else the debug build. The launcher's `--fix` refuses too (exit 1) unless `agent_access` is true and no other VILauncher window runs. Build it with `cargo build --release` in `src-tauri`.
-- The tool never reads or writes `data\` (the saves). It prints no secrets, env values or home-folder paths.
-- When a job (Install, Update, Play, Fix and verify) ends, the launcher writes its output to `<workspace>\logs\<slug>.log` (header line with the time and stage, then the last 2000 lines, overwritten by each job, scrubbed of the player's name and folders). `log <repo>` prints that file, or says none exists yet. Never `data\`.
+The game is never named in the launcher's texts or code: it is "the game". Frame rates are stated only as measured, with the scene and the PC.

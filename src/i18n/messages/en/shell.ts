@@ -6,7 +6,7 @@ export default {
   notifications: "Notifications",
   nav: {
     label: "Pages",
-    library: "Library",
+    library: "Build",
     settings: "Settings",
   },
   search: "Search library",
@@ -63,9 +63,9 @@ export default {
     maximise: "Maximise",
     restore: "Restore",
   },
-  /** A new release of VILauncher itself. */
+  /** A new release of LinkoArts Launcher itself. */
   update: {
-    out: "VILauncher {tag} is out",
+    out: "LinkoArts Launcher {tag} is out",
     outHint: "Update now, or later from the sidebar.",
     notes: "Notes",
     downloading: "Downloading {tag}",

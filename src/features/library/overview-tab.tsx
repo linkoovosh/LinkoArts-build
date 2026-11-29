@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { useT } from "@/i18n"
 import { openUrl } from "@/lib/api"
-import { assess, type Check as CompatCheck, type Level, mainGpu, matchesCard, withSpec } from "@/lib/compat"
+import { assess, type Check as CompatCheck, type Level, withSpec } from "@/lib/compat"
 import { shortCommit } from "@/lib/format"
 import { leadSentence } from "./hero"
 import { UpdateButton } from "./update-button"
@@ -158,7 +158,6 @@ function YourPc({ project: p }: { project: Project }) {
   const detected = useStore((s) => s.snap?.system ?? null)
   const spec = useStore((s) => s.snap?.settings)
   const system = useMemo(() => withSpec(detected, spec), [detected, spec])
-  const filter = useStore((s) => s.snap?.settings.gpu_filter ?? 0)
   const a = assess(p, system)
   // Builds don't say which processor they need, so the processor is shown, not compared.
   const cpu: CompatCheck = {
@@ -167,9 +166,6 @@ function YourPc({ project: p }: { project: Project }) {
     level: "unknown",
     note: system?.cpu_cores ? t("library.pc.threads", { count: system.cpu_cores }) : t("library.pc.noCpuNeed"),
   }
-  const vendor = mainGpu(system)?.vendor
-  const target = vendor === "NVIDIA" ? 1 : 2
-  const offerFilter = system && a.level === "concern" && matchesCard(p, system) === false && filter !== target
   return (
     <section className="space-y-2">
       <h3 className="px-1 text-body font-semibold text-fg">{t("library.pc.title")}</h3>
@@ -194,13 +190,6 @@ function YourPc({ project: p }: { project: Project }) {
           {[a.gpu, a.ram, a.vram, a.commit, cpu].map((c) => (
             <CheckRow key={c.label} check={c} />
           ))}
-          {offerFilter && (
-            <div className="px-4 py-2">
-              <Button variant="ghost" size="sm" className="-ml-3" onClick={() => void run({ type: "set_gpu_filter", value: target })}>
-                {t("library.pc.showForCard")}
-              </Button>
-            </div>
-          )}
         </div>
       )}
       <p className="px-1 text-caption text-fg-4">{t("library.pc.memoryNote")}</p>

@@ -3,16 +3,12 @@ import { ExternalLink, FolderOpen, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Segmented } from "@/components/ui/segmented"
 import { Group, Row } from "@/components/ui/group"
-import { Input, Textarea } from "@/components/ui/input"
+import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { GraphicsGroups } from "@/features/library/graphics-tab"
-import { ControllerKeysGroup } from "@/features/settings/controller-keys"
-import { MacRunnerGroup, MetalfxRows } from "@/features/settings/mac-runner"
 import { LanguageSelect } from "@/features/shared/language-select"
-import { ResponsibilityDialog } from "@/features/shared/responsibility"
-import { formatBytes, formatList, Trans, useT } from "@/i18n"
-import { openUrl, pickFile, pickFolder } from "@/lib/api"
+import { formatBytes, Trans, useT } from "@/i18n"
+import { openUrl, pickFolder } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
 import { pawsUnlocked, setTheme, THEMES, type Theme, themeLabel, useTheme } from "@/lib/theme"
 import { run, useStore } from "@/lib/store"
@@ -29,17 +25,9 @@ export function SettingsView() {
     ...THEMES.map((look) => ({ value: look.id as string, label: themeLabel(look.id) })),
     ...(pawsUnlocked() || theme === "paws" ? [{ value: "paws", label: themeLabel("paws") }] : []),
   ]
-  const [askAgents, setAskAgents] = useState(false)
-  // Turning agents on needs the warning once; the switch only moves after Continue.
-  const turnOnAgents = () =>
-    s.acknowledged.includes("agent-access") ? void run({ type: "set_agent_access", enabled: true }) : setAskAgents(true)
   const [gameDir, setGameDir] = useDraft(s.game_dir, (v) => void run({ type: "set_game_dir", path: v }), 600)
-  const [args, setArgs] = useDraft(s.launch_args, (v) => void run({ type: "set_settings", patch: { launch_args: v } }))
-  const [env, setEnv] = useDraft(s.extra_env, (v) => void run({ type: "set_settings", patch: { extra_env: v } }))
   const busy = snap.job.running || snap.active_builds > 0
   const u = snap.updater
-  // On a Mac, Windows builds run through a runner (CrossOver or Wine) and DLSS goes through MetalFX.
-  const mac = snap.brand.platform === "macos"
   return (
     <div className="h-full overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-12" />
@@ -81,89 +69,20 @@ export function SettingsView() {
               </Row>
             </Group>
 
-            <Group title={t("settings.tools.title")} description={t("settings.tools.description")}>
+            <Group title={t("settings.upscaling.title")} description={t("settings.upscaling.description")}>
               <Row
-                label={!snap.tools ? t("common.checking") : snap.tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(snap.tools.missing) })}
-                hint={snap.tools && !snap.tools.ready ? t("settings.tools.hint") : undefined}
+                label={t("settings.nvidia.title")}
+                hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
               >
-                {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "install_tools" })}>{t("settings.tools.install")}</Button>}
-                {snap.tools?.ready && <Dot ok />}
-              </Row>
-            </Group>
-
-            <div className="space-y-8">
-              <div className="px-1">
-                <h2 className="font-display text-section font-semibold text-fg">{t("settings.graphics.title")}</h2>
-                <p className="mt-0.5 text-secondary text-fg-3">{t("settings.graphics.description")}</p>
-              </div>
-              <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
-            </div>
-
-            {mac && <MacRunnerGroup runner={s.mac_runner} />}
-
-            <Group
-              title={mac ? t("settings.upscalingMac.title") : t("settings.upscaling.title")}
-              description={mac ? t("settings.upscalingMac.description") : t("settings.upscaling.description")}
-            >
-              {mac ? (
-                <MetalfxRows runner={s.mac_runner} />
-              ) : (
-                <Row
-                  label={t("settings.nvidia.title")}
-                  hint={s.nvidia.busy ? s.nvidia.status ?? "" : s.nvidia.status ?? (s.nvidia.ready ? t("settings.nvidia.ready") : t("settings.nvidia.missing"))}
-                >
-                  <Button size="sm" variant="primary" disabled={s.nvidia.busy} onClick={() => void run({ type: "get_nvidia_files" })}>
-                    {t("settings.nvidia.get")}
-                  </Button>
-                </Row>
-              )}
-              <Row label={t("settings.fsr.title")} hint={s.fsr_dll ? (s.fsr_ok ? s.fsr_dll : t("settings.fsr.gone")) : t("settings.fsr.none")}>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    onClick={async () => {
-                      const path = await pickFile(t("settings.fsr.pickTitle"), [{ name: t("settings.fsr.filter"), extensions: ["dll"] }])
-                      if (path) void run({ type: "set_fsr_dll", path })
-                    }}
-                  >
-                    {t("settings.fsr.choose")}
-                  </Button>
-                  {s.fsr_dll && (
-                    <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_fsr_dll", path: null })}>
-                      {t("settings.fsr.clear")}
-                    </Button>
-                  )}
-                </div>
+                <Button size="sm" variant={s.nvidia.ready ? "secondary" : "primary"} disabled={s.nvidia.busy} onClick={() => void run({ type: "get_nvidia_files" })}>
+                  {s.nvidia.busy ? <Spinner /> : null} {t("settings.nvidia.get")}
+                </Button>
               </Row>
             </Group>
 
             <Group title={t("settings.shaders.title")} description={t("settings.shaders.description")}>
               <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>
                 <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
-              </Row>
-              <Row label={t("settings.shaders.pipelines")} hint={t("settings.shaders.pipelinesHint")}>
-                <Switch checked={s.warm_pipelines} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_pipelines: v } })} aria-label={t("settings.shaders.pipelines")} />
-              </Row>
-              <Row stacked label={t("settings.shaders.args")} hint={t("settings.shaders.argsHint")}>
-                <Input
-                  value={args}
-                  onChange={(e) => setArgs(e.target.value)}
-                  // i18n-ignore: an example command line
-                  placeholder="--strict -- -title-argument"
-                  className="font-mono text-secondary"
-                  aria-label={t("settings.shaders.args")}
-                />
-              </Row>
-              <Row stacked label={t("settings.shaders.switches")} hint={t("settings.shaders.switchesHint")}>
-                <Textarea
-                  value={env}
-                  onChange={(e) => setEnv(e.target.value)}
-                  // i18n-ignore: an environment variable, as it is written
-                  placeholder="VICTORY_NAME=value"
-                  rows={3}
-                  className="font-mono text-secondary"
-                  aria-label={t("settings.shaders.switches")}
-                />
               </Row>
             </Group>
 
@@ -190,24 +109,6 @@ export function SettingsView() {
             <DiskSpace />
           </>
         )}
-
-        <ControllerKeysGroup />
-
-        <Group title={t("settings.agents.title")}>
-          <Row label={t("settings.agents.access")} hint={t("settings.agents.hint")}>
-            <Switch
-              checked={snap.settings.agent_access}
-              onCheckedChange={(v) => (v ? turnOnAgents() : void run({ type: "set_agent_access", enabled: false }))}
-              aria-label={t("settings.agents.access")}
-            />
-          </Row>
-          <ResponsibilityDialog
-            open={askAgents}
-            onOpenChange={setAskAgents}
-            id="agent-access"
-            onAccept={() => void run({ type: "set_agent_access", enabled: true })}
-          />
-        </Group>
 
         <Group title={t("settings.updates.title")}>
           <Row

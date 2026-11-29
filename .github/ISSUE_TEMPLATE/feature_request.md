@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest something for VILauncher
+about: Suggest something for LinkoArts Launcher
 labels: enhancement
 ---
 

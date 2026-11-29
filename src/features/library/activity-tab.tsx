@@ -36,7 +36,8 @@ function ReportBar({ project }: { project: Project }) {
             if (r) void openUrl(r.launcher_url)
           }}
         >
-          {t("library.report.to", { name: "VILauncher" })}
+          {/* i18n-ignore: the launcher's own name */}
+          {t("library.report.to", { name: "LinkoArts Launcher" })}
         </Button>
         {project.repo.split("/").length === 2 && !project.repo.includes("://") && (
           <Button

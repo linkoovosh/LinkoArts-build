@@ -6,7 +6,7 @@ export default {
   notifications: "Уведомления",
   nav: {
     label: "Страницы",
-    library: "Библиотека",
+    library: "Билд",
     settings: "Настройки",
   },
   search: "Поиск по библиотеке",
@@ -68,9 +68,9 @@ export default {
     maximise: "Развернуть",
     restore: "Восстановить",
   },
-  /** Новая версия самого VILauncher. */
+  /** Новая версия самого LinkoArts Launcher. */
   update: {
-    out: "Вышел VILauncher {tag}",
+    out: "Вышел LinkoArts Launcher {tag}",
     outHint: "Обновите сейчас или позже через боковую панель.",
     notes: "Список изменений",
     downloading: "Загрузка {tag}",

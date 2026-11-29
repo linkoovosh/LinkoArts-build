@@ -1,0 +1,1271 @@
+//! LinkoArts build: the one project this launcher manages.
+//!
+//! The build is published as a ZIP in the releases of `linkoovosh/LinkoArts-build` on GitHub: the
+//! runner (`runner\LinkoArts-VI.exe`), its launch scripts and its sources. Install downloads the
+//! newest release's ZIP, checks it against the size and SHA-256 GitHub gives for it, and unpacks it
+//! into the launcher's own folder. Nothing of any game is in it; nothing is built on this PC.
+//!
+//! Play starts the runner the way the build's own `scripts\play.ps1` does. What that script sets is
+//! written down as a table ([`Manifest`]): the launcher carries the table of build 0.10
+//! (`linkoarts/build-0.10.json`), and a later build may bring its own as `linkoarts.json` in its
+//! ZIP, so a new build does not need a new launcher. A test holds the table of 0.10 against what
+//! the script itself prints for 264 combinations of its switches (`linkoarts/play-0.10-settings.txt`).
+//!
+//! The saves and the shader cache are the folders the scripts use (`%LOCALAPPDATA%\VIctory\...`),
+//! so a player who started with `Играть.cmd` keeps both.
+
+use super::*;
+use std::collections::BTreeMap;
+use std::io::{Read, Write};
+
+/// The build's repository on GitHub (`owner/name`): its page, its releases, the project's id here.
+pub(crate) const REPO: &str = "linkoovosh/LinkoArts-build";
+pub(crate) const NAME: &str = "LinkoArts build";
+/// The download in a release.
+const ASSET: &str = "LinkoArts-build.zip";
+/// The largest download accepted (build 0.10 is 7 MB).
+const MAX_ZIP_BYTES: u64 = 256 * 1024 * 1024;
+/// The most the ZIP may unpack to.
+const MAX_UNPACKED_BYTES: u64 = 1024 * 1024 * 1024;
+const BUILTIN: &str = include_str!("../../linkoarts/build-0.10.json");
+/// A build's own table, at the top of its ZIP.
+const MANIFEST_FILE: &str = "linkoarts.json";
+
+pub(crate) fn is(repo: &str) -> bool {
+    repo.eq_ignore_ascii_case(REPO)
+}
+
+/// The project as the list carries it. Its texts are messages: the window shows them translated.
+pub(crate) fn project() -> Project {
+    Project {
+        listing: Listing::default(),
+        name: NAME.into(),
+        repo: REPO.into(),
+        branch: None,
+        gpu: vec!["NVIDIA".into()],
+        fps: None,
+        render: None,
+        verified: false,
+        summary: msg_str!(
+            "A test build on VIctory-NVIDIA, tuned for NVIDIA cards with 8 GB of video memory. Measured on a Ryzen 5 7500F with an RTX 4060 at 1080p. The game with this build uses about 24 GB of RAM. It needs your own copy of the game."
+        )
+        .into(),
+        custom: false,
+        local_exe: None,
+        archive_exe: None,
+        highlights: vec![
+            msg_str!("Build 0.10 at the dock, RTX 4060: 23.7-24.9 fps with DLSS balanced, 19.0-20.5 without DLSS.").into(),
+            msg_str!("DLSS quality, balanced or performance, and DLSS frame generation that F6 and F5 turn on and off while playing.").into(),
+            msg_str!("The game's shaders are prepared once before the first start.").into(),
+        ],
+        blockers: vec![
+            msg_str!("30 real frames per second were not reached on an RTX 4060: heavy views run at 16-18, driving in the city at 12-19.").into(),
+            msg_str!("A test build: the game can crash. Save your open work before you play.").into(),
+        ],
+    }
+}
+
+/// DLSS in place of the title's own upscaler.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Dlss {
+    Off,
+    Quality,
+    #[default]
+    Balanced,
+    Performance,
+}
+
+impl Dlss {
+    fn word(self) -> &'static str {
+        match self {
+            Dlss::Off => "off",
+            Dlss::Quality => "quality",
+            Dlss::Balanced => "balanced",
+            Dlss::Performance => "performance",
+        }
+    }
+}
+
+/// DLSS frame generation: not prepared at all, prepared and off (F6 turns it on), or on from the start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum FrameGen {
+    #[default]
+    Off,
+    Keys,
+    On,
+}
+
+impl FrameGen {
+    fn word(self) -> &'static str {
+        match self {
+            FrameGen::Off => "off",
+            FrameGen::Keys => "keys",
+            FrameGen::On => "on",
+        }
+    }
+}
+
+/// How the player wants the build started: the switches of `play.ps1`, with its defaults.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct Mode {
+    pub dlss: Dlss,
+    pub framegen: FrameGen,
+    /// Without the second and third square of the sun's shadow map (`-LessShadows`).
+    pub less_shadows: bool,
+    /// A frame-rate cap; 0: none (`-Fps`).
+    pub fps_cap: u32,
+    /// The numbers panel from the start (off: `-NoPanel`; F3 shows it either way).
+    pub panel: bool,
+    /// The mouse given to the title as a device instead of bound to the camera (`-Mouse`).
+    pub mouse: bool,
+    /// The runner presses A on the start screen by itself (off: `-NoStartKey`).
+    pub start_key: bool,
+    /// The passes the build leaves out, put back (`-Skinning`, `-Rays`): slower.
+    pub skinning: bool,
+    pub rays: bool,
+}
+
+impl Default for Mode {
+    fn default() -> Self {
+        Mode {
+            dlss: Dlss::Balanced,
+            framegen: FrameGen::Off,
+            less_shadows: false,
+            fps_cap: 0,
+            panel: true,
+            mouse: false,
+            start_key: true,
+            skinning: false,
+            rays: false,
+        }
+    }
+}
+
+impl Mode {
+    /// The mode with a cap the runner can take (`play.ps1` accepts 0 to 1000).
+    pub(crate) fn checked(mut self) -> Mode {
+        self.fps_cap = self.fps_cap.min(1000);
+        self
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+struct LeaveOut {
+    #[serde(default)]
+    always: Vec<String>,
+    #[serde(default)]
+    skinning: Vec<String>,
+    #[serde(default)]
+    rays: Vec<String>,
+}
+
+/// One step of the table: where `when` holds, `set` is set and `unset` is taken away.
+#[derive(Clone, Debug, Default, Deserialize)]
+struct Step {
+    #[serde(default)]
+    when: BTreeMap<String, serde_json::Value>,
+    #[serde(default)]
+    set: BTreeMap<String, String>,
+    #[serde(default)]
+    unset: Vec<String>,
+}
+
+/// What a build's start needs: its runner, the runner's arguments, its folders and its switches.
+#[derive(Clone, Debug, Deserialize)]
+pub(crate) struct Manifest {
+    format: u32,
+    /// The build's number, for the log ("0.10").
+    #[serde(default)]
+    pub build: String,
+    /// The runner, from the build's folder.
+    runner: String,
+    /// The runner's arguments; `{game}` is the title's program.
+    args: Vec<String>,
+    /// The shader cache and the saves, as folder names under `%LOCALAPPDATA%\VIctory`.
+    cache: String,
+    data: String,
+    /// NVIDIA's files, from `%LOCALAPPDATA%\VIctory`.
+    nvidia: String,
+    #[serde(default)]
+    leave_out: LeaveOut,
+    steps: Vec<Step>,
+}
+
+/// A path inside a folder: parts of plain names only, never up or absolute.
+fn inside(path: &str) -> bool {
+    !path.is_empty() && path.split('/').all(crate::build_zip::valid_component)
+}
+
+impl Manifest {
+    fn parse(text: &str) -> Result<Manifest, String> {
+        let manifest: Manifest = serde_json::from_str(text.trim_start_matches('\u{feff}'))
+            .map_err(|error| format!("the build's launch table cannot be read: {error}"))?;
+        if manifest.format != 1 {
+            return Err(format!(
+                "the build's launch table has format {}, and this launcher reads format 1: update the launcher",
+                manifest.format
+            ));
+        }
+        if !inside(&manifest.runner) || !manifest.runner.to_ascii_lowercase().ends_with(".exe") {
+            return Err("the build's launch table names no runner inside the build".into());
+        }
+        for folder in [&manifest.cache, &manifest.data] {
+            if !crate::build_zip::valid_component(folder) {
+                return Err(
+                    "the build's launch table names a folder that is not a plain name".into(),
+                );
+            }
+        }
+        if !inside(&manifest.nvidia) {
+            return Err("the build's launch table names NVIDIA's folder outside its place".into());
+        }
+        if manifest.args.is_empty() {
+            return Err("the build's launch table gives the runner no arguments".into());
+        }
+        let hash =
+            |text: &String| text.len() == 16 && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let out = &manifest.leave_out;
+        if !out
+            .always
+            .iter()
+            .chain(&out.skinning)
+            .chain(&out.rays)
+            .all(hash)
+        {
+            return Err("the build's launch table lists a pass that is not a shader hash".into());
+        }
+        for step in &manifest.steps {
+            for name in step.set.keys().chain(&step.unset) {
+                if !script_preset::is_switch_name(name) {
+                    return Err(format!(
+                        "the build's launch table sets {name}, which is not a switch"
+                    ));
+                }
+            }
+        }
+        Ok(manifest)
+    }
+
+    fn builtin() -> Manifest {
+        Manifest::parse(BUILTIN).expect("the launcher's own launch table is valid")
+    }
+
+    /// The table of the build in `package`: its own `linkoarts.json`, else the one of build 0.10.
+    /// A table that cannot be used is an error, so a newer build is never started with older settings.
+    fn of_package(package: &Path) -> Result<Manifest, String> {
+        match std::fs::read_to_string(package.join(MANIFEST_FILE)) {
+            Ok(text) => Manifest::parse(&text),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Manifest::builtin()),
+            Err(error) => Err(format!("{MANIFEST_FILE} cannot be read: {error}")),
+        }
+    }
+
+    fn runner(&self, package: &Path) -> PathBuf {
+        self.runner
+            .split('/')
+            .fold(package.to_path_buf(), |path, part| path.join(part))
+    }
+
+    /// The switches for a start in `mode`. `nvidia_dir` is NVIDIA's folder when its files are there:
+    /// without them DLSS and frame generation stay off, as `play.ps1` leaves them.
+    pub(crate) fn settings(
+        &self,
+        mode: &Mode,
+        nvidia_dir: Option<&str>,
+    ) -> BTreeMap<String, String> {
+        let dlss = if nvidia_dir.is_some() {
+            mode.dlss
+        } else {
+            Dlss::Off
+        };
+        let flag = serde_json::Value::Bool;
+        let context: BTreeMap<&str, serde_json::Value> = [
+            ("dlss", serde_json::Value::String(dlss.word().into())),
+            (
+                "framegen",
+                serde_json::Value::String(mode.framegen.word().into()),
+            ),
+            ("less_shadows", flag(mode.less_shadows)),
+            ("panel", flag(mode.panel)),
+            ("mouse", flag(mode.mouse)),
+            ("start_key", flag(mode.start_key)),
+            ("skinning", flag(mode.skinning)),
+            ("rays", flag(mode.rays)),
+        ]
+        .into_iter()
+        .collect();
+        let mut out: Vec<&str> = self.leave_out.always.iter().map(String::as_str).collect();
+        if !mode.skinning {
+            out.extend(self.leave_out.skinning.iter().map(String::as_str));
+        }
+        if !mode.rays {
+            out.extend(self.leave_out.rays.iter().map(String::as_str));
+        }
+        // As PowerShell rounds: to the nearest whole number, a half to the even one.
+        let interval = match mode.fps_cap {
+            0 => 1000,
+            cap => (1_000_000.0 / f64::from(cap)).round_ties_even() as u64,
+        };
+        let fill = |value: &str| {
+            value
+                .replace("{leave_out}", &out.join(","))
+                .replace("{frame_interval_us}", &interval.to_string())
+                .replace("{dlss}", dlss.word())
+                .replace("{nvidia_dir}", nvidia_dir.unwrap_or_default())
+        };
+        let holds = |step: &Step| {
+            step.when.iter().all(|(name, wanted)| {
+                let Some(have) = context.get(name.as_str()) else {
+                    // A condition this launcher does not know never holds.
+                    return false;
+                };
+                match wanted {
+                    serde_json::Value::Array(any) => any.contains(have),
+                    one => one == have,
+                }
+            })
+        };
+        let mut settings = BTreeMap::new();
+        for step in self.steps.iter().filter(|step| holds(step)) {
+            for (name, value) in &step.set {
+                settings.insert(name.clone(), fill(value));
+            }
+            for name in &step.unset {
+                settings.remove(name);
+            }
+        }
+        settings
+    }
+}
+
+/// `%LOCALAPPDATA%\VIctory`: where the build's own scripts keep the saves, the cache and NVIDIA's files.
+fn victory_base() -> PathBuf {
+    brand::local_base().join("VIctory")
+}
+
+/// The build's folder: the ZIP's contents.
+pub(crate) fn package_dir() -> PathBuf {
+    repo_dir(REPO)
+}
+
+/// The table of the installed build (of build 0.10 while none is installed).
+fn manifest() -> Result<Manifest, String> {
+    Manifest::of_package(&package_dir())
+}
+
+/// The runner of the installed build; where it would be when the table cannot be read.
+pub(crate) fn runner_exe() -> PathBuf {
+    let package = package_dir();
+    manifest()
+        .unwrap_or_else(|_| Manifest::builtin())
+        .runner(&package)
+}
+
+/// The shader cache: in the folder the player chose, else where the build's scripts keep it.
+pub(crate) fn cache_dir(chosen: Option<PathBuf>) -> PathBuf {
+    let name = manifest().unwrap_or_else(|_| Manifest::builtin()).cache;
+    chosen.unwrap_or_else(victory_base).join(name)
+}
+
+/// The saves, where the build's scripts keep them.
+pub(crate) fn data_dir() -> PathBuf {
+    victory_base().join(manifest().unwrap_or_else(|_| Manifest::builtin()).data)
+}
+
+/// NVIDIA's folder (where `Скачать DLSS (один раз).cmd` and the launcher's own download put the files).
+pub(crate) fn nvidia_dir() -> PathBuf {
+    manifest()
+        .unwrap_or_else(|_| Manifest::builtin())
+        .nvidia
+        .split('/')
+        .fold(victory_base(), |path, part| path.join(part))
+}
+
+/// Whether NVIDIA's files are there, as `play.ps1` asks it: by the interposer.
+pub(crate) fn nvidia_ready() -> bool {
+    nvidia_dir().join("sl.interposer.dll").is_file()
+}
+
+/// The title's own settings file inside a data folder (its picture settings, among them the ones
+/// the build's frame rates were measured with).
+const TITLE_SETTINGS: &str = "7952987A/storage/settings/settings.xml";
+
+/// Gives a new save profile the title's own settings of the one played before. A profile made for
+/// "Start fresh" or from a copied save holds only the saves; without this the title would start
+/// it with its default settings, and those are slower than the ones the build was measured with.
+/// Nothing is overwritten. Returns the file written, if one was.
+pub(crate) fn carry_title_settings(from: &Path, to: &Path) -> Option<PathBuf> {
+    let part = |root: &Path| {
+        TITLE_SETTINGS
+            .split('/')
+            .fold(root.to_path_buf(), |path, part| path.join(part))
+    };
+    let (source, target) = (part(from), part(to));
+    if from == to || !source.is_file() || target.exists() {
+        return None;
+    }
+    std::fs::create_dir_all(target.parent()?).ok()?;
+    std::fs::copy(&source, &target).ok()?;
+    Some(target)
+}
+
+/// The tag of the installed build ("v0.10"); none when none is installed or it was not recorded.
+pub(crate) fn installed_tag() -> Option<String> {
+    std::fs::read_to_string(built_file(REPO))
+        .ok()
+        .map(|tag| tag.trim().to_string())
+        .filter(|tag| !tag.is_empty())
+}
+
+/// Sets `command`'s environment for a start of the title (`playing`), else for the runner's
+/// `shaders` and `warm`, as the build's `play.ps1` and `shaders.ps1` set it. Every `VICTORY_`
+/// variable the launcher itself was started with is taken away first, as the scripts do.
+pub(crate) fn environment(
+    command: &mut Command,
+    playing: bool,
+    mode: &Mode,
+    extra: &str,
+    nvidia_card: bool,
+) -> Result<Vec<String>, String> {
+    let manifest = manifest()?;
+    let mut notes = Vec::new();
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("VICTORY_") {
+            command.env_remove(name);
+        }
+    }
+    let runner = manifest.runner(&package_dir());
+    if let Some(folder) = runner.parent() {
+        command.current_dir(folder);
+    }
+    command.env("VICTORY_CACHE_DIR", project_cache(REPO));
+    if !playing {
+        // NVIDIA runs waves 32 lanes wide; the shaders are translated for that, and the cache must match the game's.
+        if nvidia_card {
+            command.env("VICTORY_HOST_WAVE", "32");
+        }
+        return Ok(notes);
+    }
+    let nvidia = nvidia_dir();
+    let ready = nvidia_ready();
+    let nvidia_text = nvidia.display().to_string();
+    let settings = manifest.settings(mode, ready.then_some(nvidia_text.as_str()));
+    notes.push(format!(
+        "LinkoArts build {}: {} switches; DLSS {}; frame generation {}.",
+        manifest.build,
+        settings.len(),
+        if ready { mode.dlss.word() } else { "off" },
+        match (
+            settings.get("VICTORY_FRAMEGEN_X").map(String::as_str),
+            mode.framegen
+        ) {
+            (Some("0"), _) => "ready and off (F6 turns it on, F5 off)",
+            (Some(_), _) => "on (F5 turns it off, F6 on)",
+            (None, FrameGen::Off) => "off",
+            (None, _) => "off: it needs DLSS",
+        }
+    ));
+    if !ready && mode.dlss != Dlss::Off {
+        notes.push(format!(
+            "DLSS is not on: NVIDIA's files are not in {nvidia_text}. Get them in Settings (from NVIDIA's GitHub); the game is 2-3 fps faster with DLSS."
+        ));
+    }
+    for (name, value) in &settings {
+        command.env(name, value);
+    }
+    let data = project_data(REPO);
+    let _ = std::fs::create_dir_all(&data);
+    command.env("VICTORY_DATA_DIR", &data);
+    // The player's own lines last, as the script's -More: they win.
+    for line in extra.lines() {
+        if let Some((name, value)) = line.split_once('=') {
+            let name = name.trim();
+            if script_preset::is_switch_name(name) {
+                command.env(name, value.trim());
+            }
+        }
+    }
+    Ok(notes)
+}
+
+/// The runner's arguments for a start of the title in `game_dir`.
+pub(crate) fn play_args(game_dir: &Path) -> Result<Vec<std::ffi::OsString>, String> {
+    let game = game_dir.join(EXE_NAME);
+    Ok(manifest()?
+        .args
+        .iter()
+        .map(|arg| {
+            if arg == "{game}" {
+                game.clone().into_os_string()
+            } else {
+                arg.into()
+            }
+        })
+        .collect())
+}
+
+/// What a start would be, without starting anything: the runner, its arguments, its folder and
+/// every variable it would be given, one per line. The same calls as Play makes (`play_args`,
+/// `environment`), so it is what Play does; the build's own `play.ps1 -Dry` prints the like.
+pub(crate) fn preview(
+    game_dir: &Path,
+    args: &[String],
+    mode: &Mode,
+    extra: &str,
+    nvidia_card: bool,
+) -> Result<Vec<String>, String> {
+    let runner = runner_exe();
+    let mut command = Command::new(&runner);
+    command.args(play_args(game_dir)?);
+    command.args(args);
+    let notes = environment(&mut command, true, mode, extra, nvidia_card)?;
+    let text = |value: &std::ffi::OsStr| value.to_string_lossy().into_owned();
+    let mut lines = vec![
+        format!(
+            "runner: {} [{}]",
+            runner.display(),
+            if runner.is_file() { "there" } else { "MISSING" }
+        ),
+        format!(
+            "arguments: {}",
+            command.get_args().map(text).collect::<Vec<_>>().join(" ")
+        ),
+        format!(
+            "folder: {}",
+            command
+                .get_current_dir()
+                .map(|dir| dir.display().to_string())
+                .unwrap_or_default()
+        ),
+    ];
+    lines.extend(notes);
+    let mut set: Vec<String> = command
+        .get_envs()
+        .filter_map(|(name, value)| Some(format!("{}={}", text(name), text(value?))))
+        .collect();
+    set.sort();
+    lines.extend(set);
+    Ok(lines)
+}
+
+/// A release of the build on GitHub that has the ZIP.
+pub(crate) struct Release {
+    pub tag: String,
+    size: u64,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+struct ApiRelease {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    assets: Vec<ApiAsset>,
+}
+
+#[derive(Deserialize)]
+struct ApiAsset {
+    name: String,
+    size: u64,
+    digest: Option<String>,
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(20))
+        .timeout_read(std::time::Duration::from_secs(60))
+        .user_agent(brand::USER_AGENT)
+        .build()
+}
+
+/// A tag that is safe in a link and in a folder name.
+fn valid_tag(tag: &str) -> bool {
+    !tag.is_empty()
+        && tag.len() <= 64
+        && !tag.starts_with('.')
+        && tag
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
+}
+
+/// The newest release that carries the ZIP, pre-releases included (the test builds are marked so).
+pub(crate) fn latest() -> Result<Release, String> {
+    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=20");
+    let releases: Vec<ApiRelease> = agent()
+        .get(&url)
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|error| msg!("GitHub could not be reached: {error}."))?
+        .into_json()
+        .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
+    pick(releases)
+}
+
+/// GitHub lists releases newest first: the first one with the ZIP is the build to install.
+fn pick(releases: Vec<ApiRelease>) -> Result<Release, String> {
+    for release in releases {
+        if release.draft || !valid_tag(&release.tag_name) {
+            continue;
+        }
+        let Some(asset) = release.assets.iter().find(|asset| asset.name == ASSET) else {
+            continue;
+        };
+        let sha256 = asset
+            .digest
+            .as_deref()
+            .and_then(|digest| digest.strip_prefix("sha256:"))
+            .filter(|hex| hex.len() == 64 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .ok_or(msg_str!(
+                "GitHub did not provide a SHA-256 checksum for the download."
+            ))?
+            .to_ascii_lowercase();
+        if asset.size == 0 || asset.size > MAX_ZIP_BYTES {
+            return Err(msg_str!("The download size is outside the supported limit.").into());
+        }
+        return Ok(Release {
+            tag: release.tag_name,
+            size: asset.size,
+            sha256,
+        });
+    }
+    Err(msg_str!("No release of LinkoArts build has a download yet.").into())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Downloads the release's ZIP to `to`, checking its size and SHA-256 as it comes.
+fn download(job: &Arc<Mutex<Job>>, ctx: &Ctx, release: &Release, to: &Path) -> Result<(), String> {
+    let url = format!(
+        "https://github.com/{REPO}/releases/download/{}/{ASSET}",
+        release.tag
+    );
+    let response = agent()
+        .get(&url)
+        .call()
+        .map_err(|error| msg!("GitHub could not be reached: {error}."))?;
+    let mut reader = response.into_reader().take(release.size + 1);
+    let mut file = std::fs::File::create(to)
+        .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
+    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+    let mut buffer = vec![0u8; 256 * 1024];
+    let (mut got, mut said) = (0u64, 0u64);
+    loop {
+        if job.lock().unwrap().stopped {
+            return Err("stopped".into());
+        }
+        let count = reader
+            .read(&mut buffer)
+            .map_err(|error| msg!("The download broke off: {error}."))?;
+        if count == 0 {
+            break;
+        }
+        hash.update(&buffer[..count]);
+        file.write_all(&buffer[..count])
+            .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
+        got += count as u64;
+        let quarter = got * 4 / release.size.max(1);
+        if quarter > said {
+            said = quarter;
+            job.lock().unwrap().log.push(format!(
+                "downloaded {:.1} of {:.1} MB",
+                got as f64 / 1048576.0,
+                release.size as f64 / 1048576.0
+            ));
+            ctx.request_repaint();
+        }
+    }
+    file.sync_all()
+        .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
+    if got != release.size || hex(hash.finish().as_ref()) != release.sha256 {
+        return Err(
+            msg_str!("The download did not match GitHub’s size and SHA-256 checksum.").into(),
+        );
+    }
+    Ok(())
+}
+
+/// Unpacks the build's ZIP into the new folder `to`. The ZIP has one folder at its top, which is
+/// left out, and Windows' own archiver writes its paths with `\`. Entries are plain files and
+/// folders under `to`; anything else refuses the whole ZIP. The package's double-click files with
+/// Russian names are for a start without the launcher and are not unpacked: their names are not
+/// stored as Unicode. Returns how many entries were left out for that.
+fn unpack(zip_path: &Path, to: &Path) -> Result<usize, String> {
+    let file = std::fs::File::open(zip_path).map_err(|error| error.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|error| error.to_string())?;
+    if zip.len() > 20_000 {
+        return Err(msg_str!("The build ZIP contains too many entries.").into());
+    }
+    let mut names = Vec::with_capacity(zip.len());
+    for index in 0..zip.len() {
+        let entry = zip.by_index(index).map_err(|error| error.to_string())?;
+        if entry.is_symlink() {
+            return Err(msg_str!("The build ZIP contains an unsafe file path.").into());
+        }
+        let name = entry
+            .name()
+            .map_err(|error| error.to_string())?
+            .replace('\\', "/");
+        names.push((name, entry.is_dir() || entry.name_raw().ends_with(b"\\")));
+    }
+    // One folder at the top of every entry is the ZIP's own wrapper.
+    let top = names
+        .first()
+        .and_then(|(name, _)| name.split('/').next())
+        .unwrap_or_default()
+        .to_string();
+    let wrapped = crate::build_zip::valid_component(&top)
+        && names.iter().all(|(name, _)| {
+            name.trim_end_matches('/') == top || name.starts_with(&format!("{top}/"))
+        });
+    std::fs::create_dir(to).map_err(|error| format!("cannot make {}: {error}", to.display()))?;
+    let mut remaining = MAX_UNPACKED_BYTES;
+    let mut skipped = 0;
+    for (index, (name, is_dir)) in names.iter().enumerate() {
+        let name = name.trim_end_matches('/');
+        let name = if wrapped {
+            name.strip_prefix(top.as_str())
+                .unwrap_or(name)
+                .trim_start_matches('/')
+        } else {
+            name
+        };
+        if name.is_empty() {
+            continue;
+        }
+        if !name.is_ascii() {
+            skipped += 1;
+            continue;
+        }
+        if !inside(name) {
+            return Err(msg_str!("The build ZIP contains an unsafe file path.").into());
+        }
+        let output = name
+            .split('/')
+            .fold(to.to_path_buf(), |path, part| path.join(part));
+        if *is_dir {
+            std::fs::create_dir_all(&output).map_err(|error| error.to_string())?;
+            continue;
+        }
+        let mut entry = zip.by_index(index).map_err(|error| error.to_string())?;
+        if entry.size() > remaining {
+            return Err(
+                msg_str!("The build ZIP unpacks to more than this launcher accepts.").into(),
+            );
+        }
+        if let Some(parent) = output.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&output)
+            .map_err(|error| format!("cannot write {}: {error}", output.display()))?;
+        let written = std::io::copy(&mut Read::take(&mut entry, remaining + 1), &mut file)
+            .map_err(|error| error.to_string())?;
+        remaining = remaining.checked_sub(written).ok_or(msg_str!(
+            "The build ZIP unpacks to more than this launcher accepts."
+        ))?;
+    }
+    Ok(skipped)
+}
+
+/// The build an update replaced: its folder and its tag, for one restore.
+fn previous_package() -> PathBuf {
+    previous_dir(REPO).join("package")
+}
+
+fn previous_tag_file() -> PathBuf {
+    previous_dir(REPO).join("built-from.txt")
+}
+
+/// The tag of the build an update replaced, when it can be restored (empty if it was not recorded).
+pub(crate) fn previous_tag() -> Option<String> {
+    let package = previous_package();
+    let runner = Manifest::of_package(&package).ok()?.runner(&package);
+    runner.is_file().then(|| {
+        std::fs::read_to_string(previous_tag_file())
+            .map(|tag| tag.trim().to_string())
+            .unwrap_or_default()
+    })
+}
+
+/// Downloads the newest release and puts it in place. An update keeps the build it replaces for one restore.
+pub(crate) fn install(job: &Arc<Mutex<Job>>, ctx: &Ctx, updating: bool) -> Result<(), String> {
+    stage(job, ctx, msg_str!("Downloading LinkoArts build"));
+    let release = latest()?;
+    job.lock().unwrap().log.push(format!(
+        "release {} of {REPO}: {ASSET}, {} bytes, SHA-256 {}",
+        release.tag, release.size, release.sha256
+    ));
+    ctx.request_repaint();
+    let downloads = workspace().join("downloads");
+    std::fs::create_dir_all(&downloads)
+        .map_err(|error| format!("cannot make {}: {error}", downloads.display()))?;
+    let zip_path = downloads.join(format!("{}-{ASSET}", release.tag));
+    let result = download(job, ctx, &release, &zip_path)
+        .and_then(|()| place(job, ctx, &zip_path, &release.tag, updating));
+    let _ = std::fs::remove_file(&zip_path);
+    result
+}
+
+/// Unpacks the checked ZIP beside the build's folder and swaps it in: the installed build is
+/// kept for one restore when this is an update, and stays installed when anything fails.
+fn place(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    zip_path: &Path,
+    tag: &str,
+    updating: bool,
+) -> Result<(), String> {
+    let log = |line: String| {
+        job.lock().unwrap().log.push(line);
+        ctx.request_repaint();
+    };
+    stage(job, ctx, msg_str!("Extracting build ZIP"));
+    let package = package_dir();
+    if let Some(parent) = package.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("cannot make {}: {error}", parent.display()))?;
+    }
+    let fresh = package.with_extension("new");
+    if fresh.exists() {
+        remove_tree_forcibly(&fresh, &log)?;
+    }
+    let placed = unpack(zip_path, &fresh).and_then(|skipped| {
+        if skipped > 0 {
+            log(format!(
+                "{skipped} files with names outside ASCII were not unpacked (the package's own double-click files; the launcher does not use them)"
+            ));
+        }
+        let manifest = Manifest::of_package(&fresh)?;
+        if !crate::platform::is_program(&manifest.runner(&fresh)) {
+            return Err(format!("the ZIP has no runner at {}", manifest.runner));
+        }
+        // Out with the old build: kept for one restore when this is an update.
+        let previous = previous_dir(REPO);
+        if package.exists() {
+            stop_programs_under(&package);
+            if previous.exists() {
+                remove_tree_forcibly(&previous, &log)?;
+            }
+            if updating {
+                std::fs::create_dir_all(&previous).map_err(|error| error.to_string())?;
+                std::fs::rename(&package, previous_package())
+                    .map_err(|error| format!("could not move the installed build aside: {error}"))?;
+                let _ = std::fs::write(previous_tag_file(), installed_tag().unwrap_or_default());
+            } else {
+                remove_tree_forcibly(&package, &log)?;
+            }
+        }
+        if let Err(error) = std::fs::rename(&fresh, &package) {
+            // Put the old build back, so a failed update leaves it installed.
+            if updating && previous_package().is_dir() {
+                let _ = std::fs::rename(previous_package(), &package);
+            }
+            return Err(format!("could not put the build in place: {error}"));
+        }
+        Ok(manifest.build)
+    });
+    if placed.is_err() && fresh.exists() {
+        let _ = remove_tree_forcibly(&fresh, &log);
+    }
+    let build = placed?;
+    let target = target_dir(REPO);
+    std::fs::create_dir_all(&target).map_err(|error| error.to_string())?;
+    std::fs::write(built_file(REPO), tag).map_err(|error| error.to_string())?;
+    if let Err(error) = build_activity::BuildActivity::record_build(&target, updating) {
+        log(format!("Could not record the install date: {error}"));
+    }
+    log(format!(
+        "LinkoArts build {build} ({tag}) is in {}",
+        package.display()
+    ));
+    Ok(())
+}
+
+/// Swaps the installed build with the one the last update replaced.
+pub(crate) fn rollback(job: &Arc<Mutex<Job>>) -> Result<(), String> {
+    let package = package_dir();
+    let kept = previous_package();
+    if previous_tag().is_none() {
+        return Err("No previous build is kept for this project.".into());
+    }
+    stop_programs_under(&package);
+    let aside = previous_dir(REPO).join("package.swap");
+    let had = package.is_dir();
+    if had {
+        std::fs::rename(&package, &aside)
+            .map_err(|error| format!("could not move the installed build aside: {error}"))?;
+    }
+    if let Err(error) = std::fs::rename(&kept, &package) {
+        if had {
+            let _ = std::fs::rename(&aside, &package);
+        }
+        return Err(format!("could not put the previous build back: {error}"));
+    }
+    if had {
+        std::fs::rename(&aside, &kept).map_err(|error| error.to_string())?;
+    }
+    let installed = installed_tag().unwrap_or_default();
+    let previous = std::fs::read_to_string(previous_tag_file()).unwrap_or_default();
+    std::fs::write(built_file(REPO), previous.trim()).map_err(|error| error.to_string())?;
+    std::fs::write(previous_tag_file(), &installed).map_err(|error| error.to_string())?;
+    job.lock().unwrap().log.push(format!(
+        "restored {}; {} is kept",
+        previous.trim(),
+        if installed.is_empty() {
+            "the replaced build"
+        } else {
+            &installed
+        }
+    ));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A case line of the fixture: `case dlss=balanced framegen=off nvidia=1 ...`.
+    fn case(line: &str) -> (Mode, bool) {
+        let mut mode = Mode::default();
+        let mut nvidia = false;
+        for pair in line.split_whitespace().skip(1) {
+            let (name, value) = pair.split_once('=').unwrap();
+            let on = value == "1";
+            match name {
+                "dlss" => mode.dlss = serde_json::from_value(value.into()).unwrap(),
+                "framegen" => mode.framegen = serde_json::from_value(value.into()).unwrap(),
+                "nvidia" => nvidia = on,
+                "shadows" => mode.less_shadows = on,
+                "fps" => mode.fps_cap = value.parse().unwrap(),
+                "panel" => mode.panel = on,
+                "mouse" => mode.mouse = on,
+                "startkey" => mode.start_key = on,
+                "skinning" => mode.skinning = on,
+                "rays" => mode.rays = on,
+                other => panic!("the fixture has an unknown switch {other}"),
+            }
+        }
+        (mode, nvidia)
+    }
+
+    #[test]
+    fn the_table_of_build_0_10_sets_what_its_play_script_sets() {
+        let fixture = include_str!("../../linkoarts/play-0.10-settings.txt");
+        let manifest = Manifest::builtin();
+        let mut cases = 0;
+        let mut current: Option<(String, BTreeMap<String, String>)> = None;
+        let check = |current: &Option<(String, BTreeMap<String, String>)>| {
+            let Some((line, wanted)) = current else {
+                return;
+            };
+            let (mode, nvidia) = case(line);
+            let got = manifest.settings(&mode, nvidia.then_some("{nvidia_dir}"));
+            assert_eq!(&got, wanted, "{line}");
+        };
+        for line in fixture.lines() {
+            if line.starts_with("case ") {
+                check(&current);
+                cases += 1;
+                current = Some((line.to_string(), BTreeMap::new()));
+            } else if let Some((name, value)) = line.split_once('=') {
+                current
+                    .as_mut()
+                    .unwrap()
+                    .1
+                    .insert(name.to_string(), value.to_string());
+            }
+        }
+        check(&current);
+        assert_eq!(cases, 264);
+    }
+
+    #[test]
+    fn a_frame_cap_rounds_as_the_script_does() {
+        let manifest = Manifest::builtin();
+        let interval = |fps_cap| {
+            manifest.settings(
+                &Mode {
+                    fps_cap,
+                    ..Mode::default()
+                },
+                None,
+            )["VICTORY_FRAME_INTERVAL_US"]
+                .clone()
+        };
+        assert_eq!(interval(0), "1000");
+        assert_eq!(interval(30), "33333");
+        assert_eq!(interval(60), "16667");
+        // 7812.5: PowerShell rounds a half to the even number.
+        assert_eq!(interval(128), "7812");
+    }
+
+    #[test]
+    fn without_nvidias_files_dlss_and_frame_generation_stay_off() {
+        let manifest = Manifest::builtin();
+        let mode = Mode {
+            framegen: FrameGen::On,
+            ..Mode::default()
+        };
+        let settings = manifest.settings(&mode, None);
+        assert!(!settings.contains_key("VICTORY_DLSS"));
+        assert!(!settings.contains_key("VICTORY_FRAMEGEN"));
+        assert_eq!(settings["VICTORY_TEXTURE_ROOM_PERCENT"], "84");
+        let settings = manifest.settings(&mode, Some("D:\\nvidia"));
+        assert_eq!(settings["VICTORY_STREAMLINE_DIR"], "D:\\nvidia");
+        assert_eq!(settings["VICTORY_FRAMEGEN_X"], "2");
+        assert!(!settings.contains_key("VICTORY_CARD_WINDOWS_MB"));
+    }
+
+    #[test]
+    fn a_builds_own_table_is_checked_before_it_is_used() {
+        let with = |from: &str, to: &str| Manifest::parse(&BUILTIN.replacen(from, to, 1));
+        assert!(Manifest::parse(BUILTIN).is_ok());
+        assert!(with("\"format\": 1", "\"format\": 2").is_err());
+        assert!(with("runner/LinkoArts-VI.exe", "../LinkoArts-VI.exe").is_err());
+        assert!(with("runner/LinkoArts-VI.exe", "C:/Windows/notepad.exe").is_err());
+        assert!(with("runner/LinkoArts-VI.exe", "runner/start.cmd").is_err());
+        assert!(with("\"VICTORY_THIN\"", "\"PATH\"").is_err());
+        assert!(with("cache-victory-nvidia-b2", "..").is_err());
+        assert!(with("02384a60fda6f2d0", "02384a60fda6f2d0,x").is_err());
+    }
+
+    #[test]
+    fn the_newest_release_with_the_zip_is_picked() {
+        let release =
+            |tag: &str, draft: bool, asset: Option<(&str, u64, Option<&str>)>| ApiRelease {
+                tag_name: tag.into(),
+                draft,
+                assets: asset
+                    .into_iter()
+                    .map(|(name, size, digest)| ApiAsset {
+                        name: name.into(),
+                        size,
+                        digest: digest.map(str::to_string),
+                    })
+                    .collect(),
+            };
+        let digest = format!("sha256:{}", "AB".repeat(32));
+        let picked = pick(vec![
+            release("v0.12", true, Some((ASSET, 5, Some(&digest)))),
+            release("v0.11-notes", false, None),
+            release("../v0.11", false, Some((ASSET, 5, Some(&digest)))),
+            release("v0.10", false, Some((ASSET, 5, Some(&digest)))),
+            release("v0.9", false, Some((ASSET, 5, Some(&digest)))),
+        ])
+        .ok()
+        .unwrap();
+        assert_eq!(picked.tag, "v0.10");
+        assert_eq!(picked.sha256, "ab".repeat(32));
+        // A download GitHub gives no checksum for is not taken, and neither is an older one in its place.
+        assert!(pick(vec![
+            release("v0.11", false, Some((ASSET, 5, None))),
+            release("v0.10", false, Some((ASSET, 5, Some(&digest)))),
+        ])
+        .is_err());
+        assert!(pick(vec![release(
+            "v0.10",
+            false,
+            Some((ASSET, MAX_ZIP_BYTES + 1, Some(&digest)))
+        )])
+        .is_err());
+        assert!(pick(Vec::new()).is_err());
+    }
+
+    /// A build's ZIP as its releases carry it, with `mark` in a file to tell builds apart.
+    fn build_zip(path: &Path, mark: &str, runner: bool) {
+        let options = zip::write::SimpleFileOptions::default();
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        if runner {
+            writer
+                .start_file("LinkoArts-build\\runner\\LinkoArts-VI.exe", options)
+                .unwrap();
+            writer.write_all(b"MZ").unwrap();
+        }
+        writer
+            .start_file("LinkoArts-build\\README.md", options)
+            .unwrap();
+        writer.write_all(mark.as_bytes()).unwrap();
+        writer.finish().unwrap();
+    }
+
+    const PLACE_ROOT: &str = "LINKOARTS_TEST_PLACE_ROOT";
+    const PLACE_TEST: &str =
+        "launcher::linko::tests::an_update_keeps_the_replaced_build_and_a_restore_swaps_them";
+
+    #[test]
+    fn an_update_keeps_the_replaced_build_and_a_restore_swaps_them() {
+        // The install folder is process-wide: this test runs in a process and a folder of its own.
+        let Some(root) = std::env::var_os(PLACE_ROOT).map(PathBuf::from) else {
+            let root = std::env::temp_dir().join(format!("linkoarts-place-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            let output = Command::new(std::env::current_exe().unwrap())
+                .env(PLACE_ROOT, &root)
+                .env("LOCALAPPDATA", &root)
+                .args(["--exact", PLACE_TEST, "--nocapture"])
+                .output()
+                .unwrap();
+            std::fs::remove_dir_all(&root).unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "{stdout}\n{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        };
+        set_install_dir(root.join("workspace").to_str().unwrap());
+        let job = Arc::new(Mutex::new(Job::default()));
+        let ctx = Ctx::new(|| {});
+        let mark = || std::fs::read_to_string(package_dir().join("README.md")).unwrap();
+        let zip = |name: &str, text: &str, runner: bool| {
+            let path = root.join(name);
+            build_zip(&path, text, runner);
+            path
+        };
+
+        assert!(!project_installed(REPO));
+        place(&job, &ctx, &zip("one.zip", "one", true), "v0.10", false).unwrap();
+        assert!(project_installed(REPO));
+        assert_eq!(installed_tag().as_deref(), Some("v0.10"));
+        assert_eq!(mark(), "one");
+        assert_eq!(previous_tag(), None);
+
+        place(&job, &ctx, &zip("two.zip", "two", true), "v0.11", true).unwrap();
+        assert_eq!(installed_tag().as_deref(), Some("v0.11"));
+        assert_eq!(mark(), "two");
+        assert_eq!(previous_tag().as_deref(), Some("v0.10"));
+
+        // A ZIP without the runner is refused, and the installed build stays as it was.
+        let error = place(&job, &ctx, &zip("bad.zip", "bad", false), "v0.12", true).unwrap_err();
+        assert!(error.contains("no runner"), "{error}");
+        assert_eq!(installed_tag().as_deref(), Some("v0.11"));
+        assert_eq!(mark(), "two");
+        assert_eq!(previous_tag().as_deref(), Some("v0.10"));
+        assert!(!package_dir().with_extension("new").exists());
+
+        rollback(&job).unwrap();
+        assert_eq!(installed_tag().as_deref(), Some("v0.10"));
+        assert_eq!(mark(), "one");
+        assert_eq!(previous_tag().as_deref(), Some("v0.11"));
+        rollback(&job).unwrap();
+        assert_eq!(installed_tag().as_deref(), Some("v0.11"));
+        assert_eq!(mark(), "two");
+
+        // The folders a start uses are the build's own scripts', under the data folder.
+        assert_eq!(data_dir(), root.join("VIctory").join("data-coolfox"));
+        assert_eq!(
+            project_cache(REPO),
+            root.join("VIctory").join("cache-victory-nvidia-b2")
+        );
+        assert!(!nvidia_ready());
+        let mut command = Command::new(runner_exe());
+        let notes = environment(
+            &mut command,
+            true,
+            &Mode::default(),
+            "VICTORY_PANEL=0\nPATH=x",
+            true,
+        )
+        .unwrap();
+        let set: BTreeMap<String, String> = command
+            .get_envs()
+            .filter_map(|(name, value)| {
+                Some((
+                    name.to_string_lossy().into_owned(),
+                    value?.to_string_lossy().into_owned(),
+                ))
+            })
+            .collect();
+        // Without NVIDIA's files DLSS stays off and the log says why; the player's own line wins;
+        // a line that is not one of the runner's switches is not set.
+        assert!(!set.contains_key("VICTORY_DLSS"));
+        assert!(notes
+            .iter()
+            .any(|note| note.contains("NVIDIA's files are not in")));
+        assert_eq!(set["VICTORY_PANEL"], "0");
+        assert!(!set.contains_key("PATH"));
+        assert_eq!(
+            set["VICTORY_DATA_DIR"],
+            root.join("VIctory")
+                .join("data-coolfox")
+                .display()
+                .to_string()
+        );
+        assert_eq!(
+            command.get_current_dir(),
+            Some(package_dir().join("runner").as_path())
+        );
+        // The runner's `shaders` gets the cache and, on an NVIDIA card, the wave width: nothing else.
+        let mut shaders = Command::new(runner_exe());
+        environment(&mut shaders, false, &Mode::default(), "", true).unwrap();
+        let names: Vec<String> = shaders
+            .get_envs()
+            .filter(|(_, value)| value.is_some())
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["VICTORY_CACHE_DIR", "VICTORY_HOST_WAVE"]);
+    }
+
+    #[test]
+    fn the_zip_unpacks_without_its_wrapper_and_refuses_paths_that_leave_it() {
+        let root = std::env::temp_dir().join(format!("linkoarts-unpack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let options = zip::write::SimpleFileOptions::default();
+        let good = root.join("good.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&good).unwrap());
+        // As Windows' own archiver writes them: `\` between the parts.
+        writer
+            .start_file("LinkoArts-build\\runner\\LinkoArts-VI.exe", options)
+            .unwrap();
+        writer.write_all(b"MZ").unwrap();
+        writer
+            .start_file("LinkoArts-build\\scripts\\play.ps1", options)
+            .unwrap();
+        writer.write_all(b"# play").unwrap();
+        writer
+            .start_file("LinkoArts-build\\Играть.cmd", options)
+            .unwrap();
+        writer.write_all(b"@echo off").unwrap();
+        writer.finish().unwrap();
+        let to = root.join("good");
+        assert_eq!(unpack(&good, &to).unwrap(), 1);
+        assert_eq!(
+            std::fs::read(to.join("runner").join("LinkoArts-VI.exe")).unwrap(),
+            b"MZ"
+        );
+        assert!(to.join("scripts").join("play.ps1").is_file());
+        assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2);
+
+        for (number, name) in [
+            "LinkoArts-build\\..\\..\\escape.exe",
+            "C:\\escape.exe",
+            "a/b/../../../escape.exe",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let bad = root.join(format!("bad{number}.zip"));
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&bad).unwrap());
+            writer.start_file(name, options).unwrap();
+            writer.write_all(b"x").unwrap();
+            writer.finish().unwrap();
+            assert!(
+                unpack(&bad, &root.join(format!("bad{number}"))).is_err(),
+                "{name}"
+            );
+        }
+        assert!(!root.join("escape.exe").exists());
+        assert!(!root.parent().unwrap().join("escape.exe").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

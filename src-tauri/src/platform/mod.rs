@@ -174,6 +174,18 @@ pub(crate) fn commit_charge() -> Option<CommitCharge> {
     }
 }
 
+/// The physical memory free for programs now, in GB. Windows only; None elsewhere.
+pub(crate) fn free_ram_gb() -> Option<f64> {
+    #[cfg(windows)]
+    {
+        windows::free_ram_gb()
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// The main display's size in pixels, when the system says. Windows only for now; elsewhere
 /// a "fit the screen" output falls back to 1080p.
 pub(crate) fn primary_screen() -> Option<(u32, u32)> {

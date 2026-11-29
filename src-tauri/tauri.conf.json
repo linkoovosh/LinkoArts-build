@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VILauncher",
-  "version": "1.2.2",
-  "identifier": "com.viportlive.vilauncher",
+  "productName": "LinkoArts Launcher",
+  "version": "0.1.0",
+  "identifier": "io.github.linkoovosh.linkoarts-launcher",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "VILauncher",
+        "title": "LinkoArts Launcher",
         "width": 1360,
         "height": 860,
         "minWidth": 1024,
@@ -29,10 +29,8 @@
       "assetProtocol": {
         "enable": true,
         "scope": [
-          "$LOCALDATA/VILauncher/backgrounds/**",
-          "$LOCALDATA/Mandyhub/backgrounds/**",
-          "$LOCALDATA/VI Launcher/backgrounds/**",
-          "$DATA/VILauncher/backgrounds/**"
+          "$LOCALDATA/LinkoArts-Launcher/backgrounds/**",
+          "$DATA/LinkoArts-Launcher/backgrounds/**"
         ]
       }
     }
@@ -49,18 +47,15 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "publisher": "VIPortLive team",
-    "copyright": "GPL-3.0-or-later. Based on Mandyhub by Zettrox.",
-    "shortDescription": "A community launcher for VIctory-based projects",
+    "publisher": "LinkoArts",
+    "copyright": "GPL-3.0-or-later. A fork of VILauncher by the VIPortLive team, based on Mandyhub by Zettrox.",
+    "shortDescription": "Installs, updates and starts LinkoArts build",
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
-      },
-      "signCommand": {
-        "cmd": "node",
-        "args": ["../scripts/sign-windows.mjs", "%1"]
       }
     },
     "licenseFile": "../LEGAL.md"
-  }
+  },
+  "mainBinaryName": "LinkoArts-Launcher"
 }

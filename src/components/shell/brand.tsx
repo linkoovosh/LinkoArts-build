@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { t } from "@/i18n"
 import { pawsUnlocked, unlockPaws, useTheme } from "@/lib/theme"
 
-/** The VIL logo and "VILauncher" set as VIPortLive sets its name: VI heavy, the rest in pink script. */
+/** The LinkoArts mark and the name: "LinkoArts" heavy, "Launcher" in script (the wordmark's shape is VILauncher's). */
 export function Brand() {
   const theme = useTheme()
   const clicks = useRef(0)
@@ -26,9 +26,10 @@ export function Brand() {
         draggable={false}
       />
       <span className="flex items-baseline leading-none">
-        <span className="font-display text-[17px] font-extrabold tracking-[-0.02em] text-fg">VI</span>
-        {/* i18n-ignore: the name "VILauncher", in two styles */}
-        <span className="ml-px font-script text-[21px] text-accent-fg">Launcher</span>
+        {/* i18n-ignore: the name "LinkoArts Launcher", in two styles */}
+        <span className="font-display text-[17px] font-extrabold tracking-[-0.02em] text-fg">LinkoArts</span>
+        {/* i18n-ignore: the name "LinkoArts Launcher", in two styles */}
+        <span className="ml-1.5 font-script text-[20px] text-accent-fg">Launcher</span>
       </span>
       {theme === "paws" && <PawPrint aria-hidden className="ml-1 size-3.5 text-accent-fg" />}
     </div>

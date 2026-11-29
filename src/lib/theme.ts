@@ -12,8 +12,8 @@ export type Theme = (typeof THEMES)[number]["id"] | "paws"
 /** A look's name in the current language ("Dark"). */
 export const themeLabel = (theme: Theme) => t(`format.theme.${theme}`)
 
-const THEME_KEY = "vilauncher.theme"
-const PAWS_KEY = "vilauncher.paws"
+const THEME_KEY = "linkoarts-launcher.theme"
+const PAWS_KEY = "linkoarts-launcher.paws"
 
 const readTheme = (): Theme => {
   const saved = localStorage.getItem(THEME_KEY)

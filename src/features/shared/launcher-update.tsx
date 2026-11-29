@@ -7,12 +7,12 @@ import { openUrl } from "@/lib/api"
 import { run, useStore } from "@/lib/store"
 
 /** The release the player put off with "Later". Only that release is hidden; the next one shows. */
-const LATER = "vilauncher.launcher-update-later"
+const LATER = "linkoarts-launcher.update-later"
 /** The release announced with a notice, so the notice shows once per release. */
-const ANNOUNCED = "vilauncher.launcher-update-announced"
+const ANNOUNCED = "linkoarts-launcher.update-announced"
 
 /**
- * A new release of VILauncher itself: a card in the sidebar while it is available, downloading or
+ * A new release of the launcher itself: a card in the sidebar while it is available, downloading or
  * ready, and one notice when it first appears. Nothing installs until the player presses Update.
  */
 export function LauncherUpdate() {

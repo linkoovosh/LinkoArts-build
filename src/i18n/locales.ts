@@ -1,17 +1,13 @@
-// The languages the window speaks. Keep in step with `Locale` in
+// The languages the window speaks: English and Russian. Keep in step with `Locale` in
 // src-tauri/src/i18n.rs, which matches system languages the same way.
 
-export const LOCALES = ["en", "zh-TW", "zh-CN", "fr", "es", "ru"] as const
+export const LOCALES = ["en", "ru"] as const
 
 export type Locale = (typeof LOCALES)[number]
 
 /** Each language's name in itself, as a language menu shows it. */
 export const LOCALE_NAMES: Record<Locale, string> = {
   en: "English",
-  "zh-TW": "繁體中文",
-  "zh-CN": "简体中文",
-  fr: "Français",
-  es: "Español",
   ru: "Русский",
 }
 
@@ -19,17 +15,11 @@ export function isLocale(tag: unknown): tag is Locale {
   return typeof tag === "string" && (LOCALES as readonly string[]).includes(tag)
 }
 
-/**
- * The closest language for a BCP 47 tag ("zh-Hant-HK", "en-GB"): traditional Chinese for
- * Taiwan, Hong Kong, Macau and Hant, simplified for the rest of Chinese. Null when none fits.
- */
+/** The closest language for a BCP 47 tag ("ru-RU", "en-GB"). Null when none fits. */
 export function matchLocale(tag: string): Locale | null {
   const parts = tag.trim().toLowerCase().replace(/_/g, "-").split("-")
   if (parts[0] === "en") return "en"
-  if (parts[0] === "fr") return "fr"
-  if (parts[0] === "es") return "es"
   if (parts[0] === "ru") return "ru"
-  if (parts[0] === "zh") return parts.slice(1).some((p) => ["hant", "tw", "hk", "mo"].includes(p)) ? "zh-TW" : "zh-CN"
   return null
 }
 

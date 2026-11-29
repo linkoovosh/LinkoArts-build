@@ -416,7 +416,7 @@ pub fn apply(repo: &Path, addon: &Addon, source: &Path) -> Result<Applied, Strin
     let mut c = tools::git();
     c.current_dir(repo).args([
         "-c",
-        "user.name=VILauncher",
+        "user.name=LinkoArts Launcher",
         "-c",
         "user.email=vilauncher@localhost",
         "am",

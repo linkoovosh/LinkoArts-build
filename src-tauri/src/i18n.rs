@@ -38,35 +38,22 @@ macro_rules! msg_str {
     };
 }
 
-/// The languages the launcher speaks. English is the source: it has no catalog.
+/// The languages the launcher speaks: English and Russian. English is the source: it has no
+/// catalog. (VILauncher, which this is a fork of, also speaks Chinese, French and Spanish;
+/// those catalogs were left out with the parts of it this launcher does not have.)
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Locale {
     En,
-    ZhTw,
-    ZhCn,
-    Fr,
-    Es,
     Ru,
 }
 
 impl Locale {
-    pub const ALL: [Locale; 6] = [
-        Locale::En,
-        Locale::ZhTw,
-        Locale::ZhCn,
-        Locale::Fr,
-        Locale::Es,
-        Locale::Ru,
-    ];
+    pub const ALL: [Locale; 2] = [Locale::En, Locale::Ru];
 
     /// The language's BCP 47 tag, as the window and settings.json use it.
     pub fn tag(self) -> &'static str {
         match self {
             Locale::En => "en",
-            Locale::ZhTw => "zh-TW",
-            Locale::ZhCn => "zh-CN",
-            Locale::Fr => "fr",
-            Locale::Es => "es",
             Locale::Ru => "ru",
         }
     }
@@ -78,25 +65,13 @@ impl Locale {
             .find(|l| l.tag().eq_ignore_ascii_case(tag.trim()))
     }
 
-    /// The closest language for any BCP 47 tag, such as `zh-Hant-HK` or
-    /// `en-GB`: traditional Chinese for Taiwan, Hong Kong, Macau and `Hant`,
-    /// simplified for the rest of Chinese. None when the launcher doesn't speak it.
+    /// The closest language for any BCP 47 tag, such as `ru-RU` or `en-GB`.
+    /// None when the launcher doesn't speak it.
     pub fn matching(tag: &str) -> Option<Locale> {
         let tag = tag.trim().to_ascii_lowercase().replace('_', "-");
-        let mut parts = tag.split('-');
-        match parts.next()? {
+        match tag.split('-').next()? {
             "en" => Some(Locale::En),
-            "fr" => Some(Locale::Fr),
-            "es" => Some(Locale::Es),
             "ru" => Some(Locale::Ru),
-            "zh" => {
-                let traditional = parts.any(|p| matches!(p, "hant" | "tw" | "hk" | "mo"));
-                Some(if traditional {
-                    Locale::ZhTw
-                } else {
-                    Locale::ZhCn
-                })
-            }
             _ => None,
         }
     }
@@ -139,66 +114,6 @@ pub fn localize_opt(text: Option<&str>) -> Option<String> {
 /// The catalog files, per language. Each area of the code keeps its own file
 /// so that changes in one area don't touch the others.
 const CATALOG_FILES: &[(Locale, &str, &str)] = &[
-    (
-        Locale::ZhTw,
-        "zh-TW/core.json",
-        include_str!("../locales/zh-TW/core.json"),
-    ),
-    (
-        Locale::ZhTw,
-        "zh-TW/launcher.json",
-        include_str!("../locales/zh-TW/launcher.json"),
-    ),
-    (
-        Locale::ZhTw,
-        "zh-TW/services.json",
-        include_str!("../locales/zh-TW/services.json"),
-    ),
-    (
-        Locale::ZhCn,
-        "zh-CN/core.json",
-        include_str!("../locales/zh-CN/core.json"),
-    ),
-    (
-        Locale::ZhCn,
-        "zh-CN/launcher.json",
-        include_str!("../locales/zh-CN/launcher.json"),
-    ),
-    (
-        Locale::ZhCn,
-        "zh-CN/services.json",
-        include_str!("../locales/zh-CN/services.json"),
-    ),
-    (
-        Locale::Fr,
-        "fr/core.json",
-        include_str!("../locales/fr/core.json"),
-    ),
-    (
-        Locale::Fr,
-        "fr/launcher.json",
-        include_str!("../locales/fr/launcher.json"),
-    ),
-    (
-        Locale::Fr,
-        "fr/services.json",
-        include_str!("../locales/fr/services.json"),
-    ),
-    (
-        Locale::Es,
-        "es/core.json",
-        include_str!("../locales/es/core.json"),
-    ),
-    (
-        Locale::Es,
-        "es/launcher.json",
-        include_str!("../locales/es/launcher.json"),
-    ),
-    (
-        Locale::Es,
-        "es/services.json",
-        include_str!("../locales/es/services.json"),
-    ),
     (
         Locale::Ru,
         "ru/core.json",
@@ -451,25 +366,13 @@ mod tests {
 
     #[test]
     fn languages_follow_the_choice_then_the_system() {
-        assert_eq!(resolve(Some("zh-TW"), &["en-US".into()]), Locale::ZhTw);
-        assert_eq!(resolve(Some("zh-cn"), &[]), Locale::ZhCn);
-        assert_eq!(
-            resolve(None, &["de-DE".into(), "zh-Hant-HK".into()]),
-            Locale::ZhTw
-        );
-        assert_eq!(resolve(None, &["zh-SG".into()]), Locale::ZhCn);
-        assert_eq!(resolve(None, &["zh".into()]), Locale::ZhCn);
-        assert_eq!(resolve(None, &["zh_TW".into()]), Locale::ZhTw);
         assert_eq!(resolve(Some("klingon"), &["de".into()]), Locale::En);
-        assert_eq!(resolve(Some("fr"), &["en-US".into()]), Locale::Fr);
-        assert_eq!(resolve(None, &["fr-BE".into(), "en".into()]), Locale::Fr);
-        assert_eq!(resolve(None, &["fr_CA".into()]), Locale::Fr);
-        assert_eq!(resolve(Some("es"), &["en-US".into()]), Locale::Es);
-        assert_eq!(resolve(None, &["es-MX".into(), "en".into()]), Locale::Es);
-        assert_eq!(resolve(None, &["es_ES".into()]), Locale::Es);
         assert_eq!(resolve(Some("ru"), &["en-US".into()]), Locale::Ru);
+        assert_eq!(resolve(Some("EN"), &["ru-RU".into()]), Locale::En);
         assert_eq!(resolve(None, &["ru-RU".into(), "en".into()]), Locale::Ru);
         assert_eq!(resolve(None, &["ru_RU".into()]), Locale::Ru);
+        assert_eq!(resolve(None, &["de-DE".into(), "ru".into()]), Locale::Ru);
+        assert_eq!(resolve(None, &["zh-TW".into(), "en-GB".into()]), Locale::En);
         assert_eq!(resolve(None, &[]), Locale::En);
     }
 

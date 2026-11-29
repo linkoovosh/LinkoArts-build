@@ -10,9 +10,9 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use crate::brand::{RELEASE_ASSET as ASSET, REPOSITORY};
+use crate::brand::{RELEASE_ASSET as ASSET, RELEASE_TAG_PREFIX as TAG_PREFIX, REPOSITORY};
 
-pub const RELEASES: &str = "https://github.com/dazacode/vilauncher/releases";
+pub const RELEASES: &str = "https://github.com/linkoovosh/LinkoArts-build/releases";
 /// The largest download accepted: the portable exe on Windows, the app
 /// bundle's tarball on macOS.
 #[cfg(windows)]
@@ -23,7 +23,19 @@ const MAX_BYTES: u64 = 400 * 1024 * 1024;
 #[derive(Deserialize)]
 pub struct Release {
     pub tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
     assets: Vec<Asset>,
+}
+
+impl Release {
+    /// The release as the window names it: `v0.1.1` for the tag `launcher-v0.1.1`.
+    pub fn shown(&self) -> &str {
+        self.tag_name
+            .strip_prefix(TAG_PREFIX)
+            .unwrap_or(&self.tag_name)
+    }
 }
 
 #[derive(Deserialize)]
@@ -129,31 +141,64 @@ fn version(tag: &str) -> Option<[u32; 3]> {
     parts.next().is_none().then_some(version)
 }
 
+/// The version of a launcher release, from its tag (`launcher-v0.1.1`). None for any other tag:
+/// the repository's other releases are the build's.
+fn launcher_version(tag: &str) -> Option<[u32; 3]> {
+    version(
+        tag.strip_prefix(TAG_PREFIX)
+            .filter(|rest| rest.starts_with('v'))?,
+    )
+}
+
+/// The newest launcher release among `releases` that has this system's download: the repository
+/// also carries the build's releases, and a launcher release for another system only.
+fn newest(releases: Vec<Release>) -> Option<([u32; 3], Release)> {
+    releases
+        .into_iter()
+        .filter(|release| !release.draft && pick_asset(release, ASSET).is_ok())
+        .filter_map(|release| Some((launcher_version(&release.tag_name)?, release)))
+        .max_by_key(|(version, _)| *version)
+}
+
+/// Without a window (`--update`): looks for a newer launcher release, downloads it, checks it and
+/// puts it in this program's place, starting it. Says what was done.
+pub fn update_now() -> Result<String, String> {
+    match check_release()? {
+        State::Available(release) => {
+            let tag = release.shown().to_owned();
+            let update = download_release(&release)?;
+            restart_with(&update)?;
+            Ok(format!("updated to {tag}: the new version is started"))
+        }
+        _ => Ok(format!(
+            "this is the newest version ({})",
+            env!("CARGO_PKG_VERSION")
+        )),
+    }
+}
+
 fn check_release() -> Result<State, String> {
-    // The in-app update replaces VILauncher.exe on Windows and the .app on macOS. Linux
+    // The in-app update replaces LinkoArts-Launcher.exe on Windows and the .app on macOS. Linux
     // updates from the Releases page, so it is never offered another system's download.
     if !cfg!(any(windows, target_os = "macos")) {
         return Ok(State::Current);
     }
-    let url = format!("https://api.github.com/repos/{REPOSITORY}/releases/latest");
+    // Every release, not `releases/latest`: that one may be a release of the build.
+    let url = format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=50");
     let response = agent()
         .get(&url)
         .set("Accept", "application/vnd.github+json")
         .call();
-    let release: Release = match response {
+    let releases: Vec<Release> = match response {
         Ok(response) => response.into_json().map_err(|error| error.to_string())?,
         Err(ureq::Error::Status(404, _)) => return Ok(State::Current),
         Err(error) => return Err(error.to_string()),
     };
-    let available = version(&release.tag_name)
-        .ok_or(msg_str!("The release tag is not a supported version."))?;
     let current =
         version(env!("CARGO_PKG_VERSION")).ok_or(msg_str!("The installed version is invalid."))?;
-    // A release without this system's download is not offered (a macOS build may follow later).
-    if available > current && pick_asset(&release, ASSET).is_ok() {
-        Ok(State::Available(release))
-    } else {
-        Ok(State::Current)
+    match newest(releases) {
+        Some((available, release)) if available > current => Ok(State::Available(release)),
+        _ => Ok(State::Current),
     }
 }
 
@@ -236,7 +281,7 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
         .write(true)
         .create_new(true)
         .open(&staged)
-        .map_err(|error| msg!("Could not stage the update beside VILauncher: {error}"))?;
+        .map_err(|error| msg!("Could not stage the update beside LinkoArts Launcher: {error}"))?;
     let write_result = file.write_all(&bytes).and_then(|_| file.sync_all());
     drop(file);
     let result = (|| -> Result<(), String> {
@@ -426,7 +471,7 @@ pub fn restart_with(update: &DownloadedUpdate) -> Result<(), String> {
     match started {
         Ok(_) => Ok(()),
         Err(error) => Err(format!(
-            "The update is in place but could not be started: {error}. Open VILauncher from Applications."
+            "The update is in place but could not be started: {error}. Open LinkoArts Launcher from Applications."
         )),
     }
 }
@@ -469,7 +514,36 @@ fn release_links_follow_the_brand() {
         RELEASES,
         format!("https://github.com/{REPOSITORY}/releases")
     );
-    assert_eq!(RELEASES, format!("{}/releases", crate::brand::SOURCE_URL));
+}
+
+#[cfg(test)]
+#[test]
+fn the_newest_launcher_release_is_found_among_the_builds_releases() {
+    let release = |tag: &str, draft: bool, asset: &str| Release {
+        tag_name: tag.into(),
+        draft,
+        assets: vec![Asset {
+            name: asset.into(),
+            size: 1,
+            digest: None,
+        }],
+    };
+    assert_eq!(launcher_version("launcher-v0.1.1"), Some([0, 1, 1]));
+    assert_eq!(launcher_version("v0.10"), None);
+    assert_eq!(launcher_version("v1.2.3"), None);
+    assert_eq!(launcher_version("launcher-0.1.1"), None);
+    let (version, found) = newest(vec![
+        release("v0.11", false, "LinkoArts-build.zip"),
+        release("launcher-v0.3.0", true, ASSET),
+        release("launcher-v0.2.0", false, "LinkoArts-Launcher-other-system"),
+        release("launcher-v0.1.9", false, ASSET),
+        release("launcher-v0.1.10", false, ASSET),
+        release("v9.9.9", false, ASSET),
+    ])
+    .unwrap();
+    assert_eq!(version, [0, 1, 10]);
+    assert_eq!(found.shown(), "v0.1.10");
+    assert!(newest(vec![release("v0.11", false, "LinkoArts-build.zip")]).is_none());
 }
 
 #[cfg(test)]
@@ -486,20 +560,21 @@ fn compares_stable_versions_numerically() {
 fn the_system_s_asset_is_picked_from_a_release() {
     let release = Release {
         tag_name: "v1.2.3".into(),
+        draft: false,
         assets: vec![
             Asset {
-                name: "VILauncher.exe".into(),
+                name: "LinkoArts-Launcher.exe".into(),
                 size: 1,
                 digest: None,
             },
             Asset {
-                name: "VILauncher-macos.app.tar.gz".into(),
+                name: "LinkoArts-Launcher-macos.app.tar.gz".into(),
                 size: 2,
                 digest: None,
             },
         ],
     };
-    // Windows updates with VILauncher.exe, macOS with its archive; Linux updates from the
+    // Windows updates with LinkoArts-Launcher.exe, macOS with its archive; Linux updates from the
     // Releases page, so no asset is picked there.
     let picked = pick_asset(&release, ASSET);
     if cfg!(windows) {
@@ -509,7 +584,7 @@ fn the_system_s_asset_is_picked_from_a_release() {
     } else {
         assert!(picked.is_err());
     }
-    assert!(pick_asset(&release, "VILauncher-linux").is_err());
+    assert!(pick_asset(&release, "LinkoArts-Launcher-linux").is_err());
 }
 
 #[cfg(test)]
