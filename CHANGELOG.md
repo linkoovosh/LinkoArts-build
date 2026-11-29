@@ -6,6 +6,18 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.1.1
+
+### New
+- **Other builds:** "Add a build" in the sidebar adds someone else's build beside LinkoArts build, from a Git link (downloaded and built on this PC with Git and Rust) or from a ZIP. This is VILauncher's own import, brought back: an added build has VILauncher's Graphics and Launch options tabs, its launch presets and its known-problem fixes, and the Settings page shows the build tools, default graphics and controller keys once a build is added. LinkoArts build is not changed by any of it.
+- **A warning before the first build you add**, and a legal notice that says what adding one means: it is other people's code, built and run on your PC. The notice is asked again once because it changed.
+
+### Changed
+- NVIDIA's files fetched by the launcher are used by added builds too, when they read their DLSS switches from the launcher.
+
+### Not checked yet
+- An added build was not installed, built or played from this version: the import, the build and the play of such builds are VILauncher's code, unchanged, and were checked here only as far as the window (the browser mock) and the launcher's own tests go.
+
 ## 0.1.0
 
 The first version: VILauncher 1.2.2 cut down to one build, LinkoArts build.

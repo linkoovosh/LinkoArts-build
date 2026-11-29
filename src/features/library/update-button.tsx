@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Button, type ButtonProps } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
 import { useT } from "@/i18n"
-import { run, useStore } from "@/lib/store"
+import { allProjects, run, useStore } from "@/lib/store"
 
 /**
  * The one Update entry point, for every control that replaces an installed build.
@@ -12,6 +12,8 @@ import { run, useStore } from "@/lib/store"
 export function useUpdateWarning(repo: string) {
   const t = useT()
   const skip = useStore((s) => s.snap?.settings.skip_update_warning ?? false)
+  // LinkoArts build is replaced by a release, not built again: its warning says so.
+  const own = useStore((s) => (s.snap ? allProjects(s.snap).find((p) => p.repo === repo)?.kind === "release" : false))
   const [open, setOpen] = useState(false)
   const [dontShow, setDontShow] = useState(false)
 
@@ -25,8 +27,8 @@ export function useUpdateWarning(repo: string) {
     <Dialog
       open={open}
       onOpenChange={setOpen}
-      title={t("library.updateDialog.title")}
-      description={t("library.updateDialog.description")}
+      title={own ? t("linko.own.updateTitle") : t("library.updateDialog.title")}
+      description={own ? t("linko.own.updateDescription") : t("library.updateDialog.description")}
       footer={
         <>
           <Button variant="primary" onClick={() => void update()}>

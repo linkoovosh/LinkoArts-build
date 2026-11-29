@@ -158,7 +158,7 @@ pub(crate) struct ProjectView {
     /// (system.rs COMMIT_MARGIN_GB); None when the commit limit or the peak is not known.
     commit_short: Option<bool>,
     custom: bool,
-    /// "git", "zip" or "local".
+    /// "release" (LinkoArts build), "git", "zip" or "local".
     kind: &'static str,
     /// The program's format: "windows", "native", "script" or "unknown". A
     /// Windows program needs a compatibility runner on a Mac.
@@ -465,10 +465,11 @@ impl App {
                 searching,
                 find_error: localize_opt(self.find_error.as_deref()),
             },
-            // The build comes ready-made from its releases: no Git, Rust or build tools are asked for.
-            tools: Some(ToolsView {
-                ready: true,
-                missing: Vec::new(),
+            // Only a build added from a Git link is built here and needs these: LinkoArts build
+            // comes ready-made (the window does not ask for them for it).
+            tools: tools::current().map(|t| ToolsView {
+                ready: t.ready(),
+                missing: t.missing().into_iter().map(localize).collect(),
             }),
             job,
             active_builds: self.builds.running(),
@@ -628,14 +629,19 @@ impl App {
                 crate::platform::Binary::Script => "script",
                 crate::platform::Binary::Unknown => "unknown",
             });
+        // "release": LinkoArts build, which comes ready-made from its releases. The rest are builds
+        // the player added: from a Git link, a ZIP, or a program already on the PC.
         let kind = if p.archive_exe.is_some() {
             "zip"
         } else if p.local_exe.is_some() {
             "local"
+        } else if linko::is(&p.repo) {
+            "release"
         } else {
             "git"
         };
-        let owner = (kind == "git" && !p.repo.contains("://"))
+        let online = matches!(kind, "git" | "release");
+        let owner = (online && !p.repo.contains("://"))
             .then(|| p.repo.split('/').next().unwrap_or_default().to_owned());
         let web = p.web_url();
         let reported = self.reported(p);
@@ -674,7 +680,7 @@ impl App {
             custom: p.custom,
             kind,
             binary,
-            web_url: (kind == "git" && (web.starts_with("https://") || web.starts_with("http://")))
+            web_url: (online && (web.starts_with("https://") || web.starts_with("http://")))
                 .then_some(web),
             listing: p.listing.clone(),
             installed,

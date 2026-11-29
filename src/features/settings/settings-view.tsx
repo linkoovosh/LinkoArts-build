@@ -3,12 +3,14 @@ import { ExternalLink, FolderOpen, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Segmented } from "@/components/ui/segmented"
 import { Group, Row } from "@/components/ui/group"
-import { Input } from "@/components/ui/input"
+import { Input, Textarea } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
+import { GraphicsGroups } from "@/features/library/generic-graphics-tab"
+import { ControllerKeysGroup } from "@/features/settings/controller-keys"
 import { LanguageSelect } from "@/features/shared/language-select"
-import { formatBytes, Trans, useT } from "@/i18n"
-import { openUrl, pickFolder } from "@/lib/api"
+import { formatBytes, formatList, Trans, useT } from "@/i18n"
+import { openUrl, pickFile, pickFolder } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
 import { pawsUnlocked, setTheme, THEMES, type Theme, themeLabel, useTheme } from "@/lib/theme"
 import { run, useStore } from "@/lib/store"
@@ -26,7 +28,11 @@ export function SettingsView() {
     ...(pawsUnlocked() || theme === "paws" ? [{ value: "paws", label: themeLabel("paws") }] : []),
   ]
   const [gameDir, setGameDir] = useDraft(s.game_dir, (v) => void run({ type: "set_game_dir", path: v }), 600)
+  const [args, setArgs] = useDraft(s.launch_args, (v) => void run({ type: "set_settings", patch: { launch_args: v } }))
+  const [env, setEnv] = useDraft(s.extra_env, (v) => void run({ type: "set_settings", patch: { extra_env: v } }))
   const busy = snap.job.running || snap.active_builds > 0
+  // Builds the player added: only they use the launcher's own graphics, tools and defaults.
+  const hasOther = snap.custom.length > 0
   const u = snap.updater
   return (
     <div className="h-full overflow-y-auto">
@@ -107,6 +113,78 @@ export function SettingsView() {
             </Group>
 
             <DiskSpace />
+
+            {hasOther && (
+              <>
+                <div className="px-1 pt-4">
+                  <h2 className="font-display text-section font-semibold text-fg">{t("linko.builds.otherTitle")}</h2>
+                  <p className="mt-0.5 text-secondary text-fg-3">{t("linko.builds.otherDescription")}</p>
+                </div>
+                <Group title={t("settings.tools.title")} description={t("settings.tools.description")}>
+                  <Row
+                    label={!snap.tools ? t("common.checking") : snap.tools.ready ? t("settings.tools.ready") : t("settings.tools.missing", { tools: formatList(snap.tools.missing) })}
+                    hint={snap.tools && !snap.tools.ready ? t("settings.tools.hint") : undefined}
+                  >
+                    {snap.tools && !snap.tools.ready && <Button size="sm" variant="primary" disabled={busy} onClick={() => void run({ type: "install_tools" })}>{t("settings.tools.install")}</Button>}
+                    {snap.tools?.ready && <Dot ok />}
+                  </Row>
+                </Group>
+                <div className="space-y-8">
+                  <div className="px-1">
+                    <h3 className="text-body font-semibold text-fg">{t("settings.graphics.title")}</h3>
+                    <p className="mt-0.5 text-secondary text-fg-3">{t("settings.graphics.description")}</p>
+                  </div>
+                  <GraphicsGroups graphics={s.graphics} onChange={(graphics) => void run({ type: "set_default_graphics", graphics })} />
+                </div>
+                <Group title={t("settings.fsr.title")}>
+                  <Row label={t("settings.fsr.title")} hint={s.fsr_dll ? (s.fsr_ok ? s.fsr_dll : t("settings.fsr.gone")) : t("settings.fsr.none")}>
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          const path = await pickFile(t("settings.fsr.pickTitle"), [{ name: t("settings.fsr.filter"), extensions: ["dll"] }])
+                          if (path) void run({ type: "set_fsr_dll", path })
+                        }}
+                      >
+                        {t("settings.fsr.choose")}
+                      </Button>
+                      {s.fsr_dll && (
+                        <Button size="sm" variant="ghost" onClick={() => void run({ type: "set_fsr_dll", path: null })}>
+                          {t("settings.fsr.clear")}
+                        </Button>
+                      )}
+                    </div>
+                  </Row>
+                </Group>
+                <Group title={t("library.tabs.launch")}>
+                  <Row label={t("settings.shaders.pipelines")} hint={t("settings.shaders.pipelinesHint")}>
+                    <Switch checked={s.warm_pipelines} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_pipelines: v } })} aria-label={t("settings.shaders.pipelines")} />
+                  </Row>
+                  <Row stacked label={t("settings.shaders.args")} hint={t("settings.shaders.argsHint")}>
+                    <Input
+                      value={args}
+                      onChange={(e) => setArgs(e.target.value)}
+                      // i18n-ignore: an example command line
+                      placeholder="--strict -- -title-argument"
+                      className="font-mono text-secondary"
+                      aria-label={t("settings.shaders.args")}
+                    />
+                  </Row>
+                  <Row stacked label={t("settings.shaders.switches")} hint={t("settings.shaders.switchesHint")}>
+                    <Textarea
+                      value={env}
+                      onChange={(e) => setEnv(e.target.value)}
+                      // i18n-ignore: an environment variable, as it is written
+                      placeholder="VICTORY_NAME=value"
+                      rows={3}
+                      className="font-mono text-secondary"
+                      aria-label={t("settings.shaders.switches")}
+                    />
+                  </Row>
+                </Group>
+                <ControllerKeysGroup />
+              </>
+            )}
           </>
         )}
 

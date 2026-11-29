@@ -66,7 +66,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
             label={t("library.details.source")}
             hint={p.kind === "zip" ? t("library.details.sourceZip") : p.custom ? t("library.hero.addedByLink") : t("library.details.sourceLibrary")}
           />
-          {p.kind === "git" && (
+          {(p.kind === "git" || p.kind === "release") && (
             <Row label={t("library.details.repository")} hint={<span className="break-all">{screenshot ? alias.repo : p.repo}</span>}>
               {p.web_url && !screenshot && (
                 <Button size="icon-sm" variant="ghost" aria-label={t("library.hero.openRepo")} onClick={() => void openUrl(p.web_url!)}>
@@ -80,7 +80,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
             hint={
               !p.installed
                 ? t("library.details.notYet")
-                : p.kind === "git" && !screenshot
+                : (p.kind === "git" || p.kind === "release") && !screenshot
                   ? built
                     ? t("library.details.version", { version: built })
                     : t("library.details.versionUnknown")

@@ -21,6 +21,7 @@
 - **Журнал запуска** целиком, отчёт о кадрах после каждой игры (среднее, медиана, 5 % и 1 % худших), свой счётчик времени в игре.
 - **Место на диске:** сколько занимают билд, прежний билд, кэш шейдеров и сохранения; кэш и прежний билд можно очистить, сохранения — никогда.
 - **Языки:** русский и английский (по языку системы или по выбору в настройках).
+- **Чужие билды.** Кнопка «Добавить билд» подключает билд другого автора: по ссылке на Git (скачивается и собирается на вашем ПК, нужны Git, Rust и средства сборки C++ — запускатель предложит их поставить) или из ZIP. Это возможность исходного VILauncher; у такого билда его же вкладки «Графика» и «Параметры запуска». Запускатель чужой код не проверяет: добавляйте только то, чему доверяете.
 
 Сохранения и кэш шейдеров лежат там же, где их держат собственные сценарии билда (`%LOCALAPPDATA%\VIctory\…`). Поэтому тем, кто раньше запускал игру через `Играть.cmd`, ничего переносить не надо, и оба способа запуска работают с одними и теми же файлами.
 
@@ -110,7 +111,7 @@ GPL-3.0-or-later, см. [LICENSE](LICENSE). Сторонние компонен�
 
 ## In English
 
-LinkoArts Launcher installs, updates and starts one program: [LinkoArts build](https://github.com/linkoovosh/LinkoArts-build), a runner for a game you already own. It downloads the build's ZIP from its GitHub releases, checks it against the size and SHA-256 GitHub gives, and starts the game with **your own copy of the game files** in the mode you choose (DLSS, frame generation, fewer shadows, a frame cap). Nothing is compiled on your PC. The window speaks Russian and English.
+LinkoArts Launcher installs, updates and starts [LinkoArts build](https://github.com/linkoovosh/LinkoArts-build), a runner for a game you already own, and can keep other builds you add yourself (from a Git link or a ZIP). It downloads the build's ZIP from its GitHub releases, checks it against the size and SHA-256 GitHub gives, and starts the game with **your own copy of the game files** in the mode you choose (DLSS, frame generation, fewer shadows, a frame cap). Nothing is compiled on your PC. The window speaks Russian and English.
 
 **No game is included**, and none is downloaded. The build is test software: it can crash, and the frame rates shown are its author's measurements on one PC. The exe is not code-signed; compare its SHA-256 with the release page.
 

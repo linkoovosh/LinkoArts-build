@@ -4,7 +4,7 @@ LinkoArts Launcher is a modified version of VILauncher 1.2.2 (commit `56b6080` o
 https://github.com/dazacode/vilauncher), distributed under the same licence, GPL-3.0-or-later.
 This file says what was changed, as the licence asks. The changes were made on 29 November 2026.
 
-## One build in place of a library
+## One build in place of a library, and builds the player adds
 
 - The project list is no longer read from VIPortLive or PortWatch. It holds one fixed entry,
   LinkoArts build (`linkoovosh/LinkoArts-build`), and nothing is asked of any server for it
@@ -34,7 +34,8 @@ This file says what was changed, as the licence asks. The changes were made on 2
 - Saves and the shader cache default to the folders the build's own scripts use
   (`%LOCALAPPDATA%\VIctory\data-coolfox`, `...\cache-victory-nvidia-b2`); NVIDIA's files go to
   `...\nvidia-sdk\Streamline\bin\x64`. Uninstalling the build leaves the shader cache.
-- No build tools are asked for: the tools check always reports ready.
+- No build tools are asked for LinkoArts build (its kind in the snapshot is `release`); a build
+  added from a Git link asks for them as in VILauncher.
 - New commands without a window: `--print-launch` (what Play would start, nothing is started),
   `--install-build` and `--update` (the launcher's own update).
 - The launcher's own updates come from the build's repository: its code is that repository's
@@ -45,9 +46,12 @@ This file says what was changed, as the licence asks. The changes were made on 2
 
 ## The window
 
-- The sidebar's project list, search, filters, PC-spec fields and "Import a repo or build" are
-  replaced by a list of what a start needs (the build, the game files, NVIDIA's files).
-- The Graphics tab is replaced by the Mode tab (`src/features/library/graphics-tab.tsx`).
+- The sidebar's search, filters and PC-spec fields are replaced by a list of what a start needs
+  (the build, the game files, NVIDIA's files). The list of builds is shown once the player has
+  added one; "Import a repo or build" is kept as "Add a build" (since 0.1.1; 0.1.0 had none).
+- For LinkoArts build the Graphics tab is replaced by the Mode tab
+  (`src/features/library/graphics-tab.tsx`); a build the player added keeps VILauncher's own
+  (`generic-graphics-tab.tsx`, `generic-launch-tab.tsx`, unchanged but for their names).
 - New Saves tab (`src/features/library/saves-tab.tsx`): export of the current save, import of a
   ZIP, checkpoints, and "Make current" (new action `use_save`), which makes a copy of a listed
   save the one the next Play continues from without starting the game. VILauncher has import and
@@ -57,10 +61,10 @@ This file says what was changed, as the licence asks. The changes were made on 2
   only the saves, and the game would start such a profile with its default picture settings.
 - A save of this build can be moved to `deleted-saves` although it is outside the launcher's
   folder (the saves folder is the one the build's scripts use).
-- The Launch options tab keeps only the player's own switches and arguments; branch, presets,
-  script options and add-ons are left out.
-- Settings: the build tools, default graphics, FSR DLL, Mac runner, pipelines, default launch
-  options, controller keys and AI agents sections are left out.
+- LinkoArts build's Launch options tab keeps only the player's own switches and arguments.
+- Settings: the Mac runner and AI agents sections are left out; the build tools, default
+  graphics, FSR DLL, pipelines, default launch options and controller keys are shown only once the
+  player has added a build, under "For builds you added".
 - The legal notice (`LEGAL.md`, `src/i18n/messages/*/legal.ts`) is rewritten for one build; its
   seventh point is now about NVIDIA's files.
 - New messages namespace `linko` (English and Russian).
@@ -87,5 +91,6 @@ This file says what was changed, as the licence asks. The changes were made on 2
   step, `docs/MACOS.md`, `docs/FALSE-POSITIVES.md`, and the macOS and Linux jobs of the CI
   workflow. The platform code for macOS and Linux is kept, but only Windows is built and released.
 
-Code of VILauncher that this launcher no longer reaches (installing from Git, building with Cargo,
-ZIP import, add-ons, presets, the known-problem fixers) is still in the tree, unchanged.
+VILauncher's code for builds the player adds (installing from Git, building with Cargo, ZIP
+import, add-ons, presets, the known-problem fixers) is in the tree, unchanged, and is what such a
+build is installed and played with.

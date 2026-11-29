@@ -17,8 +17,8 @@ export function LaunchTab({ project: p }: { project: Project }) {
   const [switches, setSwitches] = useDraft(l.switches ?? "", (v) => void run({ type: "set_project_switches", repo: p.repo, value: v.trim() ? v : null }))
   return (
     <div className="max-w-[760px] space-y-8">
-      <Group title={t("library.launch.switches")} description={t("library.launch.switchesHint")}>
-        <Row stacked label={t("library.launch.projectSwitches")}>
+      <Group title={t("library.launch.switches")} description={t("linko.own.switchesHint")}>
+        <Row stacked label={t("linko.own.yourSwitches")}>
           <Textarea
             value={switches}
             onChange={(e) => setSwitches(e.target.value)}
@@ -30,8 +30,8 @@ export function LaunchTab({ project: p }: { project: Project }) {
           />
         </Row>
       </Group>
-      <Group title={t("library.launch.args")} description={t("library.launch.argsHint")}>
-        <Row stacked label={t("library.launch.projectArgs")}>
+      <Group title={t("library.launch.args")} description={t("linko.own.argsHint")}>
+        <Row stacked label={t("linko.own.yourArgs")}>
           <Input
             value={args}
             onChange={(e) => setArgs(e.target.value)}

@@ -123,7 +123,8 @@ export interface Project {
   /** Whether the PC's commit limit is short of the author's peak commit plus the margin; null when either is not known. */
   commit_short: boolean | null
   custom: boolean
-  kind: "git" | "zip" | "local"
+  /** "release": LinkoArts build (ready-made, from its releases). The rest are builds the player added. */
+  kind: "release" | "git" | "zip" | "local"
   /** The program's format, when there is one: a Windows program needs a runner on a Mac. */
   binary: "windows" | "native" | "script" | "unknown" | null
   web_url: string | null

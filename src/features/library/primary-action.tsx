@@ -35,7 +35,7 @@ export function actionState(p: Project, snap: Snapshot, name: (p: Project) => st
   const needsFiles = !p.standalone && !snap.files.ok
   if (!p.installed) {
     if (needsTools) return { kind: "setup", reason: t("library.action.needsTools", { tools: formatList(snap.tools?.missing ?? []) }) }
-    return p.kind === "git" ? { kind: "install" } : { kind: "nothing" }
+    return p.kind === "git" || p.kind === "release" ? { kind: "install" } : { kind: "nothing" }
   }
   if (p.update) return { kind: "update" }
   if (snap.active_builds > 0) return { kind: "waiting", other: null }
@@ -136,7 +136,7 @@ export function ActionNote({ project: p }: { project: Project }) {
       text = state.reason
       break
     case "install":
-      text = t("library.note.install")
+      text = p.kind === "release" ? t("linko.own.installNote") : t("library.note.install")
       break
     case "update":
       text = <Trans k="library.note.update" tags={{ link: (label) => link(label, () => void startPlay(p.repo)) }} />
@@ -151,6 +151,8 @@ export function ActionNote({ project: p }: { project: Project }) {
           [p.activity.updated_ago, p.activity.last_run ? t("library.note.lastPlayed", { time: p.activity.last_run }) : p.activity.pending].filter(Boolean).join(" · ")
         ) : p.standalone ? (
           t("library.note.standalone")
+        ) : p.kind === "release" ? (
+          t("linko.own.playNote")
         ) : (
           t("library.note.play")
         )

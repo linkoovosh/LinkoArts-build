@@ -5,16 +5,18 @@ import { useStore, type ProjectTab } from "@/lib/store"
 import type { Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { ActivityTab } from "./activity-tab"
+import { GenericGraphicsTab } from "./generic-graphics-tab"
+import { GenericLaunchTab } from "./generic-launch-tab"
 import { GraphicsTab } from "./graphics-tab"
 import { LaunchTab } from "./launch-tab"
 import { NotesTab } from "./notes-tab"
 import { OverviewTab } from "./overview-tab"
 import { SavesTab } from "./saves-tab"
 
-/** The tabs, in order, with their names' keys. */
-const TABS = [
+/** The tabs, in order, with their names' keys. LinkoArts build has its Mode where an added build has Graphics. */
+const tabsFor = (own: boolean) => [
   { id: "overview", labelKey: "library.tabs.overview" },
-  { id: "graphics", labelKey: "library.tabs.graphics" },
+  { id: "graphics", labelKey: own ? "linko.own.modeTab" : "library.tabs.graphics" },
   { id: "saves", labelKey: "linko.saves.tab" },
   { id: "launch", labelKey: "library.tabs.launch" },
   { id: "notes", labelKey: "library.tabs.notes" },
@@ -31,6 +33,8 @@ export function ProjectTabs({ project }: { project: Project }) {
   const running = useStore((s) => s.snap?.job.running || (s.snap?.active_builds ?? 0) > 0)
   const screenshot = useStore((s) => s.screenshot)
   const listRef = useRef<HTMLDivElement>(null)
+  const own = project.kind === "release"
+  const TABS = tabsFor(own)
   const hidden = screenshot && (tab === "saves" || tab === "launch" || tab === "notes" || tab === "activity")
   // Arrow keys move between tabs and open them (the WAI-ARIA tabs pattern, automatic activation).
   const onKey = (e: React.KeyboardEvent) => {
@@ -81,11 +85,11 @@ export function ProjectTabs({ project }: { project: Project }) {
         ) : tab === "overview" ? (
           <OverviewTab project={project} />
         ) : tab === "graphics" ? (
-          <GraphicsTab project={project} />
+          own ? <GraphicsTab project={project} /> : <GenericGraphicsTab project={project} />
         ) : tab === "saves" ? (
           <SavesTab project={project} />
         ) : tab === "launch" ? (
-          <LaunchTab project={project} />
+          own ? <LaunchTab project={project} /> : <GenericLaunchTab project={project} />
         ) : tab === "notes" ? (
           <NotesTab project={project} />
         ) : (

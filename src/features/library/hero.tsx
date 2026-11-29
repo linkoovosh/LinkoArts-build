@@ -34,7 +34,7 @@ export function Hero({ project: p }: { project: Project }) {
   const alias = useAlias()(p)
   const playing = useStore((s) => s.snap!.job.running && s.snap!.job.stage_kind === "playing")
   // i18n-ignore: the maker's name
-  const source = "LinkoArts"
+  const source = p.kind === "release" ? "LinkoArts" : p.kind === "zip" ? t("library.hero.imported") : p.kind === "local" ? t("linko.builds.local") : t("library.hero.addedByLink")
   const lead = screenshot ? null : leadSentence(p.summary)
   return (
     <section className="relative isolate shrink-0" style={{ minHeight: "clamp(360px, 50vh, 520px)" }}>
@@ -135,7 +135,7 @@ function MoreMenu({ project: p }: { project: Project }) {
             </MenuItem>
           </>
         )}
-        {p.installed && p.kind === "git" && (
+        {p.installed && (p.kind === "git" || p.kind === "release") && (
           <MenuItem disabled={p.checking} onSelect={() => void run({ type: "check_repo", repo: p.repo })}>
             <RefreshCw /> {t("library.menu.checkUpdates")}
           </MenuItem>
@@ -145,7 +145,7 @@ function MoreMenu({ project: p }: { project: Project }) {
             <Wrench /> {t("library.menu.warm")}
           </MenuItem>
         )}
-        {p.installed && p.kind === "git" && (
+        {p.installed && (p.kind === "git" || p.kind === "release") && (
           <MenuItem disabled={jobRunning || !!p.build_job?.running} onSelect={warning.ask}>
             <RotateCcw /> {t("library.menu.reinstall")}
           </MenuItem>

@@ -1,7 +1,8 @@
 // A stand-in launcher for working on the UI in a plain browser (pnpm dev).
 // Never part of the app: api.ts loads it only outside the Tauri window.
 // ?state=fresh (nothing set up) · ready (set up and installed) · update (a newer build is out)
-// · job (the download running) · nonvidia (installed, NVIDIA's files not fetched).
+// · job (the download running) · nonvidia (installed, NVIDIA's files not fetched)
+// · other (a build the player added by link is listed too).
 // ?lang=ru or ?lang=en starts in that language, as if the player had chosen it.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
@@ -59,6 +60,8 @@ const state = {
   args: null as string | null,
   switches: null as string | null,
   notes: "",
+  other: mode === "other",
+  selected: REPO,
   checkpoints: mode === "fresh" ? [] : ["Intro complete"],
   earlier: [] as string[],
   notice: params.get("notice") !== "0",
@@ -99,7 +102,7 @@ function project(locale: string): Project {
     reported: { ram_gb: 24, vram_gb: 8, commit_gb: null },
     commit_short: null,
     custom: false,
-    kind: "git",
+    kind: "release",
     binary: null,
     web_url: `https://github.com/${REPO}`,
     installed: state.installed,
@@ -124,6 +127,30 @@ function project(locale: string): Project {
   }
 }
 
+/** A build the player added by link, as the launcher lists it. */
+function other(): Project {
+  return {
+    ...project("en"),
+    name: "Example build",
+    repo: "someone/example-build",
+    owner: "someone",
+    summary: "",
+    highlights: [],
+    blockers: [],
+    reported: { ram_gb: null, vram_gb: null, commit_gb: null },
+    personal_fps: null,
+    playtime: null,
+    custom: true,
+    kind: "git",
+    web_url: "https://github.com/someone/example-build",
+    installed: false,
+    built: null,
+    update: null,
+    previous_build: null,
+    activity: null,
+  }
+}
+
 const NO_RUNNER: MacRunner = { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false }
 
 const system: Snapshot["system"] = {
@@ -144,8 +171,8 @@ function snapshot(): Snapshot {
     notice_accepted: state.notice,
     brand: { name: "LinkoArts Launcher", team: "LinkoArts", site: `https://github.com/${REPO}`, site_label: `github.com/${REPO}`, source: "https://github.com/linkoovosh/LinkoArts-build/tree/launcher", platform: "windows" },
     list: { status: "ready", error: null, items: [project(locale)] },
-    custom: [],
-    selected: REPO,
+    custom: state.other ? [other()] : [],
+    selected: state.selected,
     settings: {
       game_dir: state.gameDir,
       workspace: "C:\\Users\\you\\AppData\\Local\\LinkoArts-Launcher",
@@ -210,6 +237,13 @@ function snapshot(): Snapshot {
 async function act(a: Action): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120))
   switch (a.type) {
+    case "select":
+      state.selected = a.repo ?? REPO
+      break
+    case "add_repo_link":
+      state.other = true
+      state.selected = "someone/example-build"
+      break
     case "open_link":
       window.open(a.url, "_blank", "noopener")
       break

@@ -229,8 +229,8 @@ function SetupDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   if (!p) return null
   const tools = snap.tools
   const toolsBusy = snap.job.running && !snap.job.repo
-  // The build comes ready-made: only the game files are asked for.
-  const needTools = false
+  // Only a build added from a Git link is built here; LinkoArts build comes ready-made.
+  const needTools = !p.installed && p.kind === "git"
   const needFiles = !p.standalone
   const toolsOk = !needTools || !!tools?.ready
   const filesOk = !needFiles || snap.files.ok

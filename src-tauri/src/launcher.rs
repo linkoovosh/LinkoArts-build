@@ -200,7 +200,7 @@ pub(crate) struct Saved {
 }
 
 /// The legal notice's version: raised when its text changes in a way that needs a new yes.
-pub(crate) const NOTICE_VERSION: u32 = 2;
+pub(crate) const NOTICE_VERSION: u32 = 3;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct LaunchPreset {
@@ -3116,10 +3116,17 @@ fn set_streamline_switches(
     l: &Launch,
     menu: &str,
 ) -> Vec<String> {
-    let dir = l
-        .metalfx
-        .clone()
-        .unwrap_or_else(crate::streamline::default_dir);
+    // NVIDIA's files as "Get NVIDIA's files" keeps them (LinkoArts build's folder), when they are
+    // there and checked; else the folder VILauncher and Neptune's launcher use.
+    let dir = l.metalfx.clone().unwrap_or_else(|| {
+        let ours = linko::nvidia_dir();
+        let checked = crate::streamline::missing(&ours, &crate::streamline::needed(false, false));
+        if checked.is_none() {
+            ours
+        } else {
+            crate::streamline::default_dir()
+        }
+    });
     let (mut env, notes) = streamline_switches(
         &f1_menu_switches(menu),
         &l.extra,

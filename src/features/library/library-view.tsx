@@ -18,7 +18,7 @@ export function LibraryView() {
     const snap = useStore.getState().snap
     if (project || !snap || status === "loading") return
     const all = allProjects(snap)
-    const pick = all.find((p) => p.installed) ?? snap.list.items[0] ?? all[0]
+    const pick = snap.list.items[0] ?? all.find((p) => p.installed) ?? all[0]
     if (pick) void run({ type: "select", repo: pick.repo })
   }, [project, status, count])
   if (!project) {
