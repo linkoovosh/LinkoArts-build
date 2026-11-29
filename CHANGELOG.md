@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.1.3
+
+### Fixed
+- **"GitHub could not be reached … status code 403":** GitHub answers 60 requests an hour from one network address to anyone not signed in, and the launcher asked twice at every start and again every quarter of an hour, so many starts within an hour, or several PCs behind one address, could use the hour up. Now the build's check and the launcher's own share one request, its answer is kept for five minutes (also between starts), and when GitHub refuses, the last answer is used. With no answer kept at all, the message says that the hourly limit is used up and in how many minutes it is free again, and GitHub is not asked again before then.
+
 ## 0.1.2
 
 ### New

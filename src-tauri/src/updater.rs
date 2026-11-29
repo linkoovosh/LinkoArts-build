@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use crate::brand::{RELEASE_ASSET as ASSET, RELEASE_TAG_PREFIX as TAG_PREFIX, REPOSITORY};
+#[cfg(test)]
+use crate::brand::REPOSITORY;
+use crate::brand::{RELEASE_ASSET as ASSET, RELEASE_TAG_PREFIX as TAG_PREFIX};
 
 pub const RELEASES: &str = "https://github.com/linkoovosh/LinkoArts-build/releases";
 /// The largest download accepted: the portable exe on Windows, the app
@@ -183,17 +185,10 @@ fn check_release() -> Result<State, String> {
     if !cfg!(any(windows, target_os = "macos")) {
         return Ok(State::Current);
     }
-    // Every release, not `releases/latest`: that one may be a release of the build.
-    let url = format!("https://api.github.com/repos/{REPOSITORY}/releases?per_page=50");
-    let response = agent()
-        .get(&url)
-        .set("Accept", "application/vnd.github+json")
-        .call();
-    let releases: Vec<Release> = match response {
-        Ok(response) => response.into_json().map_err(|error| error.to_string())?,
-        Err(ureq::Error::Status(404, _)) => return Ok(State::Current),
-        Err(error) => return Err(error.to_string()),
-    };
+    // Every release, not `releases/latest`: that one may be a release of the build. The list is
+    // the one the build's own check reads, kept for a few minutes (github.rs).
+    let list = crate::github::releases(Duration::from_secs(300))?;
+    let releases: Vec<Release> = serde_json::from_str(&list).map_err(|error| error.to_string())?;
     let current =
         version(env!("CARGO_PKG_VERSION")).ok_or(msg_str!("The installed version is invalid."))?;
     match newest(releases) {

@@ -47,5 +47,7 @@
   "Could not move the running launcher aside: {error}": "Не удалось переместить запущенный лаунчер в сторону: {error}",
   "{message} Could not restore the previous version: {error}. Backup: {path}": "{message} Не удалось восстановить предыдущую версию: {error}. Резервная копия: {path}",
   "Could not put the update in place: {error}": "Не удалось установить обновление на место: {error}",
-  "Could not start the new version: {error}": "Не удалось запустить новую версию: {error}"
+  "Could not start the new version: {error}": "Не удалось запустить новую версию: {error}",
+  "GitHub's hourly limit of requests from this network is used up. It is free again in about {minutes} min: try then.": "Часовой лимит запросов к GitHub с этой сети исчерпан. Он освободится примерно через {minutes} мин — попробуйте тогда.",
+  "GitHub refused the request ({code}). Try again in a few minutes.": "GitHub отклонил запрос ({code}). Попробуйте ещё раз через несколько минут."
 }

@@ -18,6 +18,7 @@ mod build_zip;
 mod controller_keys;
 mod diagnose;
 mod fullscreen;
+mod github;
 mod job_log;
 mod known_problems;
 mod launcher;

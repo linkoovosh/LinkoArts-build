@@ -37,6 +37,9 @@ This file says what was changed, as the licence asks. The changes were made on 2
   `...\nvidia-sdk\Streamline\bin\x64`. Uninstalling the build leaves the shader cache.
 - No build tools are asked for LinkoArts build (its kind in the snapshot is `release`); a build
   added from a Git link asks for them as in VILauncher.
+- New module `src-tauri/src/github.rs`: the repository's list of releases is asked for once for
+  both the build and the launcher, kept for a few minutes in memory and on disk, and used again
+  when GitHub refuses (its limit of 60 requests an hour without an account).
 - New commands without a window: `--print-launch` (what Play would start, nothing is started),
   `--install-build` and `--update` (the launcher's own update).
 - The launcher's own updates come from the build's repository: its code is that repository's

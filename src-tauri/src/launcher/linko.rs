@@ -624,15 +624,19 @@ fn valid_tag(tag: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
 
+/// How old the kept list of releases may be for a look at whether a newer build is out, and for
+/// an install (see `github.rs`: the list is asked for sparingly).
+const LOOK_AGE: std::time::Duration = std::time::Duration::from_secs(300);
+const INSTALL_AGE: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// The newest release that carries the ZIP, pre-releases included (the test builds are marked so).
 pub(crate) fn latest() -> Result<Release, String> {
-    let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=20");
-    let releases: Vec<ApiRelease> = agent()
-        .get(&url)
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|error| msg!("GitHub could not be reached: {error}."))?
-        .into_json()
+    latest_within(LOOK_AGE)
+}
+
+fn latest_within(max_age: std::time::Duration) -> Result<Release, String> {
+    let list = crate::github::releases(max_age)?;
+    let releases: Vec<ApiRelease> = serde_json::from_str(&list)
         .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
     pick(releases)
 }
@@ -830,7 +834,7 @@ pub(crate) fn previous_tag() -> Option<String> {
 /// Downloads the newest release and puts it in place. An update keeps the build it replaces for one restore.
 pub(crate) fn install(job: &Arc<Mutex<Job>>, ctx: &Ctx, updating: bool) -> Result<(), String> {
     stage(job, ctx, msg_str!("Downloading LinkoArts build"));
-    let release = latest()?;
+    let release = latest_within(INSTALL_AGE)?;
     job.lock().unwrap().log.push(format!(
         "release {} of {REPO}: {ASSET}, {} bytes, SHA-256 {}",
         release.tag, release.size, release.sha256

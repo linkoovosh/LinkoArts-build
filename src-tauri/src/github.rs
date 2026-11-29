@@ -1,0 +1,234 @@
+//! The list of the repository's releases on GitHub, asked for sparingly.
+//!
+//! GitHub answers 60 requests an hour from one network address to anyone who is not signed in,
+//! and the launcher never is. Both things that read the list (the build's newest release,
+//! `launcher/linko.rs`, and the launcher's own, `updater.rs`) take it from here: one request
+//! serves both, an answer is kept for a few minutes in memory and on disk (so starting the
+//! launcher again costs nothing), and when GitHub refuses or cannot be reached the last answer
+//! is used. Only with no answer kept at all is the refusal the player's to read, and then it
+//! says what it is and when it ends.
+//!
+//! What is kept is GitHub's own JSON, in `github-releases.json` in the launcher's data folder.
+//! A download is still checked against the SHA-256 the list names, so a list kept too long can
+//! at worst name a release that is no longer the newest.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+const FILE: &str = "github-releases.json";
+
+/// The last answer: when it came (seconds since 1970) and its text.
+static KEPT: Mutex<Option<(u64, String)>> = Mutex::new(None);
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+fn file() -> PathBuf {
+    crate::default_workspace().join(FILE)
+}
+
+/// The answer kept: this run's, else the one an earlier run left on disk.
+fn kept() -> Option<(u64, String)> {
+    let mut memory = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if memory.is_none() {
+        *memory = std::fs::read_to_string(file())
+            .ok()
+            .and_then(|text| from_file(&text));
+    }
+    memory.clone()
+}
+
+/// The file's two fields. A list is an answer; anything else in its place is not.
+fn from_file(text: &str) -> Option<(u64, String)> {
+    let saved: serde_json::Value = serde_json::from_str(text).ok()?;
+    let at = saved["at"].as_u64()?;
+    let body = saved["body"].as_str()?;
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()?
+        .is_array()
+        .then(|| (at, body.to_owned()))
+}
+
+fn keep(at: u64, body: &str) {
+    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some((at, body.to_owned()));
+    let folder = crate::default_workspace();
+    let _ = std::fs::create_dir_all(&folder);
+    let text = serde_json::json!({ "at": at, "body": body }).to_string();
+    let temporary = file().with_extension("json.tmp");
+    if std::fs::write(&temporary, text).is_ok() {
+        let _ = std::fs::rename(&temporary, file());
+    }
+}
+
+/// Whether an answer of `at` is still new enough at `now` for a caller that takes `max_age`.
+/// (An answer from the future, after the clock was set back, is not.)
+fn fresh(at: u64, now: u64, max_age: Duration) -> bool {
+    at <= now && now - at <= max_age.as_secs()
+}
+
+/// The repository's releases, as GitHub's JSON list, newest first. An answer no older than
+/// `max_age` is used as it is; else GitHub is asked, and if it does not answer, the last answer
+/// kept is used however old.
+pub(crate) fn releases(max_age: Duration) -> Result<String, String> {
+    let last = kept();
+    if let Some((at, body)) = &last {
+        if fresh(*at, now(), max_age) {
+            return Ok(body.clone());
+        }
+    }
+    // A refusal stands until GitHub said it ends: asking again sooner only earns another one.
+    let refused = *REFUSED.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(refusal) = refused {
+        if now() < refusal.until {
+            return last
+                .map(|(_, body)| body)
+                .ok_or_else(|| refusal.message(now()));
+        }
+    }
+    match ask() {
+        Ok(body) => {
+            keep(now(), &body);
+            Ok(body)
+        }
+        Err(error) => last.map(|(_, body)| body).ok_or(error),
+    }
+}
+
+fn ask() -> Result<String, String> {
+    let url = format!(
+        "https://api.github.com/repos/{}/releases?per_page=50",
+        crate::brand::REPOSITORY
+    );
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(Duration::from_secs(40))
+        .user_agent(crate::brand::USER_AGENT)
+        .build();
+    let response = agent
+        .get(&url)
+        .set("Accept", "application/vnd.github+json")
+        .call();
+    match response {
+        Ok(response) => {
+            let body = response
+                .into_string()
+                .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
+            // Only a list is kept: an error page in its place must not stand for the releases.
+            match serde_json::from_str::<serde_json::Value>(&body) {
+                Ok(list) if list.is_array() => Ok(body),
+                _ => Err(msg!(
+                    "GitHub sent something unreadable: {error}.",
+                    error = "not a list of releases"
+                )),
+            }
+        }
+        // No releases page at all: an empty list, not a failure.
+        Err(ureq::Error::Status(404, _)) => Ok("[]".into()),
+        Err(ureq::Error::Status(code @ (403 | 429), response)) => {
+            let at = now();
+            let used_up = response.header("x-ratelimit-remaining") == Some("0");
+            let free_at = response
+                .header("x-ratelimit-reset")
+                .and_then(|at| at.parse::<u64>().ok())
+                .filter(|_| used_up);
+            let refusal = Refusal::new(code, free_at, at);
+            *REFUSED.lock().unwrap_or_else(|e| e.into_inner()) = Some(refusal);
+            Err(refusal.message(at))
+        }
+        Err(error) => Err(msg!("GitHub could not be reached: {error}.")),
+    }
+}
+
+/// GitHub's last refusal, kept for this run so that it is not asked again before it would answer.
+static REFUSED: Mutex<Option<Refusal>> = Mutex::new(None);
+
+#[derive(Clone, Copy)]
+struct Refusal {
+    code: u16,
+    /// When the hourly limit is free again, if the refusal was the limit and said so.
+    free_at: Option<u64>,
+    /// Not asked again before this.
+    until: u64,
+}
+
+impl Refusal {
+    /// The limit is waited out, an hour at most (a clock set wrong must not silence the launcher
+    /// for longer); any other refusal for a minute.
+    fn new(code: u16, free_at: Option<u64>, now: u64) -> Self {
+        let wait = free_at.map_or(60, |at| at.saturating_sub(now).clamp(60, 3600));
+        Self {
+            code,
+            free_at,
+            until: now + wait,
+        }
+    }
+
+    /// What it says to the player at `now`.
+    fn message(&self, now: u64) -> String {
+        match self.free_at {
+            Some(at) => {
+                let minutes = at.saturating_sub(now).div_ceil(60).clamp(1, 60);
+                msg!(
+                    "GitHub's hourly limit of requests from this network is used up. It is free again in about {minutes} min: try then."
+                )
+            }
+            None => {
+                let code = self.code;
+                msg!("GitHub refused the request ({code}). Try again in a few minutes.")
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_answer_is_used_while_it_is_new_enough() {
+        let five = Duration::from_secs(300);
+        assert!(fresh(1000, 1000, five));
+        assert!(fresh(1000, 1300, five));
+        assert!(!fresh(1000, 1301, five));
+        // The clock was set back: the answer is from "later" and is asked for again.
+        assert!(!fresh(2000, 1000, five));
+    }
+
+    #[test]
+    fn only_a_list_of_releases_is_kept_from_the_file() {
+        let saved =
+            serde_json::json!({ "at": 5, "body": "[{\"tag_name\":\"v0.10\"}]" }).to_string();
+        assert_eq!(
+            from_file(&saved),
+            Some((5, "[{\"tag_name\":\"v0.10\"}]".to_owned()))
+        );
+        for broken in [
+            "",
+            "{}",
+            "{\"at\":5}",
+            "{\"at\":5,\"body\":\"{\\\"message\\\":\\\"API rate limit exceeded\\\"}\"}",
+            "{\"at\":\"soon\",\"body\":\"[]\"}",
+        ] {
+            assert_eq!(from_file(broken), None, "{broken}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_says_what_it_is_and_when_it_ends() {
+        // The limit, free again in 6.5 minutes: said so, and not asked again until then.
+        let limit = Refusal::new(403, Some(1390), 1000);
+        assert_eq!(limit.until, 1390);
+        assert!(limit.message(1000).contains("about 7 min"));
+        assert!(limit.message(1300).contains("about 2 min"));
+        // A reset far off (a wrong clock) does not silence the launcher for more than an hour.
+        assert_eq!(Refusal::new(403, Some(90_000), 1000).until, 4600);
+        // Any other refusal: its number, and a minute's pause.
+        let other = Refusal::new(429, None, 1000);
+        assert_eq!(other.until, 1060);
+        assert!(other.message(1000).contains("refused the request (429)"));
+    }
+}
