@@ -1001,10 +1001,13 @@ impl<T> Default for HeapRanges<T> {
 }
 
 /// Descriptor-derived references belong to the heap that produced them.
+/// Weak: a heap that is not swept again after a scene change would otherwise
+/// keep its last windows alive in shared GPU memory (4+ GB on a 16 GB laptop
+/// across loading screens; Dipuuu111/VIctory-NVIDIA-Lite 0aca5809, GPL-3.0).
 #[derive(Default)]
 pub(crate) struct BufferSweep {
     passes: u64,
-    ranges: HeapRanges<std::sync::Arc<crate::shadow::Shadow>>,
+    ranges: HeapRanges<std::sync::Weak<crate::shadow::Shadow>>,
     // Last refresh frame and covered interval for throttled, unwatched copies.
     unwatched: std::collections::HashMap<u64, (u64, u64, u64)>,
     last_spans: usize,
@@ -1978,11 +1981,12 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
         crate::host::log_removal_context();
     }
     for (index, shows) in found.into_iter().filter_map(std::sync::OnceLock::into_inner).flatten() {
-        let range = shows.map(|(range, written)| {
+        let range = shows.map(|((shadow, from, to), written)| {
+            let weak = std::sync::Arc::downgrade(&shadow);
             if written {
-                unordered.push(range.clone());
+                unordered.push((shadow, from, to));
             }
-            range
+            (weak, from, to)
         });
         ranges.set(index, range);
     }
@@ -2004,7 +2008,7 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
     while at > 0 {
         at -= 1;
         let (slot, (shadow, from, to)) = &ranges.dense[at];
-        let pointer = std::sync::Arc::as_ptr(shadow) as usize;
+        let pointer = std::sync::Weak::as_ptr(shadow) as usize;
         if (0x1_0000..0x7FFF_FFFF_0000).contains(&pointer) && pointer.is_multiple_of(8) && from <= to {
             continue;
         }
@@ -2013,11 +2017,11 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
         if SAID.fetch_add(1, Ordering::Relaxed) < 16 {
             let (lo, hi) = (at.saturating_sub(3), (at + 4).min(ranges.dense.len()));
             let around: Vec<(u32, usize, u64, u64)> =
-                ranges.dense[lo..hi].iter().map(|(slot, (shadow, from, to))| (*slot, std::sync::Arc::as_ptr(shadow) as usize, *from, *to)).collect();
+                ranges.dense[lo..hi].iter().map(|(slot, (shadow, from, to))| (*slot, std::sync::Weak::as_ptr(shadow) as usize, *from, *to)).collect();
             tracing::error!(
                 entry = at,
                 entries = ranges.dense.len(),
-                at = format_args!("{:#x}", ranges.dense.as_ptr() as usize + at * std::mem::size_of::<(u32, (std::sync::Arc<crate::shadow::Shadow>, u64, u64))>()),
+                at = format_args!("{:#x}", ranges.dense.as_ptr() as usize + at * std::mem::size_of::<(u32, (std::sync::Weak<crate::shadow::Shadow>, u64, u64))>()),
                 around = format_args!("{around:x?}"),
                 frame,
                 "an entry of the heap's buffer slots holds no copy's pointer: memory written by something else; the entry is left out"
@@ -2036,11 +2040,12 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
             *index = at as u32;
         }
     }
-    for (shadow, from, to) in ranges.ranges() {
+    for (weak, from, to) in ranges.ranges() {
+        let Some(shadow) = weak.upgrade() else { continue };
         views += 1;
-        let key = std::sync::Arc::as_ptr(shadow) as usize;
+        let key = std::sync::Arc::as_ptr(&shadow) as usize;
         let span = spans.entry(key).or_insert_with(|| {
-            crate::shadow::heap_used(shadow);
+            crate::shadow::heap_used(&shadow);
             (shadow.clone(), *from, *to)
         });
         span.1 = span.1.min(*from);
