@@ -47,6 +47,7 @@ const changed = () => listeners.forEach((l) => l())
 
 const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
 const state = {
+  proxyUrl: "",
   installed: mode !== "fresh",
   built: "v0.10" as string | null,
   update: (mode === "update" ? "v0.11" : null) as string | null,
@@ -188,6 +189,7 @@ function snapshot(): Snapshot {
     custom: state.other ? [other()] : [],
     selected: state.selected,
     settings: {
+      proxy_url: state.proxyUrl,
       game_dir: state.gameDir,
       workspace: "C:\\Users\\you\\AppData\\Local\\LinkoArts-Launcher",
       install_dir_custom: false,
@@ -352,6 +354,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_project_notes":
       state.notes = a.notes
+      break
+    case "set_settings":
+      if (a.patch.proxy_url != null) state.proxyUrl = a.patch.proxy_url
       break
     case "accept_notice":
       state.notice = true

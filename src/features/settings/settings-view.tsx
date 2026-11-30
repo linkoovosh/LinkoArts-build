@@ -12,6 +12,7 @@ import { LanguageSelect } from "@/features/shared/language-select"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
 import { openUrl, pickFile, pickFolder } from "@/lib/api"
 import { useDraft } from "@/lib/hooks"
+import { validProxy } from "@/lib/proxy"
 import { pawsUnlocked, setTheme, THEMES, type Theme, themeLabel, useTheme } from "@/lib/theme"
 import { run, useStore } from "@/lib/store"
 import type { StorageView } from "@/lib/types"
@@ -30,6 +31,9 @@ export function SettingsView() {
   const [gameDir, setGameDir] = useDraft(s.game_dir, (v) => void run({ type: "set_game_dir", path: v }), 600)
   const [args, setArgs] = useDraft(s.launch_args, (v) => void run({ type: "set_settings", patch: { launch_args: v } }))
   const [env, setEnv] = useDraft(s.extra_env, (v) => void run({ type: "set_settings", patch: { extra_env: v } }))
+  const [proxy, setProxy] = useState(s.proxy_url)
+  useEffect(() => setProxy(s.proxy_url), [s.proxy_url])
+  const proxyValid = !proxy.trim() || validProxy(proxy)
   const busy = snap.job.running || snap.active_builds > 0
   // Builds the player added: only they use the launcher's own graphics, tools and defaults.
   const hasOther = snap.custom.length > 0 || snap.list.items.some((p) => p.kind !== "release")
@@ -60,6 +64,15 @@ export function SettingsView() {
           <p className="text-body text-fg-3">{t("settings.privacy.othersHidden")}</p>
         ) : (
           <>
+            <Group title={t("settings.network.title")} description={t("settings.network.description")}>
+              <Row stacked label={t("settings.network.proxy")} hint={t("settings.network.hint")}>
+                <div className="flex w-full gap-2">
+                  <Input value={proxy} onChange={(e) => setProxy(e.target.value)} className="font-mono text-secondary" aria-label={t("settings.network.proxy")} />
+                  <Button size="sm" disabled={!proxyValid || proxy.trim() === s.proxy_url} onClick={() => void run({ type: "set_settings", patch: { proxy_url: proxy.trim() } })}>{t("settings.network.save")}</Button>
+                </div>
+                {!proxyValid && <p className="text-caption text-bad">{t("settings.network.invalid")}</p>}
+              </Row>
+            </Group>
             <Group title={t("settings.gameFiles.title")} description={t("settings.gameFiles.description")}>
               <Row stacked label={t("settings.gameFiles.folder")}>
                 <Input value={gameDir} onChange={(e) => setGameDir(e.target.value)} placeholder={t("settings.gameFiles.placeholder")} className="font-mono text-secondary" aria-label={t("settings.gameFiles.label")} />
