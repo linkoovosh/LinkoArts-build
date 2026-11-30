@@ -69,6 +69,7 @@ const state = {
   skipUpdateWarning: false,
   saveProtection: false,
   acknowledged: [] as ResponsibilityId[],
+  trusted: [] as string[],
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
   systemLanguages: [] as string[],
 }
@@ -226,6 +227,7 @@ function snapshot(): Snapshot {
       agent_access: false,
       controller_keys: { on: false, controls: [] },
       acknowledged: state.acknowledged,
+      trusted: state.trusted,
       language: state.language,
     },
     files: { chosen: !!state.gameDir, ok: !!state.gameDir, empty: false, unplugged: false, missing: [], searching: false, find_error: null },
@@ -387,6 +389,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "acknowledge":
       if (!state.acknowledged.includes(a.id)) state.acknowledged = [...state.acknowledged, a.id]
+      break
+    case "trust_project":
+      if (!state.trusted.includes(a.repo)) state.trusted = [...state.trusted, a.repo]
       break
     case "storage_scan": {
       const MB = 1024 * 1024

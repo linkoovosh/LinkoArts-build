@@ -251,6 +251,8 @@ struct SettingsView {
     agent_access: bool,
     controller_keys: ControllerKeysView,
     acknowledged: Vec<String>,
+    /// Projects (repo) the player said they trust before their first install.
+    trusted: Vec<String>,
     /// The player's language choice; none: the system's.
     language: Option<String>,
 }
@@ -458,6 +460,7 @@ impl App {
                 agent_access: self.saved.agent_access,
                 controller_keys: controller_keys_view(&self.saved),
                 acknowledged: self.saved.acknowledged.clone(),
+                trusted: self.saved.trusted.clone(),
                 language: self.saved.language.clone(),
             },
             files: FilesView {

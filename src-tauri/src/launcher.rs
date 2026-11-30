@@ -196,6 +196,10 @@ pub(crate) struct Saved {
     controller_key_bindings: std::collections::BTreeMap<String, u16>,
     /// Ids of the responsibility warnings the player accepted ("import-repo", "agent-access", "agent-patch").
     acknowledged: Vec<String>,
+    /// Projects (repo) the player said they trust before their first install: the launcher
+    /// builds and runs their code, and does not vouch for it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    trusted: Vec<String>,
     /// The window's language as a tag ("en", "ru"); none: the system's.
     pub(crate) language: Option<String>,
     /// How LinkoArts build is started: DLSS, frame generation and the build's other switches.

@@ -107,6 +107,10 @@ pub(crate) enum Action {
     Acknowledge {
         id: String,
     },
+    /// The player trusts this project's author: asked once per project, before its first install.
+    TrustProject {
+        repo: String,
+    },
     Uninstall {
         repo: String,
     },
@@ -584,6 +588,13 @@ impl App {
                 let id = known_responsibility(&id).ok_or_else(|| msg!("Unknown warning: {id}"))?;
                 if !self.saved.acknowledged.iter().any(|a| a == id) {
                     self.saved.acknowledged.push(id.to_string());
+                }
+                Value::Null
+            }
+            Action::TrustProject { repo } => {
+                let p = self.project(&repo)?;
+                if !self.saved.trusted.contains(&p.repo) {
+                    self.saved.trusted.push(p.repo);
                 }
                 Value::Null
             }

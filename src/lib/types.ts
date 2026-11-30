@@ -231,6 +231,8 @@ export interface Snapshot {
     agent_access: boolean
     /** Warnings the player accepted. */
     acknowledged: ResponsibilityId[]
+    /** Projects (repo) the player said they trust, asked before each one's first install. */
+    trusted: string[]
     /** The player's language ("en", "ru"); null follows the system. */
     language: string | null
     /** Off by default: the keyboard drives the game's controller controls while victory.exe is in front. */
@@ -403,6 +405,7 @@ export type Action =
   | { type: "set_controller_keys"; on: boolean }
   | { type: "set_controller_key"; control: string; key: number | null }
   | { type: "acknowledge"; id: ResponsibilityId }
+  | { type: "trust_project"; repo: string }
   | { type: "uninstall"; repo: string }
   | { type: "stop" }
   | { type: "remove_custom"; repo: string }
