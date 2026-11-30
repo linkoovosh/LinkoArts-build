@@ -66,6 +66,7 @@ const state = {
   earlier: [] as string[],
   notice: params.get("notice") !== "0",
   skipUpdateWarning: false,
+  saveProtection: false,
   acknowledged: [] as ResponsibilityId[],
   language: (isLocale(params.get("lang")) ? params.get("lang") : null) as string | null,
   systemLanguages: [] as string[],
@@ -219,6 +220,7 @@ function snapshot(): Snapshot {
       spec_vram_gb: null,
       backgrounds_dir: "C:\\Users\\you\\AppData\\Local\\LinkoArts-Launcher\\backgrounds",
       skip_update_warning: state.skipUpdateWarning,
+      save_protection: state.saveProtection,
       agent_access: false,
       controller_keys: { on: false, controls: [] },
       acknowledged: state.acknowledged,
@@ -374,6 +376,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_update_warning":
       state.skipUpdateWarning = !a.show
+      break
+    case "set_save_protection":
+      state.saveProtection = a.enabled
       break
     case "acknowledge":
       if (!state.acknowledged.includes(a.id)) state.acknowledged = [...state.acknowledged, a.id]

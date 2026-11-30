@@ -126,6 +126,8 @@ export default {
     savesSharedHint: "The build plays from this folder. Saves from the usual folder can still be copied from the save picker.",
     savesOwnHint: "The folder the build's own scripts use, so both ways of starting share the saves.",
     savesOwn: "Use the usual folder",
+    saveProtection: "Save Protection",
+    saveProtectionHint: "Verify a backup of the active save before updating or rolling back a managed build.",
     backgrounds: "Background pictures",
     backgroundsHint: "Put .jpg or .png pictures here and they show behind the build's page.",
   },
