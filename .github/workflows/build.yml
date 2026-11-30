@@ -2,7 +2,8 @@ name: Build
 
 on:
   push:
-    branches: [launcher]
+    # (`launcher-next`: a trial of changes before they go to `launcher`; nothing is released from it.)
+    branches: [launcher, launcher-next]
     tags: ["launcher-v*"]
   pull_request:
   workflow_dispatch:
