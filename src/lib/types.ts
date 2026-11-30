@@ -463,3 +463,14 @@ export type Action =
   | { type: "set_system_languages"; languages: string[] }
   | { type: "set_linko_mode"; mode: LinkoMode }
   | { type: "use_save"; repo: string; path: string }
+
+export interface UpdateNotes {
+  base: string
+  head: string
+  url: string
+  total: number
+  files: number
+  partial: boolean
+  category: "maintenance" | "other"
+  commits: { sha: string; title: string; parent_count: number }[]
+}

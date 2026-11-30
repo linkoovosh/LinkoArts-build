@@ -6,7 +6,7 @@
 // ?lang=ru or ?lang=en starts in that language, as if the player had chosen it.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
-import type { Action, Graphics, LinkoMode, LogView, MacRunner, Project, ResponsibilityId, Snapshot, StageKind, StorageView } from "@/lib/types"
+import type { Action, Graphics, LinkoMode, LogView, MacRunner, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 const REPO = "linkoovosh/LinkoArts-build"
 
@@ -414,6 +414,8 @@ async function act(a: Action): Promise<unknown> {
 }
 
 export const mockBackend = {
+  // No installed Git commits in the browser mock; preserve the neutral fallback.
+  projectUpdateNotes: async (_repo: string): Promise<UpdateNotes> => { throw "unavailable" },
   snapshot: async () => snapshot(),
   act,
   log: async (from: number): Promise<LogView> => ({ from, lines: state.log.slice(from), omitted: 0 }),
