@@ -6,6 +6,29 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.2.0
+
+Six things taken from VILauncher 2.0-2.1 (dazacode/vilauncher, GPL-3.0-or-later), each as its authors' own commit.
+
+### New
+- **Save protection** (*Settings -> Storage*, off by default): when on, the launcher makes a checked copy of the active save before it updates a build, and stops before changing the build if the copy fails. From VILauncher (#85, by Matartos).
+- **HTTP proxy** (*Settings*): for networks where GitHub is hard to reach, a local HTTP proxy such as `http://127.0.0.1:7890` is used for the build's download, Git downloads, Rust packages and the launcher's own updates, from the next start of the launcher. From VILauncher (#108).
+- **A runner under another file name:** a build the player adds whose program is not called `victory` is found and played. From VILauncher (#92).
+
+### Fixed
+- **Launcher update:** pressing Update no longer makes the update card disappear with nothing happening. The card stays through the download, and after a failed download Update tries the same release again. From VILauncher (#74).
+- **Report a problem:** the issue link is short enough for Windows to open it as a web address (a long one opened the Documents folder), and the full report goes on the clipboard. From VILauncher (#109).
+- **Folders kept out of logs:** the game's folder, the cache, saves and install folders, and OneDrive and other home folders are replaced by placeholders in saved job logs and in reports. From VILauncher (#113, #125).
+
+### Not taken from VILauncher 2
+- The library drawn over the game's official artwork and screenshots, the community benchmark with its public session reports, the mods catalogue, the community link and the new languages.
+
+### Known problems
+- **Windows Defender** removed the downloaded update of 0.1.3 and 0.1.4 on the author's PC as `Trojan:Win32/Bearfoos.A!ml`, a verdict of its machine-learning check on an unsigned program. The file is built by GitHub Actions from this branch and its SHA-256 is in the release; it is not signed. If the update fails with "os error 225", that is the cause.
+
+### Not checked yet
+- This version was not built or run with its window on the author's PC (its memory is being checked): GitHub built it and ran its tests, and the program was started there without a window only to read its settings. Save protection, the proxy and the report link were not tried by hand.
+
 ## 0.1.4
 
 ### Fixed

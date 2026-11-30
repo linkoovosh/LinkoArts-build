@@ -92,6 +92,16 @@ This file says what was changed, as the licence asks. The changes were made on 2
 - The window speaks English and Russian. The Traditional Chinese, Simplified Chinese, French and
   Spanish catalogues are left out, because the texts changed here have no translation in them.
 
+## Taken from VILauncher after 1.2.2
+
+- In 0.2.0, as cherry-picks of VILauncher's commits: the update card kept through a download
+  and a failure (#74), save protection (#85), the HTTP proxy setting (#108), short issue links
+  (#109), folders scrubbed from saved logs and reports (#113, #125, without the benchmark's
+  parts) and a runner under another program name (#92).
+- Not taken: the library over the game's artwork (`public/gta6`), the community benchmark and
+  its telemetry, the mods catalogue, the splash picture, the community link, the PS4/PS5 pad
+  bridge, and the Polish, Hungarian and Brazilian Portuguese catalogues.
+
 ## Left out
 
 - `scripts/vilauncher-agent.mjs` (the AI-agent tool), `scripts/sign-windows.mjs` and the signing
