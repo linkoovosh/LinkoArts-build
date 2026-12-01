@@ -17034,13 +17034,21 @@ impl Meter {
             buffer.truncate(n.max(0) as usize);
             self.caption = Some(buffer);
         }
-        let Some(caption) = &self.caption else { return };
+        if self.caption.is_none() {
+            return;
+        }
+        // LinkoArts: the window is named after this build and its number, not after the
+        // title's own caption and the base (asked for on 2026-12-01). The number is the
+        // build's, as in `linkoarts/linkoarts.json`: both change together at a release.
+        const BUILD_CAPTION: &str = "LinkoArts | v0.14";
         // With frame generation showing more frames than are rendered, both rates.
         let text = match crate::streamline::shown_per_frame() {
-            1 => format!(" | VIctory-NVIDIA {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"),
-            per => format!(" | VIctory-NVIDIA {fps:.0} fps (frame gen {:.0} fps) {ms:.1} ms/frame {draws:.0} draws/frame", fps * f64::from(per)),
+            1 => format!("{BUILD_CAPTION} | {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"),
+            per => {
+                format!("{BUILD_CAPTION} | {fps:.0} fps (frame gen {:.0} fps) {ms:.1} ms/frame {draws:.0} draws/frame", fps * f64::from(per))
+            }
         };
-        let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+        let mut text: Vec<u16> = text.encode_utf16().collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,
         // which may not pump for a while), so a thread of ours does it and
