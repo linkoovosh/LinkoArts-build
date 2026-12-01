@@ -66,6 +66,8 @@
   "Choose the folder with your game files first.": "Сначала выберите папку с файлами вашей игры.",
   "There is no previous build to restore for this project.": "Для этого проекта нет предыдущей сборки для восстановления.",
   "Unknown warning: {id}": "Неизвестное предупреждение: {id}",
+  "That is not a release of LinkoArts build.": "Это не выпуск LinkoArts build.",
+  "Release {tag} of LinkoArts build has no download.": "У выпуска {tag} LinkoArts build нет файла для скачивания.",
   "Enter an HTTPS, HTTP, SSH or Git clone link without a password in it.": "Введите ссылку клонирования HTTPS, HTTP, SSH или Git без пароля.",
   "That link is LinkoArts build itself, and it is already in the list. The launcher installs its newest release; an older one cannot be chosen by a link.": "Эта ссылка ведёт на сам LinkoArts build, а он уже есть в списке. Лаунчер ставит его последний выпуск; выбрать более старый по ссылке нельзя.",
   "Unknown switch {option}.": "Неизвестный параметр {option}.",

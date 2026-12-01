@@ -40,6 +40,10 @@ struct LinkoView {
     nvidia_ready: bool,
     /// The installed build's release ("v0.10"), when one is installed.
     installed: Option<String>,
+    /// The releases the player can choose among, newest first (empty until GitHub was asked).
+    versions: Vec<String>,
+    /// The release chosen instead of the newest one; none: the newest.
+    wanted: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -497,6 +501,8 @@ impl App {
                 installed: project_installed(linko::REPO)
                     .then(linko::installed_tag)
                     .flatten(),
+                versions: linko::versions(),
+                wanted: linko::wanted_tag(),
             },
         }
     }

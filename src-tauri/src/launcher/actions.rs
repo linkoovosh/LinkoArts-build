@@ -296,6 +296,10 @@ pub(crate) enum Action {
     SetLinkoMode {
         mode: linko::Mode,
     },
+    /// Which release of LinkoArts build Install and Update take: a tag, or none for the newest.
+    SetLinkoVersion {
+        tag: Option<String>,
+    },
     /// Makes a copy of a listed save (a checkpoint, an earlier save) the one the next Play
     /// continues from. The save played until now stays, as an earlier save.
     UseSave {
@@ -1115,6 +1119,16 @@ impl App {
             }
             Action::SetLinkoMode { mode } => {
                 self.saved.linko_mode = mode.checked();
+                Value::Null
+            }
+            Action::SetLinkoVersion { tag } => {
+                if self.job_running().0 {
+                    return Err(msg_str!("Wait for the current job to finish.").into());
+                }
+                linko::set_wanted(tag.as_deref())?;
+                // The list shows the chosen release as the one to install: looked at anew.
+                let p = self.project(linko::REPO)?;
+                self.check_repo(&ctx, &p);
                 Value::Null
             }
             Action::UseSave { repo, path } => {

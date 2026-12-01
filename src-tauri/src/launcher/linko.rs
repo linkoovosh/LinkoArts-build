@@ -809,13 +809,69 @@ fn latest_within(max_age: std::time::Duration) -> Result<Release, String> {
     let list = crate::github::releases(max_age)?;
     let releases: Vec<ApiRelease> = serde_json::from_str(&list)
         .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
-    pick(releases)
+    remember(&releases);
+    pick(releases, wanted_tag().as_deref())
 }
 
-/// GitHub lists releases newest first: the first one with the ZIP is the build to install.
-fn pick(releases: Vec<ApiRelease>) -> Result<Release, String> {
+/// The tags of the releases that carry the ZIP, newest first, as the list of releases last read
+/// had them: what the player can choose among. Kept for the window, which does not wait for GitHub.
+static VERSIONS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn remember(releases: &[ApiRelease]) {
+    let tags = releases
+        .iter()
+        .filter(|release| !release.draft && valid_tag(&release.tag_name))
+        .filter(|release| release.assets.iter().any(|asset| asset.name == ASSET))
+        .map(|release| release.tag_name.clone())
+        .collect();
+    *VERSIONS.lock().unwrap() = tags;
+}
+
+/// The releases the player can choose among (empty until the list of releases was read).
+pub(crate) fn versions() -> Vec<String> {
+    VERSIONS.lock().unwrap().clone()
+}
+
+fn wanted_file() -> PathBuf {
+    workspace().join("wanted-release.txt")
+}
+
+/// The release the player chose instead of the newest one ("v0.12"); none: the newest.
+pub(crate) fn wanted_tag() -> Option<String> {
+    std::fs::read_to_string(wanted_file())
+        .ok()
+        .map(|tag| tag.trim().to_string())
+        .filter(|tag| valid_tag(tag))
+}
+
+/// Keeps the player's choice of a release; `None`: the newest again.
+pub(crate) fn set_wanted(tag: Option<&str>) -> Result<(), String> {
+    let file = wanted_file();
+    match tag {
+        None => {
+            let _ = std::fs::remove_file(&file);
+            Ok(())
+        }
+        Some(tag) if valid_tag(tag) => {
+            if let Some(folder) = file.parent() {
+                std::fs::create_dir_all(folder)
+                    .map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
+            }
+            std::fs::write(&file, tag)
+                .map_err(|error| format!("cannot write {}: {error}", file.display()))
+        }
+        Some(_) => Err(msg_str!("That is not a release of LinkoArts build.").into()),
+    }
+}
+
+/// GitHub lists releases newest first: the first one with the ZIP is the build to install, or
+/// the one the player asked for by its tag (`wanted`), and no other in its place.
+fn pick(releases: Vec<ApiRelease>, wanted: Option<&str>) -> Result<Release, String> {
     for release in releases {
         if release.draft || !valid_tag(&release.tag_name) {
+            continue;
+        }
+        if wanted.is_some_and(|tag| !release.tag_name.eq_ignore_ascii_case(tag)) {
             continue;
         }
         let Some(asset) = release.assets.iter().find(|asset| asset.name == ASSET) else {
@@ -838,6 +894,9 @@ fn pick(releases: Vec<ApiRelease>) -> Result<Release, String> {
             size: asset.size,
             sha256,
         });
+    }
+    if let Some(tag) = wanted {
+        return Err(msg!("Release {tag} of LinkoArts build has no download."));
     }
     Err(msg_str!("No release of LinkoArts build has a download yet.").into())
 }
@@ -1002,7 +1061,8 @@ pub(crate) fn previous_tag() -> Option<String> {
     })
 }
 
-/// Downloads the newest release and puts it in place. An update keeps the build it replaces for one restore.
+/// Downloads the newest release, or the one the player chose ([`wanted_tag`]), and puts it in
+/// place. An update keeps the build it replaces for one restore.
 pub(crate) fn install(job: &Arc<Mutex<Job>>, ctx: &Ctx, updating: bool) -> Result<(), String> {
     stage(job, ctx, msg_str!("Downloading LinkoArts build"));
     let release = latest_within(INSTALL_AGE)?;
@@ -1365,30 +1425,56 @@ mod tests {
                     .collect(),
             };
         let digest = format!("sha256:{}", "AB".repeat(32));
-        let picked = pick(vec![
-            release("v0.12", true, Some((ASSET, 5, Some(&digest)))),
-            release("v0.11-notes", false, None),
-            release("../v0.11", false, Some((ASSET, 5, Some(&digest)))),
-            release("v0.10", false, Some((ASSET, 5, Some(&digest)))),
-            release("v0.9", false, Some((ASSET, 5, Some(&digest)))),
-        ])
+        let picked = pick(
+            vec![
+                release("v0.12", true, Some((ASSET, 5, Some(&digest)))),
+                release("v0.11-notes", false, None),
+                release("../v0.11", false, Some((ASSET, 5, Some(&digest)))),
+                release("v0.10", false, Some((ASSET, 5, Some(&digest)))),
+                release("v0.9", false, Some((ASSET, 5, Some(&digest)))),
+            ],
+            None,
+        )
         .ok()
         .unwrap();
         assert_eq!(picked.tag, "v0.10");
         assert_eq!(picked.sha256, "ab".repeat(32));
         // A download GitHub gives no checksum for is not taken, and neither is an older one in its place.
-        assert!(pick(vec![
-            release("v0.11", false, Some((ASSET, 5, None))),
-            release("v0.10", false, Some((ASSET, 5, Some(&digest)))),
-        ])
+        assert!(pick(
+            vec![
+                release("v0.11", false, Some((ASSET, 5, None))),
+                release("v0.10", false, Some((ASSET, 5, Some(&digest)))),
+            ],
+            None
+        )
         .is_err());
-        assert!(pick(vec![release(
-            "v0.10",
-            false,
-            Some((ASSET, MAX_ZIP_BYTES + 1, Some(&digest)))
-        )])
+        assert!(pick(
+            vec![release(
+                "v0.10",
+                false,
+                Some((ASSET, MAX_ZIP_BYTES + 1, Some(&digest)))
+            )],
+            None
+        )
         .is_err());
-        assert!(pick(Vec::new()).is_err());
+        assert!(pick(Vec::new(), None).is_err());
+        // A release the player asked for is taken instead of the newest one, and when it is not
+        // there another is not taken in its place.
+        let wanted = pick(
+            vec![
+                release("v0.12", false, Some((ASSET, 5, Some(&digest)))),
+                release("v0.10", false, Some((ASSET, 5, Some(&digest)))),
+            ],
+            Some("v0.10"),
+        )
+        .ok()
+        .unwrap();
+        assert_eq!(wanted.tag, "v0.10");
+        assert!(pick(
+            vec![release("v0.12", false, Some((ASSET, 5, Some(&digest))))],
+            Some("v0.11")
+        )
+        .is_err());
     }
 
     /// A build's ZIP as its releases carry it, with `mark` in a file to tell builds apart.

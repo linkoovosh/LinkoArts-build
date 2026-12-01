@@ -58,6 +58,7 @@ const state = {
   linko: { dlss: "balanced", framegen: "off", less_shadows: false, fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false } as LinkoMode,
   nvidia: mode !== "nonvidia" && mode !== "fresh",
   nvidiaBusy: false,
+  wanted: null as string | null,
   args: null as string | null,
   switches: null as string | null,
   notes: "",
@@ -249,7 +250,7 @@ function snapshot(): Snapshot {
     presets: [],
     backgrounds: [],
     system,
-    linko: { mode: state.linko, nvidia_ready: state.nvidia, installed: state.installed ? state.built : null },
+    linko: { mode: state.linko, nvidia_ready: state.nvidia, installed: state.installed ? state.built : null, versions: ["v0.14", "v0.12", "v0.11", "v0.10"], wanted: state.wanted },
   }
 }
 
@@ -347,6 +348,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_linko_mode":
       state.linko = a.mode
+      break
+    case "set_linko_version":
+      state.wanted = a.tag
       break
     case "set_project_args":
       state.args = a.value

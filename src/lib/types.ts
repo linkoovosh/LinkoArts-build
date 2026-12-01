@@ -281,6 +281,10 @@ export interface Snapshot {
     nvidia_ready: boolean
     /** The installed build's release ("v0.10"); null when none is installed. */
     installed: string | null
+    /** The releases the player can choose among, newest first (empty until GitHub was asked). */
+    versions: string[]
+    /** The release chosen instead of the newest one; null: the newest. */
+    wanted: string | null
   }
 }
 
@@ -465,6 +469,7 @@ export type Action =
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
   | { type: "set_linko_mode"; mode: LinkoMode }
+  | { type: "set_linko_version"; tag: string | null }
   | { type: "use_save"; repo: string; path: string }
 
 export interface UpdateNotes {
