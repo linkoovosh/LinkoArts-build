@@ -101,6 +101,11 @@ This file says what was changed, as the licence asks. The changes were made on 2
 - Not taken: the library over the game's artwork (`public/gta6`), the community benchmark and
   its telemetry, the mods catalogue, the splash picture, the community link, the PS4/PS5 pad
   bridge, and the Polish, Hungarian and Brazilian Portuguese catalogues.
+- In 0.3.0, the same way: the Changes tab with going back to the previous build (#86, opened to
+  this launcher's own build as well), What's new under an update notice (#103, its tests cut to the
+  two languages kept here) and the trust question before a project's first install (#100).
+- Not taken from VILauncher 2.1.1: builds added from download links (file hosts), and its memory
+  saver's `VICTORY_CARD_WINDOWS_MB=0` for 8 GB cards.
 
 ## Left out
 

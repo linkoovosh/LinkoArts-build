@@ -6,6 +6,21 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.3.0
+
+Three more things taken from VILauncher 2 (dazacode/vilauncher, GPL-3.0-or-later), each as its authors' own commit.
+
+### New
+- **Changes tab:** a build's page shows the installed version, the update on offer and the previous build, with a link to the releases and a button that goes back to the previous build. In VILauncher it is for builds made from a Git checkout; here it works for LinkoArts build too. Going back swaps the installed and the previous build and leaves saves alone. From VILauncher (#86).
+- **What's new?** Under the update notice of a build made from source (VIctory-NVIDIA in the list, or one you added), an expandable list of the commits between your build and the update, with a link to the exact comparison on GitHub. It asks GitHub once and keeps the answer. From VILauncher (#103).
+- **Do you trust this project?** Before the first install of a project built from source, the launcher says where its code comes from, with a link to read it, and that the launcher does not review or vouch for it. LinkoArts build itself is not asked about. From VILauncher (#100).
+
+### Known problems
+- **Windows Defender** removed the downloaded update of 0.1.3 and 0.1.4 on the author's PC as `Trojan:Win32/Bearfoos.A!ml`, a verdict of its machine-learning check on an unsigned program. The file is built by GitHub Actions from this branch and its SHA-256 is in the release; it is not signed. If the update fails with "os error 225", that is the cause.
+
+### Not checked yet
+- This version was not built or run with its window on the author's PC (its memory is being checked): GitHub built it and ran its tests. The Changes tab, going back to the previous build from it, What's new and the trust question were not tried by hand.
+
 ## 0.2.0
 
 Six things taken from VILauncher 2.0-2.1 (dazacode/vilauncher, GPL-3.0-or-later), each as its authors' own commit.
