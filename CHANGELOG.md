@@ -6,6 +6,20 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.3.1
+
+### New
+- **A version of LinkoArts build can be chosen** (the build's *Changes* tab). The list has "Newest" and every release that carries the download (v0.15, v0.14, v0.12 and so on). Install and Update take the chosen one from then on, also when it is older than what is installed; the build it replaces is kept for one restore, and saves are not touched. "Newest" follows new releases again. Choosing an older release is shown as an update on offer: the word is wrong, the result is right.
+
+### Fixed
+- **LinkoArts build stood in the list twice** after its own repository, or a release page of it, was added as a build by link; both rows installed the newest release. Such a link is refused with a message now, and a row saved that way before is no longer shown. Reported by a tester.
+
+### Known problems
+- **Windows Defender** removed the downloaded update of 0.1.3 and 0.1.4 on the author's PC as `Trojan:Win32/Bearfoos.A!ml`, a verdict of its machine-learning check on an unsigned program. The file is built by GitHub Actions from this branch and its SHA-256 is in the release; it is not signed. If the update fails with "os error 225", that is the cause.
+
+### Not checked yet
+- GitHub built this version and ran its tests, and the program was started without a window to read what it offers: the versions v0.14, v0.12, v0.11 and v0.10, a chosen version, and a damaged choice file (ignored). Installing an older release through it, and the list in the window, were not tried.
+
 ## 0.3.0
 
 Three more things taken from VILauncher 2 (dazacode/vilauncher, GPL-3.0-or-later), each as its authors' own commit.
