@@ -3,10 +3,10 @@
 **English** · [Русский](README.ru.md)
 
 **A build of VIctory-NVIDIA tuned and measured for NVIDIA cards with 8 GB of video memory.**
-Test build 0.14 · 2026-12-01 · on VIctory-NVIDIA v2026.11.30.03, measured on an RTX 4060 8 GB + Ryzen 5 7500F, 32 GB: 24.2-24.8 frames a second at the dock
+Test build 0.15 · 2026-12-01 · on VIctory-NVIDIA v2026.11.30.03, with GTA V's keyboard layout by default; measured on an RTX 4060 8 GB + Ryzen 5 7500F, 32 GB: 24.2-24.8 frames a second at the dock
 
 ![license](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
-![build](https://img.shields.io/badge/build-0.14%20test-orange)
+![build](https://img.shields.io/badge/build-0.15%20test-orange)
 ![gpu](https://img.shields.io/badge/GPU-NVIDIA%20RTX%208%20GB-76b900)
 ![os](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078d4)
 
@@ -57,7 +57,7 @@ with frame generation 31-33 on screen.
 | 0.9 | 22.4-23.3 | 16.5-17.7 |
 | **0.10**, **0.11** | **23.7-24.9** | 16.3-17.8 |
 | 0.12 (VIctory-NVIDIA v2026.11.29.05) | 23.4 (one run, 1 Dec) | 18.7 |
-| **0.14** (v2026.11.30.03) | **24.2-24.8** | see below |
+| **0.14**, **0.15** (v2026.11.30.03) | **24.2-24.8** | see below |
 
 0.11 is 0.10 with one known crash taken away (a damaged entry in the runner's own lists is left out
 and written to the log instead of being used); the frame rate is the same.
@@ -69,7 +69,8 @@ there. What 0.14 adds is in how it holds the card's memory: when the card is ful
 shown from its small levels instead of black, and in ten minutes of play 0.12 went 13 % over the
 card's budget and fell to 7 frames a second where the new base, 6 % over, stayed at 17-21 (one
 play each, different places). The whole table of this build (both groups of settings together) was not measured in a scripted run: its test windows were played in. In twelve minutes of that play there was no crash, with 22-24 frames a second in the lighter scenes and the card over its memory budget most of the time. Shaders have to be prepared again; build 0.12 stays on the
-releases page.
+releases page. 0.15 is 0.14 with the keyboard layout PC players know from GTA V as the default;
+its shader cache is 0.14's.
 
 **The limit, plainly.** In these scenes the RTX 4060 is 99-100 % busy at full clock, and the
 game's own commands take about 39 ms of card time a frame. That is a ceiling of roughly 25 frames
@@ -195,7 +196,7 @@ package as in the release.
 | `docs/linkoarts/` | the frame rate chart |
 | `README.ru.md` | this page in Russian |
 | branch [`launcher`](../../tree/launcher) | LinkoArts Launcher's source (another program, with its own history) |
-| branch [`next`](../../tree/next) | where this build's changes are carried onto newer VIctory-NVIDIA code and compiled by GitHub at every push; builds 0.12 and 0.14 were made from it |
+| branch [`next`](../../tree/next) | where this build's changes are carried onto newer VIctory-NVIDIA code and compiled by GitHub at every push; builds 0.12, 0.14 and 0.15 were made from it |
 
 The base's commit history is kept whole; the local changes are separate commits on top of it.
 

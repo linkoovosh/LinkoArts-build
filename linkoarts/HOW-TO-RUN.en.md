@@ -2,12 +2,12 @@
 
 [Русская инструкция](КАК%20ЗАПУСТИТЬ.txt) · [Полное руководство (русский)](README.md)
 
-Test build 0.14 for NVIDIA cards with 8 GB of video memory. **0.14 is on a newer base
-(VIctory-NVIDIA v2026.11.30.03) and holds the card's memory better than 0.12:** 24.2-24.8 frames a
-second at the dock on an RTX 4060 with the new speed settings (0.12 in the same session: 23.4). Shaders have to be prepared
-again. If it does not start or runs worse, go back to 0.12 (its shader cache is left untouched).
-This is a runner (a compatibility layer) that starts your own copy of the game. The game itself
-is not in the archive.
+Test build 0.15 for NVIDIA cards with 8 GB of video memory. **0.15 is build 0.14 with GTA V's
+keyboard layout by default** (see Controls); the base is the same, VIctory-NVIDIA v2026.11.30.03:
+24.2-24.8 frames a second at the dock on an RTX 4060 with the speed settings (0.12 in the same
+session: 23.4). The shader cache of 0.14 fits; after 0.12 and older, shaders have to be prepared
+again. If it does not start or runs worse, go back to 0.14 or 0.12. This is a runner (a
+compatibility layer) that starts your own copy of the game. The game itself is not in the archive.
 
 The start files have Russian names; this page says which is which. The messages the scripts
 print are in Russian too.
@@ -88,7 +88,7 @@ print are in Russian too.
 | `[` / `]` | mouse sensitivity down / up |
 | `F7` / `F8` | the base's own keys: let go of what the runner keeps in memory (`F7` with a long hitch) |
 
-From the build after 0.14 this is GTA V's PC layout by default. The actions are named after it;
+From build 0.15 this is GTA V's PC layout by default. The actions are named after it;
 the layout was not tried in the game on this build yet. Driving: `W` throttle, `S` brake and
 reverse, `A` / `D` steer, `Space` handbrake, `E` horn, `F` get out, `C` look behind,
 `Shift` / `Ctrl` lean forward / back (bikes, boats).

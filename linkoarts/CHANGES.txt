@@ -1,13 +1,15 @@
-﻿LinkoArts build 0.14 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
+﻿LinkoArts build 0.15 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
 =======================================================================
 Лицензия: GPL-3.0-or-later (файл LICENSE в корне пакета). Игры и файлов NVIDIA здесь нет.
 
 Откуда:   https://github.com/trustno1-coder/VIctory-NVIDIA  (линия foxhound, ответвление VIctory Marvisak)
 Основа:   коммит e1251c3199465565147711887351d80359162bb0 (выпуск основы v2026.11.30.03)
-Здесь:    https://github.com/linkoovosh/LinkoArts-build, тег v0.14 - основа вместе со всеми местными правками
+Здесь:    https://github.com/linkoovosh/LinkoArts-build, тег v0.15 - основа вместе со всеми местными правками
 Снимок:   LinkoArts-build-<коммит>.zip  - весь исходный код этого тега (git archive), из него собран раннер
-Правки отдельно от основы: в репозитории, git diff e1251c31 v0.14 -- crates apps
+Правки отдельно от основы: в репозитории, git diff e1251c31 v0.15 -- crates apps
 
+БИЛД 0.15 - это билд 0.14 с раскладкой клавиатуры как в GTA V по умолчанию; основа, настройки запуска и
+папка кэша шейдеров те же. Перед выпуском этот билд один раз запущен на том же ПК: он вошёл в мир на 22 кадрах в секунду, стартовые экраны прошли по Enter, как раньше. Сами новые клавиши проверены тестами раннера на GitHub, игрой — ещё нет.
 ВАЖНО: билд 0.14 стоит на основе v2026.11.30.03 (билд 0.12 стоял на v2026.11.29.05, коммит 41adb551; между
 ними три выпуска авторов основы за 30.11.2026, 194 принятые правки). Раннер скомпилирован GitHub Actions. До
 выпуска он запускался на одном ПК (RTX 4060 8 ГБ, Ryzen 5 7500F, 32 ГБ) 01.12.2026: у причала 24,2–24,8 кадра в
@@ -21,6 +23,14 @@
   (прежняя раскладка «мышь как правый стик» из билдов 0.2-0.11 сюда НЕ перенесена).
 
 Что изменено местно (поверх основы e1251c31):
+  crates\victory-core\src\pad.rs, crates\victory-hle\src\modules\gameinput.rs, bindings.ini
+                                            с билда 0.15 раскладка клавиатуры (её «заместитель геймпада») как в
+                                            GTA V на ПК: Shift - A, пробел - X, R - B, F - Y, Tab - левый бампер,
+                                            Q - правый, Ctrl - нажатие левого стика, C - правого, V - вид,
+                                            E - крестовина вправо, P - меню; Enter и Backspace остаются A и B;
+                                            за рулём пробел - правый бампер (ручной тормоз), E - нажатие левого
+                                            стика (гудок). Подсказки клавиш в игре берутся из той же таблицы.
+                                            Тесты, закреплявшие прежние клавиши, изменены вместе с ней
   crates\victory-gpu\src\host.rs           заголовок окна: «LinkoArts | v0.14 | <кадры/с> ...» вместо названия,
                                             которое даёт игра, и имени основы (с билда 0.14)
   crates\victory-hle\src\modules\xmem.rs   VICTORY_XMEM_USED=title (по образцу crbns/victory-tapin, GPL-3.0):
@@ -87,6 +97,8 @@
 
 Изменённые файлы против основы (git diff --stat e1251c31 -- crates apps):
   apps/victory/src/replay.rs                            |   7 +-
+  crates/victory-core/src/pad.rs                        |  34 +++--
+  crates/victory-game/src/prompts.rs                    |  29 ++--
   crates/victory-gpu/src/copystat.rs                    |   9 +-
   crates/victory-gpu/src/cores.rs                       |  68 +++++++++
   crates/victory-gpu/src/draw.rs                        | 127 ++++++++++++++++
@@ -102,6 +114,7 @@
   crates/victory-gpu/src/texture.rs                     |  10 +-
   crates/victory-gpu/src/titlewrite.rs                  |   4 +-
   crates/victory-gpu/src/watch.rs                       | 147 ++++++++++++++++--
+  crates/victory-hle/src/modules/gameinput.rs           |  60 +++++---
   crates/victory-hle/src/modules/lifecycle.rs           |  84 +++++++++++
   crates/victory-hle/src/modules/xmem.rs                |  83 +++++++++--
   crates/victory-shader/src/emit/bitcode/opt.rs         |   6 +
@@ -111,7 +124,7 @@
   crates/victory-shader/src/emit/water_light_writers.rs |  57 +++++++
   crates/victory-shader/src/emit/water_tile_append.rs   |  30 ++++
 
-Сборка этого exe: GitHub Actions, сценарий .github\workflows\runner.yml этого репозитория, из тега v0.14,
+Сборка этого exe: GitHub Actions, сценарий .github\workflows\runner.yml этого репозитория, из тега v0.15,
 release, Rust как в rust-toolchain.toml:
   cargo build --release --locked -p victory
 Коммит, ссылка на сборку и SHA-256 exe дописаны в конец этого файла в архиве (sources\SOURCES.txt)

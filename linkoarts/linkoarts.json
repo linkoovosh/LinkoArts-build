@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "build": "0.14",
+  "build": "0.15",
   "runner": "runner/LinkoArts-VI.exe",
   "args": ["run", "{game}", "--console", "series-s", "--execute"],
   "cache": "cache-victory-nvidia-b4",

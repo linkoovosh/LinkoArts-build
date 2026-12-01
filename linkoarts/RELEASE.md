@@ -2,13 +2,28 @@
 
 A test build for NVIDIA cards with 8 GB.
 
-> **0.14 is on a newer base and holds the card's memory better than 0.12.** Measured on one PC
-> (RTX 4060 8 GB, Ryzen 5 7500F, 32 GB) on 1 Dec 2026, Series S profile, DLSS Balanced:
-> **24.2-24.8 frames a second at the dock with the new speed settings** (0.12 in the same Windows session: 23.4), up to 28-30 in
-> the lightest views. The whole table of this build (both groups of settings together) was not measured in a scripted run: its test windows were played in. In twelve minutes of that play there was no crash, with 22-24 frames a second in the lighter scenes and the card over its memory budget most of the time.
-> Not checked: frame generation on this base, driving, cards other than that one. If it runs
-> worse for you, build 0.12 is on this page too: its shader cache is left untouched.
+> **0.15 is build 0.14 with a new default keyboard layout: the one PC players know from GTA V.**
+> Nothing else in the runner changed, so the numbers of 0.14 stand (one PC: RTX 4060 8 GB,
+> Ryzen 5 7500F, 32 GB; 1 Dec 2026, Series S profile, DLSS Balanced): 24.2-24.8 frames a second at
+> the dock with the speed settings, up to 28-30 in the lightest views. Before its release this build was started once on that PC: it reached the world at 22 frames a second, and the start screens went by on Enter as before. The new keys themselves were checked by the runner's own tests on GitHub, not yet by play.
+> The shader cache of 0.14 fits: after 0.14 there is nothing to prepare again. If it runs worse
+> for you, builds 0.14 and 0.12 are on this page too.
 
+### New in 0.15
+
+- **GTA V's keyboard layout by default**: `Shift` sprint, `Space` jump, `R` reload and melee, `F`
+  get in a vehicle, `Tab` weapon wheel, `Q` cover, `Ctrl` stealth, `C` or the middle mouse button
+  look behind, `V` camera, `E` context action, `Esc` or `P` the menu; `Enter` and `Backspace`
+  still select and go back in menus. Driving: `W` / `S` throttle and brake, `Space` handbrake,
+  `E` horn, `F` get out. Before: Space or Enter was A, Q / E the bumpers, F and Shift the left
+  stick's click, and jumping and getting in a vehicle were on the X and Y keys.
+- The game reads gamepad buttons, and the keys are put on buttons. What each button does is
+  taken from the base's notes where they say it (Y gets in a vehicle, the left bumper is the
+  wheel, the right bumper the handbrake, the left stick's click the horn) and from GTA V's
+  gamepad layout elsewhere: tell us if a key does something else in the game.
+- Not there: GTA V's character switch on Alt and special ability on Caps Lock.
+- The closing line of the shader preparation names today's numbers (25,789 shaders, 196 that do
+  not translate). It said 25,756 and 229, and a tester took the difference for a fault.
 ### New in 0.14
 
 - **New base: VIctory-NVIDIA v2026.11.30.03** (commit `e1251c31`), its authors' three releases of
@@ -51,7 +66,7 @@ build, checks it and starts it, and its Changes tab can go back to the previous 
 By hand:
 
 1. Unpack all of `LinkoArts-build.zip` into the game's folder, next to `Game`.
-2. Once: `Подготовка шейдеров (один раз).cmd` (Prepare shaders). **Needed again after any earlier build.**
+2. Once: `Подготовка шейдеров (один раз).cmd` (Prepare shaders). **Needed again after 0.12 and older, not after 0.14.**
 3. Optional, once: `Скачать DLSS (один раз).cmd` (Download DLSS).
 4. `Играть.cmd` (Play).
 
@@ -65,13 +80,29 @@ The archive contains no game files and no NVIDIA files. The runner `runner\Linko
 
 Тестовый билд для видеокарт NVIDIA с 8 ГБ.
 
-> **0.14 стоит на более новой основе и лучше 0.12 держит память видеокарты.** Замерено на одном ПК
-> (RTX 4060 8 ГБ, Ryzen 5 7500F, 32 ГБ) 01.12.2026, профиль Series S, DLSS Balanced:
-> **24,2–24,8 кадра в секунду у причала с новыми настройками на скорость** (0.12 в той же сессии Windows: 23,4), в самых лёгких
-> видах до 28–30. Полная таблица этого билда (обе группы настроек вместе) скриптовым прогоном не замерена: в её тестовых окнах играли. За двенадцать минут такой игры вылетов не было, в лёгких сценах 22–24 кадра в секунду, карта большую часть времени была выше бюджета памяти.
-> Не проверено: генерация кадров на этой основе, езда, другие видеокарты. Если у вас он хуже,
-> билд 0.12 лежит на этой же странице: его кэш шейдеров этот билд не трогает.
+> **0.15 — это билд 0.14 с новой раскладкой клавиатуры по умолчанию: как в GTA V на ПК.**
+> Больше в раннере ничего не менялось, поэтому цифры 0.14 в силе (один ПК: RTX 4060 8 ГБ,
+> Ryzen 5 7500F, 32 ГБ; 01.12.2026, профиль Series S, DLSS Balanced): 24,2–24,8 кадра в секунду у
+> причала с настройками на скорость, в самых лёгких видах до 28–30. Перед выпуском этот билд один раз запущен на том же ПК: он вошёл в мир на 22 кадрах в секунду, стартовые экраны прошли по Enter, как раньше. Сами новые клавиши проверены тестами раннера на GitHub, игрой — ещё нет.
+> Кэш шейдеров от 0.14 подходит: после 0.14 готовить заново ничего не нужно. Если у вас он хуже,
+> билды 0.14 и 0.12 лежат на этой же странице.
 
+### Что нового в 0.15
+
+- **Раскладка клавиатуры как в GTA V — по умолчанию**: `Shift` — бег, пробел — прыжок, `R` —
+  перезарядка и удар, `F` — сесть в машину, `Tab` — круг выбора оружия, `Q` — укрытие, `Ctrl` —
+  скрытность, `C` или средняя кнопка мыши — взгляд назад, `V` — вид камеры, `E` — действие, `Esc`
+  или `P` — меню; `Enter` и `Backspace` по-прежнему выбирают и возвращают в меню. За рулём: `W` /
+  `S` — газ и тормоз, пробел — ручной тормоз, `E` — гудок, `F` — выйти. Раньше: пробел или Enter
+  были кнопкой A, Q / E — бамперами, F и Shift — нажатием левого стика, а прыжок и посадка в
+  машину стояли на клавишах X и Y.
+- Игра читает кнопки геймпада, клавиши назначены на кнопки. Что делает каждая кнопка, взято из
+  заметок авторов основы там, где они это говорят (Y — сесть в машину, левый бампер — круг,
+  правый бампер — ручной тормоз, нажатие левого стика — гудок), а в остальном — из раскладки
+  геймпада GTA V: если какая-то клавиша в игре делает другое, напишите.
+- Чего нет: смены персонажа на Alt и особой способности на Caps Lock, как в GTA V.
+- Последняя строка подготовки шейдеров называет нынешние числа (25 789 шейдеров, 196 не
+  переводятся). Было написано 25 756 и 229, и тестер принял разницу за ошибку.
 ### Что нового в 0.14
 
 - **Новая основа: VIctory-NVIDIA v2026.11.30.03** (коммит `e1251c31`), три выпуска её авторов за
@@ -114,7 +145,7 @@ The archive contains no game files and no NVIDIA files. The runner `runner\Linko
 Вручную:
 
 1. Распакуйте `LinkoArts-build.zip` целиком в папку игры, рядом с папкой `Game`.
-2. Один раз: «Подготовка шейдеров (один раз).cmd». **После любого прежнего билда нужно заново.**
+2. Один раз: «Подготовка шейдеров (один раз).cmd». **После 0.12 и более старых нужно заново, после 0.14 — нет.**
 3. По желанию один раз: «Скачать DLSS (один раз).cmd».
 4. «Играть.cmd».
 
