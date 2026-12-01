@@ -694,6 +694,16 @@ impl App {
                 let repo = parse_git_repo(&link).ok_or(msg_str!(
                     "Enter an HTTPS, HTTP, SSH or Git clone link without a password in it."
                 ))?;
+                // LinkoArts: a link to this launcher's own build (its repository, or a release
+                // page of it such as .../releases/tag/v0.12) is not another build. Added, it
+                // stood in the list a second time and installed the newest release all the same
+                // (a tester's report of 2026-12-01).
+                if linko::is(&repo) {
+                    return Err(msg_str!(
+                        "That link is LinkoArts build itself, and it is already in the list. The launcher installs its newest release; an older one cannot be chosen by a link."
+                    )
+                    .into());
+                }
                 self.add_custom(repo.clone());
                 json!(repo)
             }

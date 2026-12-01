@@ -1971,7 +1971,15 @@ impl App {
             Some(Ok(list)) => list,
             _ => &[],
         };
-        let mut v: Vec<Project> = self.saved.custom.clone();
+        // (A saved entry that is this launcher's own build, added by a link before 0.3.1, is
+        // left out: the build is in the list already.)
+        let mut v: Vec<Project> = self
+            .saved
+            .custom
+            .iter()
+            .filter(|p| !linko::is(&p.repo))
+            .cloned()
+            .collect();
         v.extend(list.iter().cloned());
         v.extend(self.kept_missing(list));
         // A branch the player chose replaces the feed's, for install, update and the version check.
