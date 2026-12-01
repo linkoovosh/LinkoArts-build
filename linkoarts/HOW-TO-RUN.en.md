@@ -34,7 +34,7 @@ print are in Russian too.
 
 2. **Once**, double-click `Подготовка шейдеров (один раз).cmd` (Prepare shaders, once).
    It takes 2-5 minutes with the processor fully loaded. A normal end is a green line and, above
-   it, `25756 shaders in the cache, 229 do not translate` (229 is as it should be).
+   it, `25789 shaders in the cache, 196 do not translate` (about two hundred is as it should be).
    **Do it again after any earlier build (0.12 and older):** 0.14 has another shader translator
    and a cache folder of its own. The number of shaders in that line may differ.
 

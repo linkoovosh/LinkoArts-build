@@ -44,8 +44,8 @@ try { & $RunnerExe shaders $files[0] $files[1] $files[2] $files[3] 2>&1 | ForEac
 $code = $LASTEXITCODE
 $took = [int]((Get-Date) - $started).TotalSeconds
 if ($code -eq 0) {
-    Write-Host "Готово за $took с. Нормальный конец - строка вида <25756 shaders in the cache, 229 do not translate>:" -ForegroundColor Green
-    Write-Host "229 шейдеров не переводятся никогда, так и должно быть. Теперь запускайте <Играть.cmd>."
+    Write-Host "Готово за $took с. Нормальный конец - строка вида <25789 shaders in the cache, 196 do not translate> над этой:" -ForegroundColor Green
+    Write-Host "около двухсот шейдеров не переводятся никогда, так и должно быть (точные числа зависят от билда). Теперь запускайте <Играть.cmd>."
 } else {
     Write-Host "Подготовка завершилась с кодом $code (прошло $took с). Игру можно запускать и так, шейдеры переведутся на ходу." -ForegroundColor Yellow
 }
