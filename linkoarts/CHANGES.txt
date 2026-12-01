@@ -1,17 +1,17 @@
-﻿LinkoArts build 0.12 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
+﻿LinkoArts build 0.14 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
 =======================================================================
 Лицензия: GPL-3.0-or-later (файл LICENSE в корне пакета). Игры и файлов NVIDIA здесь нет.
 
 Откуда:   https://github.com/trustno1-coder/VIctory-NVIDIA  (линия foxhound, ответвление VIctory Marvisak)
-Основа:   коммит 41adb55167fa778fcaa5dc36fa18a1fa8dacd657 (выпуск основы v2026.11.29.05)
-Здесь:    https://github.com/linkoovosh/LinkoArts-build, тег v0.12 - основа вместе со всеми местными правками
+Основа:   коммит e1251c3199465565147711887351d80359162bb0 (выпуск основы v2026.11.30.03)
+Здесь:    https://github.com/linkoovosh/LinkoArts-build, тег v0.14 - основа вместе со всеми местными правками
 Снимок:   LinkoArts-build-<коммит>.zip  - весь исходный код этого тега (git archive), из него собран раннер
-Правки отдельно от основы: в репозитории, git diff 41adb551 v0.12 -- crates apps
+Правки отдельно от основы: в репозитории, git diff e1251c31 v0.14 -- crates apps
 
-ВАЖНО: билд 0.12 - первый на новой основе (билды 0.9-0.11 стояли на коммите 63b902f от 28.11.2026, новая
-основа ушла от него примерно на 1 700 правок её авторов). До выпуска этот раннер только коротко запущен в игре на одном ПК
-и не замерялся: код скомпилирован GitHub Actions, скрипты пакета сверены с ним по именам переменных и
-командной строке, и только.
+ВАЖНО: билд 0.14 стоит на основе v2026.11.30.03 (билд 0.12 стоял на v2026.11.29.05, коммит 41adb551; между
+ними три выпуска авторов основы за 30.11.2026, 194 принятые правки). Раннер скомпилирован GitHub Actions. До
+выпуска он запускался на одном ПК (RTX 4060 8 ГБ, Ryzen 5 7500F, 32 ГБ) 01.12.2026: у причала 24,2–24,8 кадра в
+секунду с настройками на скорость. Полная таблица этого билда (обе группы настроек вместе) скриптовым прогоном не замерена: в её тестовых окнах играли. За двенадцать минут такой игры вылетов не было, в лёгких сценах 22–24 кадра в секунду, карта большую часть времени была выше бюджета памяти.
 
 Что из местных правок прежних билдов основа теперь делает сама (местных правок на эти темы больше нет):
   запас буферов обратного чтения текстур, очередь освобождаемых ресурсов по потокам, запас рабочих буферов
@@ -20,7 +20,24 @@
   Управление целиком основы: crates\victory-hle\src\modules\gameinput.rs местных правок не несёт
   (прежняя раскладка «мышь как правый стик» из билдов 0.2-0.11 сюда НЕ перенесена).
 
-Что изменено местно (поверх основы 41adb551):
+Что изменено местно (поверх основы e1251c31):
+  crates\victory-gpu\src\host.rs           заголовок окна: «LinkoArts | v0.14 | <кадры/с> ...» вместо названия,
+                                            которое даёт игра, и имени основы (с билда 0.14)
+  crates\victory-hle\src\modules\xmem.rs   VICTORY_XMEM_USED=title (по образцу crbns/victory-tapin, GPL-3.0):
+                                            игре сообщается её собственный расход памяти, а не всего
+                                            процесса. ВЫКЛЮЧЕНО: в замере 01.12.2026 игра спросила один раз,
+                                            на старте, когда оба ответа равны. Строка журнала об этом вопросе
+                                            теперь пишется и раз в 10 секунд, с обеими цифрами
+  crates\victory-gpu\src\watch.rs          короткий путь основы через guard_parts отдаёт блоки с их частями,
+                                            как длинный (стык местного счёта частей с кодом основы)
+  crates\victory-shader\src\emit\*, crates\victory-gpu\src\host.rs, indirect.rs, shader_cache.rs
+                                            из readmet3xt-lab/foxhound v0.8.2 (GPL-3.0; коммиты 03ab7396,
+                                            e659ba8c, часть 85b56b99 и 4ec928a6): VICTORY_HOST_FLOAT - на
+                                            NVIDIA max / min / med3 и старое умножение родными командами карты
+                                            (включено; =0 выключает; входит в ключ кэша шейдеров);
+                                            VICTORY_WATER_LOCAL_PLAIN и VICTORY_WATER_ALL_WRITE (выключены);
+                                            четвёртый излучатель частиц на карте переводится
+  (и две правки самих авторов основы, вышедшие сразу после её выпуска: 6060bc47 и 343bf99f, тесты)
   crates\victory-gpu\src\host\menu.rs       клавиши F5 / F6: генерация кадров выключить / x2, с открытым меню
                                             или без (F7 «больше» убрана: на этой основе F7 - её собственная
                                             клавиша сброса памяти; больше двух кадров - в меню F1)
@@ -47,32 +64,54 @@
 
   НЕ перенесено из билда 0.11: опыт VICTORY_CARD_COMPARE_EVERY (host\lean.rs; был выключен по умолчанию).
 
-  НЕ правки кода, а настройки запуска (scripts\play.ps1) - те же, что в билдах 0.10-0.11, найдены 28.11.2026
-  на RTX 4060 на ПРЕЖНЕЙ основе; на новой не перепроверялись:
+  НЕ правки кода, а настройки запуска (scripts\play.ps1). Прежние, из билдов 0.10-0.12 (найдены 28.11.2026 на
+  RTX 4060 на прежней основе):
     - VICTORY_COPY_BESIDE=1 и VICTORY_STORE_BESIDE=1, VICTORY_TEXTURE_HASH_EVERY=24, VICTORY_CARD_AWAKE=0,
       VICTORY_FILL_TITLE=1 и VICTORY_PLACED_READS=1, без VICTORY_STREAMLINE_PRESENT и без готовой генерации
       кадров в обычном запуске;
     - имя файла раннера: у драйвера NVIDIA есть готовый профиль чужой игры для имени victory.exe;
-    - папка кэша шейдеров новая, cache-victory-nvidia-b3: переводчик шейдеров основы другой, кэш билдов
-      0.9-0.11 (cache-victory-nvidia-b2) этому раннеру не подходит и им не трогается.
+    - папка кэша шейдеров новая, cache-victory-nvidia-b4: переводчик шейдеров основы другой, кэши билда
+      0.12 (cache-victory-nvidia-b3) и билдов 0.9-0.11 (-b2) этому раннеру не подходят и им не трогаются.
+  Новые в 0.14 - пятнадцать настроек, которые авторы основы включили у себя в выпусках 30.11.2026; замерены
+  здесь 01.12.2026 (причал, одна сессия Windows, обычный вид):
+    - на скорость: VICTORY_CARD_ALL, VICTORY_UAV_FOLD, VICTORY_LAZY_COMPARE_MB=64, VICTORY_LAZY_NARROW,
+      VICTORY_TABLE_SAME, VICTORY_QUIET_WAITS, VICTORY_WAIT_SHARE, VICTORY_HELPER_PRIORITY: 24,2-24,8 кадра/с
+      в трёх прогонах против 22,7-24,0 в четырёх без них;
+    - на память: VICTORY_ALLOCATOR_TRIM, VICTORY_BUDGET_PACK, VICTORY_SLOT_EVICT, VICTORY_TEXTURE_SOFT_MB=3000,
+      VICTORY_CARD_CPU_FILE, VICTORY_PASSES_HOT, VICTORY_TEXSPK_PASS_MS=8: кадров столько же, выделенной памяти
+      меньше примерно на 1 ГБ, общей памяти видеокарты - на 0,9 ГБ.
+  Пробовали и НЕ включили: VICTORY_LEVELS_ON_DEMAND=1 (текстуры не прогружаются), VICTORY_XMEM_USED=title (см.
+  выше), VICTORY_INPLACE=3 + VICTORY_INPLACE_VIEW=2 + VICTORY_WINDOW_KB=256 (минус 2 кадра/с на ПК с 32 ГБ),
+  VICTORY_RESIDENCY_PRIORITY=1 (разницы у причала нет: 23,6).
   linkoarts.json в корне пакета - та же таблица настроек для LinkoArts Launcher (номер билда и папка кэша).
 
-Изменённые файлы против основы (git diff --stat 41adb551 -- crates apps):
-  crates/victory-gpu/src/copystat.rs          |   4 +-
-  crates/victory-gpu/src/cores.rs             |  68 +++++++
-  crates/victory-gpu/src/draw.rs              | 127 ++++++++++++
-  crates/victory-gpu/src/host.rs              | 288 +++++++++++++++++++++++++++-
-  crates/victory-gpu/src/host/card_steps.rs   |  65 ++++++-
-  crates/victory-gpu/src/host/menu.rs         |  23 ++-
-  crates/victory-gpu/src/queue/behind.rs      |   1 +
-  crates/victory-gpu/src/shadow.rs            |  64 +++++++
-  crates/victory-gpu/src/streamline.rs        |   6 +
-  crates/victory-gpu/src/texture.rs           |  10 +-
-  crates/victory-gpu/src/titlewrite.rs        |   4 +-
-  crates/victory-gpu/src/watch.rs             | 130 ++++++++++++-
-  crates/victory-hle/src/modules/lifecycle.rs |  84 ++++++++
+Изменённые файлы против основы (git diff --stat e1251c31 -- crates apps):
+  apps/victory/src/replay.rs                            |   7 +-
+  crates/victory-gpu/src/copystat.rs                    |   9 +-
+  crates/victory-gpu/src/cores.rs                       |  68 +++++++++
+  crates/victory-gpu/src/draw.rs                        | 127 ++++++++++++++++
+  crates/victory-gpu/src/host.rs                        | 306 +++++++++++++++++++++++++++++++++++++-
+  crates/victory-gpu/src/host/card_steps.rs             |  65 +++++++-
+  crates/victory-gpu/src/host/menu.rs                   |  25 +++-
+  crates/victory-gpu/src/indirect.rs                    |   4 +-
+  crates/victory-gpu/src/list/thin.rs                   |   4 +
+  crates/victory-gpu/src/queue/behind.rs                |   1 +
+  crates/victory-gpu/src/shader_cache.rs                |  12 +-
+  crates/victory-gpu/src/shadow.rs                      |  90 +++++++++--
+  crates/victory-gpu/src/streamline.rs                  |   6 +
+  crates/victory-gpu/src/texture.rs                     |  10 +-
+  crates/victory-gpu/src/titlewrite.rs                  |   4 +-
+  crates/victory-gpu/src/watch.rs                       | 147 ++++++++++++++++--
+  crates/victory-hle/src/modules/lifecycle.rs           |  84 +++++++++++
+  crates/victory-hle/src/modules/xmem.rs                |  83 +++++++++--
+  crates/victory-shader/src/emit/bitcode/opt.rs         |   6 +
+  crates/victory-shader/src/emit/lower.rs               |  40 ++++-
+  crates/victory-shader/src/emit/mod.rs                 |  64 +++++++-
+  crates/victory-shader/src/emit/valu_tests.rs          |  75 ++++++++++
+  crates/victory-shader/src/emit/water_light_writers.rs |  57 +++++++
+  crates/victory-shader/src/emit/water_tile_append.rs   |  30 ++++
 
-Сборка этого exe: GitHub Actions, сценарий .github\workflows\runner.yml этого репозитория, из тега v0.12,
+Сборка этого exe: GitHub Actions, сценарий .github\workflows\runner.yml этого репозитория, из тега v0.14,
 release, Rust как в rust-toolchain.toml:
   cargo build --release --locked -p victory
 Коммит, ссылка на сборку и SHA-256 exe дописаны в конец этого файла в архиве (sources\SOURCES.txt)

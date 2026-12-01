@@ -3,10 +3,10 @@
 **English** · [Русский](README.ru.md)
 
 **A build of VIctory-NVIDIA tuned and measured for NVIDIA cards with 8 GB of video memory.**
-Test build 0.12 · 2026-11-30 · the first build on a new base, **only started briefly on one PC before its release, not measured**; builds up to 0.11 were tested on an RTX 4060 8 GB + Ryzen 5 7500F, 32 GB
+Test build 0.14 · 2026-12-01 · on VIctory-NVIDIA v2026.11.30.03, measured on an RTX 4060 8 GB + Ryzen 5 7500F, 32 GB: 24.2-24.8 frames a second at the dock
 
 ![license](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
-![build](https://img.shields.io/badge/build-0.12%20test-orange)
+![build](https://img.shields.io/badge/build-0.14%20test-orange)
 ![gpu](https://img.shields.io/badge/GPU-NVIDIA%20RTX%208%20GB-76b900)
 ![os](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0078d4)
 
@@ -56,16 +56,20 @@ with frame generation 31-33 on screen.
 | 0.8 | 20-21 | 16.0-16.1 |
 | 0.9 | 22.4-23.3 | 16.5-17.7 |
 | **0.10**, **0.11** | **23.7-24.9** | 16.3-17.8 |
-| 0.12 (new base) | not measured | not measured |
+| 0.12 (VIctory-NVIDIA v2026.11.29.05) | 23.4 (one run, 1 Dec) | 18.7 |
+| **0.14** (v2026.11.30.03) | **24.2-24.8** | see below |
 
 0.11 is 0.10 with one known crash taken away (a damaged entry in the runner's own lists is left out
 and written to the log instead of being used); the frame rate is the same.
 
-0.12 carries this build's changes onto VIctory-NVIDIA v2026.11.29.05, about 1,700 of its authors'
-changes past the base of 0.9-0.11. It was compiled by GitHub and **only started briefly on one PC before
-its release**: its frame rate is not measured (an earlier state of that base measured slower than
-0.10 on the same PC), the controls are the base's own, and shaders have to be prepared again. Build
-0.11 stays on the releases page.
+0.12 carried this build's changes onto VIctory-NVIDIA v2026.11.29.05, and 0.14 onto v2026.11.30.03
+(the base's three releases of 30 Nov, 194 pull requests). The dock's heavy view is not comparable
+between runs on this base (the idle camera shows different wide views), so 0.14 has no number
+there. What 0.14 adds is in how it holds the card's memory: when the card is full a new texture is
+shown from its small levels instead of black, and in ten minutes of play 0.12 went 13 % over the
+card's budget and fell to 7 frames a second where the new base, 6 % over, stayed at 17-21 (one
+play each, different places). The whole table of this build (both groups of settings together) was not measured in a scripted run: its test windows were played in. In twelve minutes of that play there was no crash, with 22-24 frames a second in the lighter scenes and the card over its memory budget most of the time. Shaders have to be prepared again; build 0.12 stays on the
+releases page.
 
 **The limit, plainly.** In these scenes the RTX 4060 is 99-100 % busy at full clock, and the
 game's own commands take about 39 ms of card time a frame. That is a ceiling of roughly 25 frames
@@ -186,12 +190,12 @@ package as in the release.
 | Path | What is there |
 |---|---|
 | `linkoarts/` | the build's launcher: start files, scripts, manuals, the list of changes |
-| `crates/`, `apps/`, `xtask/` | the runner's source: the VIctory-NVIDIA base (commit `41adb551`, v2026.11.29.05; `63b902f` up to build 0.11) with the local changes |
+| `crates/`, `apps/`, `xtask/` | the runner's source: the VIctory-NVIDIA base (commit `e1251c31`, v2026.11.30.03; `41adb551` in build 0.12, `63b902f` up to build 0.11) with the local changes |
 | `docs/README-VIctory-NVIDIA.md` | the base's own README, unchanged |
 | `docs/linkoarts/` | the frame rate chart |
 | `README.ru.md` | this page in Russian |
 | branch [`launcher`](../../tree/launcher) | LinkoArts Launcher's source (another program, with its own history) |
-| branch [`next`](../../tree/next) | where this build's changes are carried onto newer VIctory-NVIDIA code and compiled by GitHub at every push; build 0.12 was made from it |
+| branch [`next`](../../tree/next) | where this build's changes are carried onto newer VIctory-NVIDIA code and compiled by GitHub at every push; builds 0.12 and 0.14 were made from it |
 
 The base's commit history is kept whole; the local changes are separate commits on top of it.
 

@@ -2,11 +2,12 @@
 
 [Русская инструкция](КАК%20ЗАПУСТИТЬ.txt) · [Полное руководство (русский)](README.md)
 
-Test build 0.12 for NVIDIA cards with 8 GB of video memory. **0.12 is the first build on a new
-base (VIctory-NVIDIA v2026.11.29.05) and was only started briefly on one PC before its release:** its
-frame rate is not measured, shaders have to be prepared again, and the controls are the base's
-own. If it does not start or runs worse, go back to 0.11 (its shader cache is left untouched). This is a runner (a compatibility
-layer) that starts your own copy of the game. The game itself is not in the archive.
+Test build 0.14 for NVIDIA cards with 8 GB of video memory. **0.14 is on a newer base
+(VIctory-NVIDIA v2026.11.30.03) and holds the card's memory better than 0.12:** 24.2-24.8 frames a
+second at the dock on an RTX 4060 with the new speed settings (0.12 in the same session: 23.4). Shaders have to be prepared
+again. If it does not start or runs worse, go back to 0.12 (its shader cache is left untouched).
+This is a runner (a compatibility layer) that starts your own copy of the game. The game itself
+is not in the archive.
 
 The start files have Russian names; this page says which is which. The messages the scripts
 print are in Russian too.
@@ -34,7 +35,7 @@ print are in Russian too.
 2. **Once**, double-click `Подготовка шейдеров (один раз).cmd` (Prepare shaders, once).
    It takes 2-5 minutes with the processor fully loaded. A normal end is a green line and, above
    it, `25756 shaders in the cache, 229 do not translate` (229 is as it should be).
-   **Do it again after any earlier build (0.11 and older):** 0.12 has another shader translator
+   **Do it again after any earlier build (0.12 and older):** 0.14 has another shader translator
    and a cache folder of its own. The number of shaders in that line may differ.
 
 3. **Once, optional:** `Скачать DLSS (один раз).cmd` (Download DLSS, once) — about 70 MB of

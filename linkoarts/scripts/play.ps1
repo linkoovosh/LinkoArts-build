@@ -24,7 +24,7 @@
 # В игре на RTX 4060 с этими настройками: 23-24 кадра/с в лёгких сценах, 16-17 в самых тяжёлых.
 param(
     [string]$Game = "",
-    [string]$Cache = "$env:LOCALAPPDATA\VIctory\cache-victory-nvidia-b3",
+    [string]$Cache = "$env:LOCALAPPDATA\VIctory\cache-victory-nvidia-b4",
     [string]$Data = "$env:LOCALAPPDATA\VIctory\data-coolfox",
     [string]$Log = "$env:TEMP\victory-nvidia.log",
     # DLSS вместо собственного апскейлера игры (нужны файлы NVIDIA: <Скачать DLSS (один раз).cmd>).
@@ -91,6 +91,15 @@ $settings = [ordered]@{
     VICTORY_HEAP_SYNC_AT_SUBMIT = '1'
     VICTORY_AMBIENT = '0.8'; VICTORY_AMBIENT_AIR = '1.5'; VICTORY_AMBIENT_SPECULAR = '1'
     VICTORY_EARLY_DEPTH = '1'
+    # С билда 0.14 - настройки, которые авторы основы включили у себя по умолчанию в выпусках 30.11.2026.
+    # Замерены здесь 01.12.2026 (RTX 4060, причал, одна сессия Windows, обычный вид):
+    #  - на скорость (восемь строк): 24,2-24,8 кадра/с в трёх прогонах против 22,7-24,0 в четырёх без них;
+    VICTORY_CARD_ALL = '1'; VICTORY_UAV_FOLD = '1'; VICTORY_LAZY_COMPARE_MB = '64'; VICTORY_LAZY_NARROW = '1'
+    VICTORY_TABLE_SAME = '1'; VICTORY_QUIET_WAITS = '1'; VICTORY_WAIT_SHARE = '1'; VICTORY_HELPER_PRIORITY = '1'
+    #  - на память (семь строк): кадров столько же (23,5 в двух прогонах), общая память видеокарты
+    #    6,5 ГБ вместо 7,3-7,6, выделенная память процесса меньше примерно на 1 ГБ.
+    VICTORY_ALLOCATOR_TRIM = '1'; VICTORY_BUDGET_PACK = '1'; VICTORY_SLOT_EVICT = '1'; VICTORY_TEXTURE_SOFT_MB = '3000'
+    VICTORY_CARD_CPU_FILE = '1'; VICTORY_PASSES_HOT = '1'; VICTORY_TEXSPK_PASS_MS = '8'
     VICTORY_LEAVE_OUT = ($out -join ',')
     VICTORY_PIPELINE_BOOK = '1'
     VICTORY_MENU_CONSOLE = 'series-s'
