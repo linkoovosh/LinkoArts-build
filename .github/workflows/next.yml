@@ -62,3 +62,7 @@ jobs:
       - name: The shader cache key's tests
         if: always()
         run: cargo test --locked -p victory-gpu --lib shader_cache
+
+      - name: The keyboard and gamepad tests
+        if: always()
+        run: cargo test --locked -p victory-core -p victory-hle -p victory-game --lib -- pad gameinput mnk prompts

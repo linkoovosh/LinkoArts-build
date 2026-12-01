@@ -68,22 +68,30 @@ print are in Russian too.
 | `W A S D` | move |
 | mouse (click in the window first; `F9` lets the mouse go) | camera |
 | left / right mouse button | fire (right trigger) / aim (left trigger) |
-| `Space` or `Enter` | A |
-| `R` or `Backspace` | B |
-| `X` / `Y` | X / Y |
-| `Q` / `E` | bumpers (`Q` is the wheel; the mouse wheel steps through it) |
-| `Shift` or `F` / `Ctrl`, `H` or the middle button | left / right stick click |
+| `Shift` | sprint (A) |
+| `Space` | jump (X) |
+| `R` | reload, melee (B) |
+| `F` | get in a vehicle, get out (Y) |
+| `Tab` | weapon wheel (left bumper; the mouse wheel steps through it) |
+| `Q` | cover (right bumper) |
+| `Ctrl` | stealth (left stick click) |
+| `C` or the middle button | look behind (right stick click) |
+| `V` | camera view |
+| `E` | context action (right on the D-pad) |
 | arrows | D-pad |
-| `Esc` | menu |
-| `Tab` | view |
+| `Esc` or `P` | menu |
+| `Enter` / `Backspace` | in the game's menus: select / back |
+| `Z` / `X` | the triggers without a mouse: left / right |
 | `F1` | settings menu (key bindings are there too) |
 | `F3` | panel with the frame rate |
 | `F5` / `F6` | frame generation off / x2 (where it was started ready) |
 | `[` / `]` | mouse sensitivity down / up |
 | `F7` / `F8` | the base's own keys: let go of what the runner keeps in memory (`F7` with a long hitch) |
 
-These are the base's own controls (native mouse and keyboard); they were not tried in the game on
-this build. Driving: `W` throttle, `S` brake and reverse, `A` / `D` steer, `E` handbrake.
+From the build after 0.14 this is GTA V's PC layout by default. The actions are named after it;
+the layout was not tried in the game on this build yet. Driving: `W` throttle, `S` brake and
+reverse, `A` / `D` steer, `Space` handbrake, `E` horn, `F` get out, `C` look behind,
+`Shift` / `Ctrl` lean forward / back (bikes, boats).
 
 ## What to expect
 

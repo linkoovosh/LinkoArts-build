@@ -12,6 +12,12 @@ pub const VK_TAB: u8 = 0x09;
 pub const VK_RETURN: u8 = 0x0D;
 /// The Windows virtual key of Esc.
 pub const VK_ESCAPE: u8 = 0x1B;
+/// The Windows virtual key of the space bar.
+pub const VK_SPACE: u8 = 0x20;
+/// The Windows virtual key of the left Shift.
+pub const VK_LSHIFT: u8 = 0xA0;
+/// The Windows virtual key of the left Ctrl.
+pub const VK_LCONTROL: u8 = 0xA2;
 /// The Windows virtual key of the left arrow.
 pub const VK_LEFT: u8 = 0x25;
 /// The Windows virtual key of the up arrow.
@@ -67,25 +73,33 @@ pad_controls!(
 
 /// The virtual key that drives `control` on the keyboard's stand-in gamepad;
 /// README lists them.
+///
+/// LinkoArts build (from 0.15): the layout PC players know from GTA V, in place of the base's
+/// (Tab view, Enter A, Backspace B, X, Y, Q / E shoulders, F / H stick clicks, Z / C
+/// triggers): Shift sprints (A), Space jumps (X), R reloads (B), F gets in a vehicle (Y), Tab
+/// is the weapon wheel (left shoulder), Q takes cover (right shoulder), Ctrl is stealth (left
+/// stick), C looks behind (right stick), V changes the camera (view). Enter and Backspace
+/// still confirm and go back: `gameinput`'s table adds them. The triggers are the mouse's
+/// buttons; Z and X stand in for them without a mouse.
 #[must_use]
 pub const fn fallback_key(control: PadControl) -> u8 {
     match control {
         PadControl::Menu => VK_ESCAPE,
-        PadControl::View => VK_TAB,
-        PadControl::A => VK_RETURN,
-        PadControl::B => VK_BACK,
-        PadControl::X => b'X',
-        PadControl::Y => b'Y',
+        PadControl::View => b'V',
+        PadControl::A => VK_LSHIFT,
+        PadControl::B => b'R',
+        PadControl::X => VK_SPACE,
+        PadControl::Y => b'F',
         PadControl::Up => VK_UP,
         PadControl::Down => VK_DOWN,
         PadControl::Left => VK_LEFT,
         PadControl::Right => VK_RIGHT,
-        PadControl::LeftShoulder => b'Q',
-        PadControl::RightShoulder => b'E',
-        PadControl::LeftStick => b'F',
-        PadControl::RightStick => b'H',
+        PadControl::LeftShoulder => VK_TAB,
+        PadControl::RightShoulder => b'Q',
+        PadControl::LeftStick => VK_LCONTROL,
+        PadControl::RightStick => b'C',
         PadControl::LeftTrigger => b'Z',
-        PadControl::RightTrigger => b'C',
+        PadControl::RightTrigger => b'X',
         PadControl::LeftStickUp => b'W',
         PadControl::LeftStickDown => b'S',
         PadControl::LeftStickLeft => b'A',
