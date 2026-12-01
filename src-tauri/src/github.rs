@@ -73,6 +73,12 @@ fn fresh(at: u64, now: u64, max_age: Duration) -> bool {
 /// The repository's releases, as GitHub's JSON list, newest first. An answer no older than
 /// `max_age` is used as it is; else GitHub is asked, and if it does not answer, the last answer
 /// kept is used however old.
+/// The list of releases as it was last kept, however old, without asking GitHub: for what the
+/// window shows while no answer is waited for.
+pub(crate) fn kept_releases() -> Option<String> {
+    kept().map(|(_, body)| body)
+}
+
 pub(crate) fn releases(max_age: Duration) -> Result<String, String> {
     let last = kept();
     if let Some((at, body)) = &last {

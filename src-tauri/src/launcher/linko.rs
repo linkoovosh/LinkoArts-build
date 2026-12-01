@@ -827,8 +827,18 @@ fn remember(releases: &[ApiRelease]) {
     *VERSIONS.lock().unwrap() = tags;
 }
 
-/// The releases the player can choose among (empty until the list of releases was read).
+/// The releases the player can choose among: from the list read in this run, else from the one
+/// kept from an earlier look (empty when GitHub was never reached).
 pub(crate) fn versions() -> Vec<String> {
+    let known = VERSIONS.lock().unwrap().clone();
+    if !known.is_empty() {
+        return known;
+    }
+    if let Some(releases) = crate::github::kept_releases()
+        .and_then(|list| serde_json::from_str::<Vec<ApiRelease>>(&list).ok())
+    {
+        remember(&releases);
+    }
     VERSIONS.lock().unwrap().clone()
 }
 
