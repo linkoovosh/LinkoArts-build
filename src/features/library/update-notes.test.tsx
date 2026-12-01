@@ -95,7 +95,8 @@ it("retains loading and all existing error states", () => {
   }
 })
 
-it.each(["en", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR"])("renders merge controls and warnings in %s", (locale) => {
+// LinkoArts keeps two languages.
+it.each(["en", "ru"])("renders merge controls and warnings in %s", (locale) => {
   setLocale(locale)
   const html = render({ ...notes, commits: [commits[1]] })
   expect(html).toContain('type="checkbox"')
@@ -105,12 +106,11 @@ it.each(["en", "es", "fr", "ru", "zh-CN", "zh-TW", "hu", "pt-BR"])("renders merg
 
 
 it.each([
-  ["hu", 0, "Újdonságok (0 commit)"],
-  ["hu", 1, "Újdonságok (1 commit)"],
-  ["hu", 2, "Újdonságok (2 commit)"],
-  ["pt-BR", 0, "O que há de novo? (0 commit)"],
-  ["pt-BR", 1, "O que há de novo? (1 commit)"],
-  ["pt-BR", 2, "O que há de novo? (2 commits)"],
+  ["en", 1, "What's new? (1 commit)"],
+  ["en", 2, "What's new? (2 commits)"],
+  ["ru", 1, "Что нового? (1 коммит)"],
+  ["ru", 2, "Что нового? (2 коммита)"],
+  ["ru", 5, "Что нового? (5 коммитов)"],
 ])("uses %s plural rules for %s commits", (locale, count, expected) => {
   setLocale(String(locale))
   expect(t("library.overview.changes.count", { count })).toBe(expected)
