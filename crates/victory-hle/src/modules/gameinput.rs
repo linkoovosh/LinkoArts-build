@@ -4858,11 +4858,11 @@ mod tests {
         let r = current(hub, GAMEPAD_KIND, FALLBACK).unwrap();
         assert_eq!(
             pad(r),
+            // (GTA V's layout: Enter is still A, and C is the right stick's click, look behind.)
             PadState {
-                buttons: A,
+                buttons: A | RIGHT_STICK,
                 left_y: 1.0,
                 right_x: 1.0,
-                right_trigger: 1.0,
                 ..Default::default()
             }
         );
@@ -4911,10 +4911,10 @@ mod tests {
         let pad = fallback(&[at(0x11, b'Z'), at(0x1E, b'Q')]);
         assert_eq!((pad.left_x, pad.left_y, pad.left_trigger), (-1.0, 1.0, 0.0));
         // Its key marked W is in the bottom row, where the left trigger is; the one marked A is
-        // the left shoulder's.
+        // the right shoulder's (Q's place: cover in GTA V's layout).
         let pad = fallback(&[at(0x2C, b'W'), at(0x10, b'A')]);
         assert_eq!((pad.left_x, pad.left_y, pad.left_trigger), (0.0, 0.0, 1.0));
-        assert_eq!(pad.buttons, LEFT_SHOULDER);
+        assert_eq!(pad.buttons, RIGHT_SHOULDER);
         // A letter in none of the pad's places presses nothing (Dvorak's S, right of L).
         assert_eq!(fallback(&[at(0x27, b'S')]), PadState::default());
         // Keys that are no letters are the same on every layout.
