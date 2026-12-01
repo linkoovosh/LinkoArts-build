@@ -65,4 +65,4 @@ jobs:
 
       - name: The keyboard and gamepad tests
         if: always()
-        run: cargo test --locked -p victory-core -p victory-hle -p victory-game --lib -- pad gameinput mnk prompts
+        run: cargo test --locked --no-fail-fast -p victory-core -p victory-hle -p victory-game --lib -- pad gameinput mnk prompts
