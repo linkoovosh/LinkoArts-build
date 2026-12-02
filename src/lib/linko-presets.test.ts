@@ -1,0 +1,105 @@
+import { describe, expect, it } from "vitest"
+import { cardOf, framegenHere, notesFor, PRESETS, presetOf, suggestedPreset, withPreset } from "./linko-presets"
+import type { LinkoMode, SystemInfo } from "./types"
+
+const pc = (name: string, vram_gb: number | null, ram_gb: number | null, vendor: SystemInfo["gpus"][number]["vendor"] = "NVIDIA", over: Partial<SystemInfo> = {}): SystemInfo => ({
+  gpus: [{ name, vendor, vram_gb }],
+  ram_gb,
+  cpu: null,
+  cpu_cores: null,
+  ...over,
+})
+
+const base: LinkoMode = {
+  dlss: "balanced",
+  framegen: "off",
+  less_shadows: false,
+  fps_cap: 0,
+  panel: true,
+  mouse: false,
+  start_key: true,
+  skinning: false,
+  rays: false,
+}
+
+describe("presets", () => {
+  it("are told apart by their choices", () => {
+    const ids = PRESETS.map((p) => presetOf({ ...base, ...p.choices }))
+    expect(ids).toEqual(PRESETS.map((p) => p.id))
+  })
+
+  it("the launcher's default mode is the balanced set", () => {
+    expect(presetOf(base)).toBe("balanced")
+  })
+
+  it("a mode changed by hand is the player's own", () => {
+    expect(presetOf({ ...base, fps_cap: 30 })).toBeNull()
+    expect(presetOf({ ...base, dlss: "quality", less_shadows: true })).toBeNull()
+  })
+
+  it("keep the panel, the controls and the passes", () => {
+    const mine = { ...base, panel: false, mouse: true, start_key: false, rays: true }
+    const light = withPreset(mine, "light")
+    expect(light).toEqual({ ...mine, dlss: "performance", less_shadows: true })
+  })
+})
+
+describe("the card", () => {
+  it("reads an RTX card's series and class", () => {
+    expect(cardOf(pc("NVIDIA GeForce RTX 4060 Laptop GPU", 8, 32))).toMatchObject({ rtx: true, series: 40, tier: 60 })
+    expect(cardOf(pc("NVIDIA GeForce RTX 3080 Ti", 12, 32))).toMatchObject({ rtx: true, series: 30, tier: 80 })
+    expect(cardOf(pc("NVIDIA GeForce GTX 1660 SUPER", 6, 16))).toMatchObject({ rtx: false, series: null })
+  })
+
+  it("frame generation from RTX 40 on", () => {
+    expect(framegenHere(cardOf(pc("NVIDIA GeForce RTX 5060", 8, 32)))).toBe(true)
+    expect(framegenHere(cardOf(pc("NVIDIA GeForce RTX 3070", 8, 32)))).toBe(false)
+    expect(framegenHere(cardOf(pc("NVIDIA GeForce GTX 1080", 8, 32)))).toBe(false)
+    expect(framegenHere(null)).toBeNull()
+  })
+})
+
+describe("the suggested set", () => {
+  it("the author's PC: balanced", () => {
+    expect(suggestedPreset(pc("NVIDIA GeForce RTX 4060", 7.99, 31.2))).toBe("balanced")
+    expect(suggestedPreset(pc("NVIDIA GeForce RTX 3060", 12, 32))).toBe("balanced")
+  })
+
+  it("little video memory or RAM: light", () => {
+    expect(suggestedPreset(pc("NVIDIA GeForce RTX 2060", 6, 32))).toBe("light")
+    expect(suggestedPreset(pc("NVIDIA GeForce RTX 4060", 8, 15.9))).toBe("light")
+  })
+
+  it("12 GB and a 70 class or higher: quality", () => {
+    expect(suggestedPreset(pc("NVIDIA GeForce RTX 4070 SUPER", 12, 32))).toBe("quality")
+    expect(suggestedPreset(pc("NVIDIA GeForce RTX 3090", 24, 64))).toBe("quality")
+  })
+
+  it("no RTX, or not NVIDIA: without DLSS", () => {
+    expect(suggestedPreset(pc("NVIDIA GeForce GTX 1660", 6, 16))).toBe("nodlss")
+    expect(suggestedPreset(pc("AMD Radeon RX 7600", 8, 32, "AMD"))).toBe("nodlss")
+  })
+
+  it("nothing known: none", () => {
+    expect(suggestedPreset(null)).toBeNull()
+  })
+})
+
+describe("the notes", () => {
+  it("the author's PC: none", () => {
+    expect(notesFor(pc("NVIDIA GeForce RTX 4060", 8, 32, "NVIDIA", { commit_limit_gb: 60 }))).toEqual([])
+  })
+
+  it("an RTX 30 card with 16 GB", () => {
+    expect(notesFor(pc("NVIDIA GeForce RTX 3060", 12, 16))).toEqual(["noFramegen", "lowRam"])
+  })
+
+  it("a GTX with 6 GB, an AMD card", () => {
+    expect(notesFor(pc("NVIDIA GeForce GTX 1660", 6, 32))).toEqual(["noRtx", "lowVram"])
+    expect(notesFor(pc("AMD Radeon RX 6600", 8, 32, "AMD"))).toEqual(["noNvidia"])
+  })
+
+  it("24 GB with a small page file", () => {
+    expect(notesFor(pc("NVIDIA GeForce RTX 4060", 8, 24, "NVIDIA", { commit_limit_gb: 26 }))).toEqual(["smallPageFile"])
+  })
+})

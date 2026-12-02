@@ -1,0 +1,106 @@
+// LinkoArts build's ready-made sets of the Mode tab: which choices each sets, which one suits the
+// player's PC, and what the launcher can tell about that PC beforehand. The sets change only the
+// picture and speed choices (DLSS, frame generation, shadows, the cap); the panel, the controls and
+// the passes stay as the player has them.
+import { mainGpu } from "./compat"
+import type { LinkoMode, SystemInfo } from "./types"
+
+export type PresetId = "light" | "balanced" | "smooth" | "quality" | "nodlss"
+
+/** The choices a set makes. */
+export type PresetChoices = Pick<LinkoMode, "dlss" | "framegen" | "less_shadows" | "fps_cap">
+
+export interface Preset {
+  id: PresetId
+  choices: PresetChoices
+  /** Needs DLSS frame generation: RTX 40 and newer. */
+  framegen: boolean
+  /** Needs DLSS: an RTX card. */
+  dlss: boolean
+}
+
+/** In the order the tab shows them: from the lightest PC to the strongest, then without DLSS. */
+export const PRESETS: readonly Preset[] = [
+  { id: "light", choices: { dlss: "performance", framegen: "off", less_shadows: true, fps_cap: 0 }, framegen: false, dlss: true },
+  { id: "balanced", choices: { dlss: "balanced", framegen: "off", less_shadows: false, fps_cap: 0 }, framegen: false, dlss: true },
+  { id: "smooth", choices: { dlss: "balanced", framegen: "on", less_shadows: false, fps_cap: 0 }, framegen: true, dlss: true },
+  { id: "quality", choices: { dlss: "quality", framegen: "off", less_shadows: false, fps_cap: 0 }, framegen: false, dlss: true },
+  { id: "nodlss", choices: { dlss: "off", framegen: "off", less_shadows: true, fps_cap: 0 }, framegen: false, dlss: false },
+]
+
+/** The set `mode` is, or null when it was changed by hand (a set of the player's own). */
+export function presetOf(mode: LinkoMode): PresetId | null {
+  const same = (c: PresetChoices) =>
+    c.dlss === mode.dlss && c.framegen === mode.framegen && c.less_shadows === mode.less_shadows && c.fps_cap === mode.fps_cap
+  return PRESETS.find((p) => same(p.choices))?.id ?? null
+}
+
+/** `mode` with the set's choices put in. */
+export function withPreset(mode: LinkoMode, id: PresetId): LinkoMode {
+  const preset = PRESETS.find((p) => p.id === id)
+  return preset ? { ...mode, ...preset.choices } : mode
+}
+
+/** What the card's name tells: an RTX card's series (20, 30, 40, 50) and class (50, 60, 70, ...). */
+export interface Card {
+  name: string
+  nvidia: boolean
+  rtx: boolean
+  series: number | null
+  tier: number | null
+  vram_gb: number | null
+}
+
+export function cardOf(system: SystemInfo | null): Card | null {
+  const gpu = mainGpu(system)
+  if (!gpu) return null
+  const nvidia = gpu.vendor === "NVIDIA"
+  const number = /\bRTX\s*(\d{2})(\d{2})\b/i.exec(gpu.name)
+  return {
+    name: gpu.name,
+    nvidia,
+    rtx: nvidia && /\bRTX\b/i.test(gpu.name),
+    series: number ? Number(number[1]) : null,
+    tier: number ? Number(number[2]) : null,
+    vram_gb: gpu.vram_gb,
+  }
+}
+
+/** Whether DLSS frame generation runs on the card: RTX 40 and newer. Null when it is not known. */
+export function framegenHere(card: Card | null): boolean | null {
+  if (!card) return null
+  if (!card.rtx) return false
+  return card.series == null ? null : card.series >= 40
+}
+
+/**
+ * The set that suits the PC. A card that is not an RTX gets the set without DLSS; under 8 GB of
+ * video memory or 24 GB of RAM the light set; 12 GB and an xx70 class or higher the quality set;
+ * the rest the build's own default. Frame generation is never picked for the player: it is a taste.
+ * Null when nothing is known about the PC.
+ */
+export function suggestedPreset(system: SystemInfo | null): PresetId | null {
+  const card = cardOf(system)
+  if (!card) return null
+  if (!card.rtx) return "nodlss"
+  // Windows rounds: 8 GB reads as 7.9-8.0, 32 GB of RAM as 31-32.
+  if ((card.vram_gb != null && card.vram_gb < 7.5) || (system?.ram_gb != null && system.ram_gb < 24)) return "light"
+  if (card.vram_gb != null && card.vram_gb >= 11.5 && (card.tier ?? 0) >= 70) return "quality"
+  return "balanced"
+}
+
+export type Note = "noNvidia" | "noRtx" | "noFramegen" | "lowVram" | "lowRam" | "smallPageFile"
+
+/** What is worth saying about the PC before a start, in the order it matters. */
+export function notesFor(system: SystemInfo | null): Note[] {
+  const card = cardOf(system)
+  const notes: Note[] = []
+  if (card && !card.nvidia) notes.push("noNvidia")
+  else if (card && !card.rtx) notes.push("noRtx")
+  else if (framegenHere(card) === false) notes.push("noFramegen")
+  if (card?.vram_gb != null && card.vram_gb < 7.5) notes.push("lowVram")
+  if (system?.ram_gb != null && system.ram_gb < 24) notes.push("lowRam")
+  // The game with the build commits 17-22 GB; with the system and the launcher about 26 GB is needed.
+  else if (system?.commit_limit_gb != null && system.commit_limit_gb < 28) notes.push("smallPageFile")
+  return notes
+}

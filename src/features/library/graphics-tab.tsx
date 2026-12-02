@@ -1,4 +1,5 @@
-import { AlertTriangle } from "lucide-react"
+import { AlertTriangle, Cpu } from "lucide-react"
+import { useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
@@ -6,7 +7,10 @@ import { Select } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
+import { withSpec } from "@/lib/compat"
+import { cardOf, framegenHere, notesFor, PRESETS, type PresetId, presetOf, suggestedPreset, withPreset } from "@/lib/linko-presets"
 import type { LinkoMode, Project } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 /** The frame caps offered: none, the game's own 30, and 60. */
 const CAPS = [0, 30, 60] as const
@@ -36,6 +40,11 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
   return (
     <div className="max-w-[760px] space-y-8">
       <p className="text-secondary text-fg-3">{t("linko.mode.applies")}</p>
+      <Presets mode={mode} onPick={(id) => void run({ type: "set_linko_mode", mode: withPreset(mode, id) })} />
+      <div className="px-1">
+        <h3 className="text-body font-semibold text-fg">{t("linko.mode.presets.fine")}</h3>
+        <p className="mt-0.5 text-secondary text-fg-3">{t("linko.mode.presets.fineHint")}</p>
+      </div>
       <Group title={t("linko.mode.dlss.title")} description={t("linko.mode.dlss.description")}>
         {!ready && (
           <div className="flex items-center gap-3 px-4 py-3">
@@ -109,5 +118,108 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
         </Row>
       </Group>
     </div>
+  )
+}
+
+/** "8 GB", rounded as Windows shows it; the unknown word when not known. */
+function useGb() {
+  const t = useT()
+  return (gb: number | null | undefined) => (gb == null ? t("linko.mode.presets.unknownSize") : t("linko.mode.presets.gb", { n: String(Math.round(gb)) }))
+}
+
+/**
+ * The ready-made sets: the player's PC as the launcher found it, what is worth knowing about it,
+ * and one card per set with whom it is for, what it does and what to expect. The set that suits
+ * the PC is marked; frame generation's set is shut on cards without it.
+ */
+function Presets({ mode, onPick }: { mode: LinkoMode; onPick(id: PresetId): void }) {
+  const t = useT()
+  const gb = useGb()
+  const detected = useStore((s) => s.snap?.system ?? null)
+  const spec = useStore((s) => s.snap?.settings)
+  const system = useMemo(() => withSpec(detected, spec), [detected, spec])
+  const card = cardOf(system)
+  const suggested = suggestedPreset(system)
+  const notes = notesFor(system)
+  const current = presetOf(mode)
+  const noFramegen = framegenHere(card) === false
+  const note = (key: (typeof notes)[number]) =>
+    ({
+      noNvidia: t("linko.mode.presets.notes.noNvidia"),
+      noRtx: t("linko.mode.presets.notes.noRtx"),
+      noFramegen: t("linko.mode.presets.notes.noFramegen"),
+      lowVram: t("linko.mode.presets.notes.lowVram"),
+      lowRam: t("linko.mode.presets.notes.lowRam", { ram: gb(system?.ram_gb) }),
+      smallPageFile: t("linko.mode.presets.notes.smallPageFile", { commit: gb(system?.commit_limit_gb) }),
+    })[key]
+  const texts = (id: PresetId) =>
+    ({
+      light: [t("linko.mode.presets.light.title"), t("linko.mode.presets.light.who"), t("linko.mode.presets.light.what"), t("linko.mode.presets.light.expect")],
+      balanced: [t("linko.mode.presets.balanced.title"), t("linko.mode.presets.balanced.who"), t("linko.mode.presets.balanced.what"), t("linko.mode.presets.balanced.expect")],
+      smooth: [t("linko.mode.presets.smooth.title"), t("linko.mode.presets.smooth.who"), t("linko.mode.presets.smooth.what"), t("linko.mode.presets.smooth.expect")],
+      quality: [t("linko.mode.presets.quality.title"), t("linko.mode.presets.quality.who"), t("linko.mode.presets.quality.what"), t("linko.mode.presets.quality.expect")],
+      nodlss: [t("linko.mode.presets.nodlss.title"), t("linko.mode.presets.nodlss.who"), t("linko.mode.presets.nodlss.what"), t("linko.mode.presets.nodlss.expect")],
+    })[id]
+  return (
+    <section className="space-y-3">
+      <div className="px-1">
+        <h3 className="text-body font-semibold text-fg">{t("linko.mode.presets.title")}</h3>
+        <p className="mt-0.5 text-secondary text-fg-3">{t("linko.mode.presets.description")}</p>
+      </div>
+      <div className="flex items-start gap-3 rounded-lg border border-line bg-fill-1 px-4 py-3">
+        <Cpu className="mt-0.5 size-4 shrink-0 text-fg-3" />
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="text-secondary text-fg-2">
+            <span className="font-medium text-fg">{t("linko.mode.presets.yourPc")}: </span>
+            {t("linko.mode.presets.pcLine", { gpu: card?.name || t("linko.mode.presets.unknownGpu"), vram: gb(card?.vram_gb), ram: gb(system?.ram_gb) })}
+          </p>
+          {notes.map((key) => (
+            <p key={key} className="flex items-start gap-2 text-secondary text-fg-2">
+              <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />
+              <span>{note(key)}</span>
+            </p>
+          ))}
+        </div>
+      </div>
+      {current === null && <p className="px-1 text-secondary text-fg-3">{t("linko.mode.presets.own")}</p>}
+      <div role="radiogroup" aria-label={t("linko.mode.presets.title")} className="grid gap-2 sm:grid-cols-2">
+        {PRESETS.map((preset) => {
+          const [title, who, what, expect] = texts(preset.id)
+          const selected = current === preset.id
+          const shut = preset.framegen && noFramegen
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              disabled={shut}
+              onClick={() => onPick(preset.id)}
+              className={cn(
+                "flex flex-col gap-2 rounded-lg border px-4 py-3 text-left transition-colors duration-150",
+                selected ? "border-accent/50 bg-accent-soft" : "border-line bg-fill-1",
+                shut ? "cursor-not-allowed opacity-50" : !selected && "cursor-pointer hover:bg-fill-2",
+              )}
+            >
+              <span className="flex items-center gap-2.5">
+                <span className={cn("grid size-4 shrink-0 place-items-center rounded-full border", selected ? "border-accent bg-accent" : "border-fg-4")}>
+                  {selected && <span className="size-1.5 rounded-full bg-white" />}
+                </span>
+                <span className="min-w-0 flex-1 text-body font-medium text-fg">{title}</span>
+                {suggested === preset.id && (
+                  <span className="shrink-0 rounded-full bg-fill-3 px-2 py-0.5 text-caption font-medium text-ok">{t("linko.mode.presets.suggested")}</span>
+                )}
+              </span>
+              <span className="space-y-1 text-secondary">
+                <span className="block text-fg-2"><span className="text-fg-3">{t("linko.mode.presets.who")}: </span>{who}</span>
+                <span className="block text-fg-2"><span className="text-fg-3">{t("linko.mode.presets.what")}: </span>{what}</span>
+                <span className="block text-fg-3"><span>{t("linko.mode.presets.expect")}: </span>{expect}</span>
+                {shut && <span className="block text-warn">{t("linko.mode.presets.unavailable")}</span>}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </section>
   )
 }
