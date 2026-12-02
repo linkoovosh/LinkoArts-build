@@ -204,6 +204,9 @@ pub(crate) struct Saved {
     pub(crate) language: Option<String>,
     /// How LinkoArts build is started: DLSS, frame generation and the build's other switches.
     linko_mode: linko::Mode,
+    /// LinkoArts build's keys the player moved, by control (controller_keys.rs
+    /// `LINKO_CONTROLS`); absent: the build's own. Used only while its runner is in front.
+    linko_keys: std::collections::BTreeMap<String, u16>,
 }
 
 impl Saved {
@@ -1849,6 +1852,7 @@ impl App {
 
     pub(crate) fn new(ctx: Ctx, mut saved: Saved) -> App {
         crate::controller_keys::configure(saved.controller_keys_on, &saved.controller_key_bindings);
+        crate::controller_keys::configure_linko(&saved.linko_keys, &linko::runner_file_name());
         if saved.render_scale <= 0.0 {
             saved.render_scale = 0.5;
         }

@@ -158,6 +158,23 @@ pub(crate) struct Mode {
     /// The passes the build leaves out, put back (`-Skinning`, `-Rays`): slower.
     pub skinning: bool,
     pub rays: bool,
+    /// The mouse's camera speed in percent of the runner's own (`VICTORY_MOUSE_SENS`, 0.06 at 100).
+    pub mouse_sens: u32,
+    /// Up and down of the mouse turned over (`VICTORY_MOUSE_INVERT_Y=1`).
+    pub mouse_invert_y: bool,
+    /// The least push on the camera once the mouse moves, in percent (`VICTORY_MOUSE_FLOOR`,
+    /// the runner's own 25): lower aims finer at slow moves, higher turns sooner.
+    pub mouse_floor: u32,
+}
+
+/// The runner's own mouse speed and least push (gameinput.rs `LookConfig`).
+const MOUSE_SENS: f64 = 0.06;
+const MOUSE_FLOOR: u32 = 25;
+
+/// A number as the runner reads it, without a tail of float noise ("0.075", not "0.07500000000000001").
+fn short(value: f64) -> String {
+    let text = format!("{value:.5}");
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 impl Default for Mode {
@@ -172,6 +189,9 @@ impl Default for Mode {
             start_key: true,
             skinning: false,
             rays: false,
+            mouse_sens: 100,
+            mouse_invert_y: false,
+            mouse_floor: MOUSE_FLOOR,
         }
     }
 }
@@ -180,6 +200,8 @@ impl Mode {
     /// The mode with a cap the runner can take (`play.ps1` accepts 0 to 1000).
     pub(crate) fn checked(mut self) -> Mode {
         self.fps_cap = self.fps_cap.min(1000);
+        self.mouse_sens = self.mouse_sens.clamp(10, 500);
+        self.mouse_floor = self.mouse_floor.min(90);
         self
     }
 }
@@ -503,6 +525,23 @@ impl Manifest {
                 settings.remove(name);
             }
         }
+        // The mouse, from the launcher's settings: only what differs from the runner's own.
+        let mode = mode.checked();
+        if mode.mouse_sens != 100 {
+            settings.insert(
+                "VICTORY_MOUSE_SENS".into(),
+                short(MOUSE_SENS * f64::from(mode.mouse_sens) / 100.0),
+            );
+        }
+        if mode.mouse_invert_y {
+            settings.insert("VICTORY_MOUSE_INVERT_Y".into(), "1".into());
+        }
+        if mode.mouse_floor != MOUSE_FLOOR {
+            settings.insert(
+                "VICTORY_MOUSE_FLOOR".into(),
+                short(f64::from(mode.mouse_floor) / 100.0),
+            );
+        }
         settings
     }
 }
@@ -520,6 +559,15 @@ pub(crate) fn package_dir() -> PathBuf {
 /// The table of the installed build (of build 0.10 while none is installed).
 fn manifest() -> Result<Manifest, String> {
     Manifest::of_package(&package_dir())
+}
+
+/// The runner's program name in lower case ("linkoarts-vi.exe"): the window LinkoArts build's
+/// own keys are for.
+pub(crate) fn runner_file_name() -> String {
+    runner_exe()
+        .file_name()
+        .map(|name| name.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 /// The runner of the installed build; where it would be when the table cannot be read.
@@ -1262,6 +1310,34 @@ mod tests {
         }
         check(&current);
         assert_eq!(cases, 264);
+    }
+
+    #[test]
+    fn the_mouse_is_set_only_where_it_differs() {
+        let manifest = Manifest::builtin();
+        let own = manifest.settings(&Mode::default(), None);
+        assert!(!own.contains_key("VICTORY_MOUSE_SENS"));
+        assert!(!own.contains_key("VICTORY_MOUSE_INVERT_Y"));
+        assert!(!own.contains_key("VICTORY_MOUSE_FLOOR"));
+        let mine = manifest.settings(
+            &Mode {
+                mouse_sens: 125,
+                mouse_invert_y: true,
+                mouse_floor: 15,
+                ..Mode::default()
+            },
+            None,
+        );
+        assert_eq!(mine["VICTORY_MOUSE_SENS"], "0.075");
+        assert_eq!(mine["VICTORY_MOUSE_INVERT_Y"], "1");
+        assert_eq!(mine["VICTORY_MOUSE_FLOOR"], "0.15");
+        let wild = Mode {
+            mouse_sens: 0,
+            mouse_floor: 400,
+            ..Mode::default()
+        }
+        .checked();
+        assert_eq!((wild.mouse_sens, wild.mouse_floor), (10, 90));
     }
 
     #[test]

@@ -55,7 +55,8 @@ const state = {
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Game",
   job: (mode === "job" ? { repo: REPO, stage: "Downloading LinkoArts build" } : null) as null | { repo: string; stage: string; stoppable?: boolean },
   log: mode === "job" ? ["== Downloading LinkoArts build", "release v0.10 of linkoovosh/LinkoArts-build: LinkoArts-build.zip, 7253469 bytes", "downloaded 1.8 of 6.9 MB"] : ([] as string[]),
-  linko: { dlss: "balanced", framegen: "off", less_shadows: false, fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false } as LinkoMode,
+  linko: { dlss: "balanced", framegen: "off", less_shadows: false, fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false, mouse_sens: 100, mouse_invert_y: false, mouse_floor: 25 } as LinkoMode,
+  linkoKeys: {} as Record<string, number>,
   nvidia: mode !== "nonvidia" && mode !== "fresh",
   nvidiaBusy: false,
   wanted: null as string | null,
@@ -170,6 +171,15 @@ function other(): Project {
 
 const NO_RUNNER: MacRunner = { kind: "none", bottle: "", wine: "", prefix: "", metalfx: false, streamline_dir: "", problem: null, crossover: false, bottles: [], found_wine: null, streamline_ok: false }
 
+/** LinkoArts build's controls and their own keys (controller_keys.rs LINKO_CONTROLS). */
+const LINKO_DEFAULTS: [string, number][] = [
+  ["forward", 0x57], ["back", 0x53], ["left", 0x41], ["right", 0x44], ["sprint", 0xa0], ["jump", 0x20],
+  ["stealth", 0xa2], ["cover", 0x51], ["action", 0x45], ["vehicle", 0x46], ["reload", 0x52], ["aim", 0x5a],
+  ["fire", 0x58], ["weapon_wheel", 0x09], ["look_back", 0x43], ["map", 0x56], ["pause", 0x1b],
+  ["dpad_up", 0x26], ["dpad_down", 0x28], ["dpad_left", 0x25], ["dpad_right", 0x27],
+  ["camera_up", 0x49], ["camera_down", 0x4b], ["camera_left", 0x4a], ["camera_right", 0x4c],
+]
+
 const system: Snapshot["system"] = {
   gpus: [{ name: "NVIDIA GeForce RTX 4060", vendor: "NVIDIA", vram_gb: 8 }],
   ram_gb: 32,
@@ -227,6 +237,10 @@ function snapshot(): Snapshot {
       save_protection: state.saveProtection,
       agent_access: false,
       controller_keys: { on: false, controls: [] },
+      linko_keys: {
+        exe: "linkoarts-vi.exe",
+        controls: LINKO_DEFAULTS.map(([id, default_key]) => ({ id, label: id, default_key, key: state.linkoKeys[id] ?? default_key })),
+      },
       acknowledged: state.acknowledged,
       trusted: state.trusted,
       language: state.language,
@@ -345,6 +359,21 @@ async function act(a: Action): Promise<unknown> {
     case "delete_save":
       state.checkpoints = state.checkpoints.filter((title) => `checkpoint-${title}` !== a.path)
       state.earlier = state.earlier.filter((_, i) => `earlier-${i}` !== a.path)
+      break
+    case "set_linko_key": {
+      // As controller_keys.rs set_linko_key: a control that had the key takes the old one.
+      const keyOf = (id: string) => state.linkoKeys[id] ?? LINKO_DEFAULTS.find(([c]) => c === id)![1]
+      const own = LINKO_DEFAULTS.find(([c]) => c === a.control)![1]
+      const key = a.key ?? own
+      const old = keyOf(a.control)
+      const other = LINKO_DEFAULTS.find(([c]) => c !== a.control && keyOf(c) === key)
+      if (other) state.linkoKeys[other[0]] = old
+      state.linkoKeys[a.control] = key
+      for (const [c, d] of LINKO_DEFAULTS) if (state.linkoKeys[c] === d) delete state.linkoKeys[c]
+      break
+    }
+    case "set_linko_keys":
+      state.linkoKeys = { ...a.keys }
       break
     case "set_linko_mode":
       state.linko = a.mode

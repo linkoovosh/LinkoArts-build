@@ -8,6 +8,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
 import { GraphicsGroups } from "@/features/library/generic-graphics-tab"
 import { ControllerKeysGroup } from "@/features/settings/controller-keys"
+import { LinkoControls } from "@/features/settings/linko-controls"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
 import { openUrl, pickFile, pickFolder } from "@/lib/api"
@@ -104,6 +105,8 @@ export function SettingsView() {
                 <Switch checked={s.warm_before_play} onCheckedChange={(v) => void run({ type: "set_settings", patch: { warm_before_play: v } })} aria-label={t("settings.shaders.warm")} />
               </Row>
             </Group>
+
+            <LinkoControls />
 
             <Group title={t("settings.storage.title")}>
               <Row label={t("settings.storage.installFolder")} hint={<span className="font-mono break-all" data-selectable>{s.workspace}</span>}>

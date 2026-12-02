@@ -20,6 +20,9 @@ const base: LinkoMode = {
   start_key: true,
   skinning: false,
   rays: false,
+  mouse_sens: 100,
+  mouse_invert_y: false,
+  mouse_floor: 25,
 }
 
 describe("presets", () => {

@@ -6,6 +6,22 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.0
+
+### New
+- **Ready-made sets on the Mode tab of LinkoArts build**, for PCs of different strength: *Light PC* (DLSS Performance, fewer shadows), *Mid PC, as the author's* (the build's default), *Smooth: frame generation* (RTX 40 and RTX 50 only), *Strong PC: picture* (DLSS Quality) and *Without DLSS*. Each card says whom it is for, what it does and what to expect. Above them the tab shows the PC as the launcher found it (card, video memory, RAM), marks the set that suits it, and warns about a card that is not NVIDIA or not RTX, frame generation before RTX 40, under 8 GB of video memory, under 24 GB of RAM and a small page file. The switches below stay as they were, under *Fine tuning*; changing one makes a set of your own.
+- **Controls of LinkoArts build in Settings**: four ready-made layouts (*Standard*, *ESDF*, *Arrows and number pad* for the mouse in the left hand, *Stealth on C*) and every one of the build's 25 keyboard actions with its own key, named by what it does on foot and at the wheel. A key chosen for an action is pressed in the window; a key another action had swaps with it, so no key does two things. The mouse: camera speed (50-300 %), response to slow movement, up and down inverted. All of it is for LinkoArts build only: the keys are moved while its runner (`LinkoArts-VI.exe`) is in front, the mouse settings go into its start, other builds are not touched.
+
+### Fixed
+- The keyboard keys of *Settings* never worked with LinkoArts build: they looked for a window of `victory.exe`, and the build's runner is `LinkoArts-VI.exe`. Its own controls above replace them for it.
+
+### Known problems
+- The launcher moves the keys while the game runs: keep it open. The mouse buttons are not moved here.
+- **Windows Defender** removed the downloaded update of 0.1.3 and 0.1.4 on the author's PC as `Trojan:Win32/Bearfoos.A!ml`, a verdict of its machine-learning check on an unsigned program. The file is built by GitHub Actions from this branch and its SHA-256 is in the release; it is not signed. If the update fails with "os error 225", that is the cause.
+
+### Not checked yet
+- GitHub built this version and ran its tests; both new parts were looked at in the window's browser preview with a stand-in launcher. Moved keys were not tried in the game, and the hardware a set suits is judged from the card's name and memory, not from measurements on those PCs: frame rates are given only for the RTX 4060 they were measured on.
+
 ## 0.3.2
 
 ### Fixed

@@ -296,6 +296,17 @@ pub(crate) enum Action {
     SetLinkoMode {
         mode: linko::Mode,
     },
+    /// Gives a control of LinkoArts build another key (`key` None: its own again); a control
+    /// that had the key takes the old one.
+    SetLinkoKey {
+        control: String,
+        key: Option<u16>,
+    },
+    /// A whole layout of LinkoArts build's keys (a ready-made one): control id to key; a
+    /// control left out keeps the build's own.
+    SetLinkoKeys {
+        keys: std::collections::BTreeMap<String, u16>,
+    },
     /// Which release of LinkoArts build Install and Update take: a tag, or none for the newest.
     SetLinkoVersion {
         tag: Option<String>,
@@ -1119,6 +1130,24 @@ impl App {
             }
             Action::SetLinkoMode { mode } => {
                 self.saved.linko_mode = mode.checked();
+                Value::Null
+            }
+            Action::SetLinkoKey { control, key } => {
+                let mut keys = self.saved.linko_keys.clone();
+                crate::controller_keys::set_linko_key(&mut keys, &control, key)?;
+                self.saved.linko_keys = keys;
+                crate::controller_keys::configure_linko(
+                    &self.saved.linko_keys,
+                    &linko::runner_file_name(),
+                );
+                Value::Null
+            }
+            Action::SetLinkoKeys { keys } => {
+                self.saved.linko_keys = crate::controller_keys::linko_layout(&keys)?;
+                crate::controller_keys::configure_linko(
+                    &self.saved.linko_keys,
+                    &linko::runner_file_name(),
+                );
                 Value::Null
             }
             Action::SetLinkoVersion { tag } => {

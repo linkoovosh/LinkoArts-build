@@ -63,6 +63,19 @@ export interface LinkoMode {
   /** Passes the build leaves out, put back: slower. */
   skinning: boolean
   rays: boolean
+  /** The mouse's camera speed in percent of the runner's own (100). */
+  mouse_sens: number
+  /** Up and down of the mouse turned over. */
+  mouse_invert_y: boolean
+  /** The least push on the camera once the mouse moves, in percent (the runner's own: 25). */
+  mouse_floor: number
+}
+
+/** LinkoArts build's keys (src-tauri/src/controller_keys.rs `LINKO_CONTROLS`), used only while its runner is in front. */
+export interface LinkoKeys {
+  /** The runner's program name ("linkoarts-vi.exe"). */
+  exe: string
+  controls: ControllerControl[]
 }
 
 /** The player's PC, as the launcher found it (src-tauri/src/system.rs). */
@@ -237,6 +250,8 @@ export interface Snapshot {
     language: string | null
     /** Off by default: the keyboard drives the game's controller controls while victory.exe is in front. */
     controller_keys: ControllerKeys
+    /** LinkoArts build's own keys. */
+    linko_keys: LinkoKeys
   }
   files: {
     chosen: boolean
@@ -469,6 +484,8 @@ export type Action =
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
   | { type: "set_linko_mode"; mode: LinkoMode }
+  | { type: "set_linko_key"; control: string; key: number | null }
+  | { type: "set_linko_keys"; keys: Record<string, number> }
   | { type: "set_linko_version"; tag: string | null }
   | { type: "use_save"; repo: string; path: string }
 

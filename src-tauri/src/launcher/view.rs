@@ -67,6 +67,29 @@ struct ListView {
     items: Vec<ProjectView>,
 }
 
+/// LinkoArts build's keys: every control with its key, and the program they are used for.
+fn linko_keys_view(saved: &super::Saved) -> LinkoKeysView {
+    LinkoKeysView {
+        exe: super::linko::runner_file_name(),
+        controls: crate::controller_keys::LINKO_CONTROLS
+            .iter()
+            .map(|control| ControlView {
+                id: control.id,
+                label: control.label,
+                default_key: control.default_key,
+                key: crate::controller_keys::key_of(&saved.linko_keys, control),
+            })
+            .collect(),
+    }
+}
+
+#[derive(Serialize)]
+pub(crate) struct LinkoKeysView {
+    /// The runner's program name: the keys are used only while it is in front.
+    exe: String,
+    controls: Vec<ControlView>,
+}
+
 /// The keyboard-as-controller settings: on or off, and every control with its key.
 #[derive(Serialize)]
 pub(crate) struct ControllerKeysView {
@@ -254,6 +277,7 @@ struct SettingsView {
     save_protection: bool,
     agent_access: bool,
     controller_keys: ControllerKeysView,
+    linko_keys: LinkoKeysView,
     acknowledged: Vec<String>,
     /// Projects (repo) the player said they trust before their first install.
     trusted: Vec<String>,
@@ -463,6 +487,7 @@ impl App {
                 save_protection: self.saved.save_protection,
                 agent_access: self.saved.agent_access,
                 controller_keys: controller_keys_view(&self.saved),
+                linko_keys: linko_keys_view(&self.saved),
                 acknowledged: self.saved.acknowledged.clone(),
                 trusted: self.saved.trusted.clone(),
                 language: self.saved.language.clone(),
