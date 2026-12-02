@@ -6,6 +6,17 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.3.2
+
+### Fixed
+- **A chosen older version is no longer called an update.** After a version of LinkoArts build was chosen on the *Changes* tab, the build's page said "A new build is out" and offered "Update now", also when the chosen version was older than the installed one. It says "Another version is chosen" and "Install it" now.
+
+### Known problems
+- **Windows Defender** removed the downloaded update of 0.1.3 and 0.1.4 on the author's PC as `Trojan:Win32/Bearfoos.A!ml`, a verdict of its machine-learning check on an unsigned program. The file is built by GitHub Actions from this branch and its SHA-256 is in the release; it is not signed. If the update fails with "os error 225", that is the cause.
+
+### Not checked yet
+- GitHub built this version and ran its tests. The window was not opened on the author's PC: the two new texts were not seen in it, and installing an older release through the launcher is still untried.
+
 ## 0.3.1
 
 ### New

@@ -15,6 +15,8 @@ import { cn } from "@/lib/utils"
 
 export function OverviewTab({ project: p }: { project: Project }) {
   const t = useT()
+  // LinkoArts: a release the player chose on the Changes tab is not "a new build".
+  const chosen = useStore((s) => p.kind === "release" && !!s.snap?.linko.wanted && s.snap.linko.wanted === p.update)
   const screenshot = useStore((s) => s.screenshot)
   const busy = useStore((s) => s.snap?.job.running) || !!p.build_job?.running
   const alias = useAlias()(p)
@@ -28,7 +30,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
               <RefreshCw className="mt-1 size-4 shrink-0 text-warn" aria-hidden />
               <div className="flex min-w-0 flex-1 flex-wrap items-start gap-3">
                 <div className="min-w-36 flex-1">
-                  <p className="text-body font-medium text-fg">{t("library.overview.newBuild")}</p>
+                  <p className="text-body font-medium text-fg">{t(chosen ? "library.overview.chosenBuild" : "library.overview.newBuild")}</p>
                   <p className="text-caption text-fg-3">
                     {screenshot
                       ? t("library.overview.versionHidden")
@@ -39,7 +41,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Button size="sm" variant="ghost" onClick={() => void run({ type: "later", repo: p.repo, remote: p.update! })}>{t("common.later")}</Button>
-                  <UpdateButton repo={p.repo} size="sm" variant="primary" disabled={busy}>{t("library.overview.updateNow")}</UpdateButton>
+                  <UpdateButton repo={p.repo} size="sm" variant="primary" disabled={busy}>{t(chosen ? "library.overview.installChosen" : "library.overview.updateNow")}</UpdateButton>
                 </div>
               </div>
             </div>

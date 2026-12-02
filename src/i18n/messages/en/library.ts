@@ -119,6 +119,8 @@ export default {
       "error": "Could not load changes. Try again in 15 minutes."
     },
     newBuild: "A new build is out",
+    chosenBuild: "Another version is chosen",
+    installChosen: "Install it",
     versionHidden: "Version hidden",
     newVersion: "Version {version} · you have {current}",
     newVersionOlder: "Version {version} · you have an older one",

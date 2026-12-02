@@ -119,6 +119,8 @@ export default {
       "error": "Не удалось загрузить изменения. Повторите через 15 минут."
     },
     newBuild: "Вышла новая сборка",
+    chosenBuild: "Выбрана другая версия билда",
+    installChosen: "Установить её",
     versionHidden: "Версия скрыта",
     newVersion: "Версия {version} · у вас {current}",
     newVersionOlder: "Версия {version} · у вас более старая",
