@@ -185,7 +185,8 @@ pub enum Step {
     Swallow,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
+/// The generic table's [`translate_in`] (the hook picks the table itself).
+#[cfg(test)]
 pub fn translate(bindings: &BTreeMap<String, u16>, pressed: u16) -> Step {
     translate_in(CONTROLS, bindings, pressed)
 }
