@@ -10535,6 +10535,9 @@ impl Host {
         batch.fill();
         next("submit: the last refreshes");
         batch.flush();
+        if crate::descriptor::host::show_uploaded() {
+            crate::descriptor::host::check_shown_early(this_submission);
+        }
         crate::watch::ask_once_end();
         split.part(2);
         next("submit: snapshots");
@@ -12095,6 +12098,9 @@ impl HostList {
             // with (back to its real state if the list does not use it).
             for (upload, first_upload) in &uploads {
                 let copy = &upload.copy;
+                if crate::descriptor::host::show_uploaded() {
+                    copy.uploaded_in.fetch_min(submission, Ordering::AcqRel);
+                }
                 let key = std::sync::Arc::as_ptr(copy) as usize;
                 // A texture cut from a block may lie where another did: what the
                 // card holds of that one is done with before the first upload
@@ -16460,6 +16466,9 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         self.each.add(&self.intervals);
         frame_times_line(&mut self.intervals);
+        if crate::descriptor::host::show_uploaded() {
+            crate::descriptor::host::log_shown_early();
+        }
         {
             // The placement ledger, every 5 seconds (see docs/memory-separation.md).
             static LAST_PLACEMENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -17040,7 +17049,7 @@ impl Meter {
         // LinkoArts: the window is named after this build and its number, not after the
         // title's own caption and the base (asked for on 2026-12-01). The number is the
         // build's, as in `linkoarts/linkoarts.json`: both change together at a release.
-        const BUILD_CAPTION: &str = "LinkoArts | v0.15";
+        const BUILD_CAPTION: &str = "LinkoArts | v0.16";
         // With frame generation showing more frames than are rendered, both rates.
         let text = match crate::streamline::shown_per_frame() {
             1 => format!("{BUILD_CAPTION} | {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"),

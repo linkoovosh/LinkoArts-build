@@ -3719,7 +3719,12 @@ mod host {
     impl Source for Host {
         fn mouse(&mut self) -> Option<MouseState> {
             let menu_open = victory_gpu::SETTINGS_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed);
-            let delta = crate::modules::lifecycle::captured_mouse_delta(menu_open)?;
+            let look = look_delta();
+            let delta = match crate::modules::lifecycle::captured_mouse_delta(menu_open) {
+                Some((dx, dy)) => (dx + look.0, dy + look.1),
+                None if look != (0, 0) => look,
+                None => return None,
+            };
             let buttons = if menu_open {
                 0
             } else {
@@ -4057,6 +4062,10 @@ mod host {
             "Down" => 0x28,
             "Left" => 0x25,
             "Right" => 0x27,
+            "Space" => 0x20,
+            "Shift" => 0x10,
+            "LShift" => 0xA0,
+            "Ctrl" => 0x11,
             k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphanumeric() => k.as_bytes()[0].to_ascii_uppercase(),
             _ => return None,
         })
@@ -4127,6 +4136,49 @@ mod host {
         vk: u8,
     }
 
+    /// A turn of the camera [`live`] makes: mouse motion at `rate` counts a
+    /// second from `from` to `until`, `done` of it given so far.
+    struct LiveLook {
+        from: Instant,
+        until: Instant,
+        rate: (f64, f64),
+        done: (i64, i64),
+    }
+
+    /// A `VICTORY_KEYS_FILE` line `Look <dx a second> <dy a second> <seconds>
+    /// [<after s>]`: the mouse moved that way for that long, so that a route can
+    /// turn the camera as a player does.
+    fn live_look_line(line: &str, read: Instant) -> Option<LiveLook> {
+        let mut words = line.split_whitespace();
+        if !words.next()?.eq_ignore_ascii_case("look") {
+            return None;
+        }
+        let mut number = || words.next().and_then(|w| w.parse::<f64>().ok()).filter(|n| n.is_finite());
+        let (dx, dy) = (number()?, number()?);
+        let span = Duration::try_from_secs_f64(number()?.clamp(0.0, 60.0)).ok()?;
+        let after = number().and_then(|s| Duration::try_from_secs_f64(s.clamp(0.0, 600.0)).ok()).unwrap_or_default();
+        let from = read + after;
+        Some(LiveLook { from, until: from + span, rate: (dx, dy), done: (0, 0) })
+    }
+
+    static LOOKS: std::sync::Mutex<Vec<LiveLook>> = std::sync::Mutex::new(Vec::new());
+
+    /// The mouse motion the file's `Look` lines owe since the last ask.
+    fn look_delta() -> (i64, i64) {
+        let now = Instant::now();
+        let mut looks = LOOKS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut delta = (0, 0);
+        for look in looks.iter_mut().filter(|l| l.from <= now) {
+            let t = (now.min(look.until) - look.from).as_secs_f64();
+            let owed = ((look.rate.0 * t) as i64, (look.rate.1 * t) as i64);
+            delta.0 += owed.0 - look.done.0;
+            delta.1 += owed.1 - look.done.1;
+            look.done = owed;
+        }
+        looks.retain(|l| now < l.until);
+        delta
+    }
+
     /// One line of `VICTORY_KEYS_FILE`: `<key> [<hold s> [<after s>]]`, held
     /// 0.2 s by default, starting `after` seconds after it is read (0 by
     /// default). `None` for a line that says nothing of the kind.
@@ -4182,9 +4234,10 @@ mod host {
                     let lines: String = rest.drain(..=end).collect();
                     let mut keys = KEYS.lock().unwrap_or_else(|e| e.into_inner());
                     for line in lines.lines().filter(|l| !l.trim().is_empty()) {
-                        match live_line(line, read) {
-                            Some(key) => keys.push(key),
-                            None => tracing::warn!(line, "VICTORY_KEYS_FILE: not a key line"),
+                        match (live_line(line, read), live_look_line(line, read)) {
+                            (Some(key), _) => keys.push(key),
+                            (None, Some(look)) => LOOKS.lock().unwrap_or_else(|e| e.into_inner()).push(look),
+                            (None, None) => tracing::warn!(line, "VICTORY_KEYS_FILE: not a key line"),
                         }
                     }
                 }
@@ -4208,7 +4261,12 @@ mod host {
         // Holds are kept to a minute; unknown keys and bad numbers say nothing or fall back.
         assert_eq!(live_line("S 999", t).unwrap().hold, Duration::from_secs(60));
         assert_eq!(live_line("D x", t).unwrap().hold, Duration::from_millis(200));
-        assert!(live_line("Shift", t).is_none());
+        assert_eq!(live_line("Shift 2", t).unwrap().vk, 0x10);
+        assert_eq!(live_line("Space", t).unwrap().vk, 0x20);
+        assert!(live_line("Look 300 0 2", t).is_none());
+        let look = live_look_line("look 300 -50 2 1", t).unwrap();
+        assert_eq!((look.from, look.until, look.rate), (t + Duration::from_secs(1), t + Duration::from_secs(3), (300.0, -50.0)));
+        assert!(live_look_line("Look 300", t).is_none());
         assert!(live_line("", t).is_none());
     }
 

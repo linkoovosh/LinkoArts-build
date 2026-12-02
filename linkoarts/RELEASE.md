@@ -2,13 +2,34 @@
 
 A test build for NVIDIA cards with 8 GB.
 
-> **0.15 is build 0.14 with a new default keyboard layout: the one PC players know from GTA V.**
-> Nothing else in the runner changed, so the numbers of 0.14 stand (one PC: RTX 4060 8 GB,
-> Ryzen 5 7500F, 32 GB; 1 Dec 2026, Series S profile, DLSS Balanced): 24.2-24.8 frames a second at
-> the dock with the speed settings, up to 28-30 in the lightest views. Before its release this build was started once on that PC: it reached the world at 22 frames a second, and the start screens went by on Enter as before. The new keys themselves were checked by the runner's own tests on GitHub, not yet by play.
-> The shader cache of 0.14 fits: after 0.14 there is nothing to prepare again. If it runs worse
-> for you, builds 0.14 and 0.12 are on this page too.
+> **0.16 is build 0.15 with six changes taken from VIctory-Turing, a fork for small cards.** At
+> the dock it runs like 0.15: measured on one PC (RTX 4060 8 GB, Ryzen 5 7500F, 32 GB) on 2 Dec
+> 2026, Series S profile, DLSS Balanced, 24.2-24.4 frames a second in the usual view against
+> 24.1-24.6 on 0.15 in the same session; single five-second stretches reach 25-27 on both. The
+> changes are for where the card or the PC's memory is the limit, and that was not measured here.
+> **Shaders have to be prepared again**: the translator changed. If it runs worse for you,
+> builds 0.15, 0.14 and 0.12 are on this page too, and their shader caches are left untouched.
 
+### New in 0.16
+
+- **Shaders read the game's data four words at a time** (from VIctory-Turing, where the game's
+  work on an RTX 2060 went from 74.8 to 71.0 ms a frame). At the dock on an RTX 4060 the frame
+  rate is the same with it and without it (24.2 against 23.9-24.8): there the layer's own thread
+  is the limit, not the card. It is on for the scenes where the card is.
+- **Memory given back to Windows while the PC is short of it** (from Leila, with VIctory-Turing's
+  fix): while less than 4 GB of the PC's memory is free, pages the game touched once while
+  loading are taken out of the runner's working set. One run here: once, 1.3 GB, the frame rate
+  unchanged. `VICTORY_TRIM_BELOW_MB=0` in `-More` turns it off.
+- The game's buffers are found by tiers of size instead of a scan over all of them (from
+  VIctory-Turing; not measured apart).
+- A switch, off: a texture's slot is held until its first upload has run
+  (`VICTORY_SHOW_UPLOADED=1`).
+- **The V key is the View button, which in the game is the map**, not the camera as the notes of
+  0.15 said: the key was right, its name in the manuals was wrong.
+- Shader cache folder: `cache-victory-nvidia-b5`.
+- Not in this build: VIctory-Turing's cheaper legacy multiply and its packing of shader groups
+  (they do not apply to this tree as they are), and its earlier changes, with which the runner
+  ended at the start twice in 17 starts.
 ### New in 0.15
 
 - **GTA V's keyboard layout by default**: `Shift` sprint, `Space` jump, `R` reload and melee, `F`
@@ -66,7 +87,7 @@ build, checks it and starts it, and its Changes tab can go back to the previous 
 By hand:
 
 1. Unpack all of `LinkoArts-build.zip` into the game's folder, next to `Game`.
-2. Once: `Подготовка шейдеров (один раз).cmd` (Prepare shaders). **Needed again after 0.12 and older, not after 0.14.**
+2. Once: `Подготовка шейдеров (один раз).cmd` (Prepare shaders). **Needed again after every earlier build, 0.15 too.**
 3. Optional, once: `Скачать DLSS (один раз).cmd` (Download DLSS).
 4. `Играть.cmd` (Play).
 
@@ -80,13 +101,34 @@ The archive contains no game files and no NVIDIA files. The runner `runner\Linko
 
 Тестовый билд для видеокарт NVIDIA с 8 ГБ.
 
-> **0.15 — это билд 0.14 с новой раскладкой клавиатуры по умолчанию: как в GTA V на ПК.**
-> Больше в раннере ничего не менялось, поэтому цифры 0.14 в силе (один ПК: RTX 4060 8 ГБ,
-> Ryzen 5 7500F, 32 ГБ; 01.12.2026, профиль Series S, DLSS Balanced): 24,2–24,8 кадра в секунду у
-> причала с настройками на скорость, в самых лёгких видах до 28–30. Перед выпуском этот билд один раз запущен на том же ПК: он вошёл в мир на 22 кадрах в секунду, стартовые экраны прошли по Enter, как раньше. Сами новые клавиши проверены тестами раннера на GitHub, игрой — ещё нет.
-> Кэш шейдеров от 0.14 подходит: после 0.14 готовить заново ничего не нужно. Если у вас он хуже,
-> билды 0.14 и 0.12 лежат на этой же странице.
+> **0.16 — это билд 0.15 с шестью правками из VIctory-Turing, форка для слабых карт.** У причала
+> он идёт как 0.15: замерено на одном ПК (RTX 4060 8 ГБ, Ryzen 5 7500F, 32 ГБ) 02.12.2026, профиль
+> Series S, DLSS Balanced — 24,2–24,4 кадра в секунду в обычном виде против 24,1–24,6 у 0.15 в той
+> же сессии; отдельные пятисекундные отрезки у обоих доходят до 25–27. Правки рассчитаны на места,
+> где упор в видеокарту или в память ПК, а это здесь не замерялось.
+> **Шейдеры нужно подготовить заново**: переводчик изменился. Если у вас он хуже, билды 0.15, 0.14
+> и 0.12 лежат на этой же странице, их кэши шейдеров этот билд не трогает.
 
+### Что нового в 0.16
+
+- **Шейдеры читают данные игры по четыре слова за раз** (из VIctory-Turing, где работа игры на
+  RTX 2060 сократилась с 74,8 до 71,0 мс на кадр). У причала на RTX 4060 частота с этим и без этого
+  одна и та же (24,2 против 23,9–24,8): там упор в поток самого слоя, а не в карту. Включено ради
+  сцен, где упор в карту.
+- **Память возвращается Windows, пока её у ПК мало** (из Leila, с исправлением VIctory-Turing):
+  пока свободно меньше 4 ГБ, страницы, которые игра тронула один раз при загрузке, убираются из
+  рабочего набора раннера. Один прогон здесь: сработало один раз, 1,3 ГБ, частота та же.
+  `VICTORY_TRIM_BELOW_MB=0` через `-More` выключает.
+- Буферы игры ищутся по ступеням размера, а не перебором всех (из VIctory-Turing; отдельно не
+  замерено).
+- Переключатель, выключен: ячейка текстуры придерживается, пока не прошла её первая загрузка
+  (`VICTORY_SHOW_UPLOADED=1`).
+- **Клавиша V — это кнопка View, которая в игре открывает карту**, а не меняет камеру, как было
+  написано в описании 0.15: клавиша была верной, неверной была подпись в инструкциях.
+- Папка кэша шейдеров: `cache-victory-nvidia-b5`.
+- Не вошло: более дешёвое умножение и упаковка групп шейдеров из VIctory-Turing (к этому коду они
+  в готовом виде не подходят) и его более ранние правки, с которыми раннер дважды из 17 запусков
+  завершился на старте.
 ### Что нового в 0.15
 
 - **Раскладка клавиатуры как в GTA V — по умолчанию**: `Shift` — бег, пробел — прыжок, `R` —
@@ -145,7 +187,7 @@ The archive contains no game files and no NVIDIA files. The runner `runner\Linko
 Вручную:
 
 1. Распакуйте `LinkoArts-build.zip` целиком в папку игры, рядом с папкой `Game`.
-2. Один раз: «Подготовка шейдеров (один раз).cmd». **После 0.12 и более старых нужно заново, после 0.14 — нет.**
+2. Один раз: «Подготовка шейдеров (один раз).cmd». **Нужно заново после любого прежнего билда, и после 0.15 тоже.**
 3. По желанию один раз: «Скачать DLSS (один раз).cmd».
 4. «Играть.cmd».
 

@@ -1,9 +1,9 @@
 {
   "format": 1,
-  "build": "0.15",
+  "build": "0.16",
   "runner": "runner/LinkoArts-VI.exe",
   "args": ["run", "{game}", "--console", "series-s", "--execute"],
-  "cache": "cache-victory-nvidia-b4",
+  "cache": "cache-victory-nvidia-b5",
   "data": "data-coolfox",
   "nvidia": "nvidia-sdk/Streamline/bin/x64",
   "leave_out": {
@@ -75,6 +75,7 @@
         "VICTORY_PASSES_HOT": "1",
         "VICTORY_TEXTURE_SOFT_MB": "3000",
         "VICTORY_TEXSPK_PASS_MS": "8",
+        "VICTORY_TRIM_BELOW_MB": "4096",
         "VICTORY_LEAVE_OUT": "{leave_out}",
         "VICTORY_PIPELINE_BOOK": "1",
         "VICTORY_MENU_CONSOLE": "series-s",

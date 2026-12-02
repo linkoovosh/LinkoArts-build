@@ -4232,6 +4232,10 @@ pub(crate) fn write_combined_freed(at: usize, len: usize) {
     });
 }
 
+pub(crate) fn write_combined_ranges() -> Vec<(u64, u64)> {
+    WRITE_COMBINED.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 /// Whether all of `[start, start + len)` lies in write-combined title memory
 /// (in one region the title asked for so: regions are hundreds of MB to GB).
 fn is_write_combined(start: u64, len: u64) -> bool {
@@ -8763,6 +8767,18 @@ struct Buffers {
     /// Live registration count per buffer size, keeping `max_size()` exact
     /// in O(log n) across inserts, in-place replacements, and removals.
     sizes: BTreeMap<u64, usize>,
+    /// The buffers' ends again, by size tier ([`TIERS`]): a search looks back
+    /// only as far as the largest buffer of each tier, not of all of them.
+    tiers: [BTreeMap<(u64, usize), u64>; TIERS.len() + 1],
+}
+
+/// The upper sizes of [`Buffers::tiers`] but the last. One scan over every
+/// buffer starting within the largest buffer's size (a 174 MB heap) took 2.8% of
+/// the process's CPU on an RTX 2060 PC (xperf, 2026-12-01).
+const TIERS: [u64; 4] = [4 << 10, 64 << 10, 1 << 20, 16 << 20];
+
+fn tier(len: u64) -> usize {
+    TIERS.iter().position(|&most| len <= most).unwrap_or(TIERS.len())
 }
 
 impl Buffers {
@@ -8770,7 +8786,34 @@ impl Buffers {
         Self {
             map: BTreeMap::new(),
             sizes: BTreeMap::new(),
+            tiers: [const { BTreeMap::new() }; TIERS.len() + 1],
         }
+    }
+
+    /// [`find_buffer`] over all buffers, tier by tier: the same answer.
+    fn find(&self, address: u64, end: u64) -> Option<(u64, usize)> {
+        let mut best: Option<(u64, usize)> = None;
+        for (i, tier) in self.tiers.iter().enumerate() {
+            if tier.is_empty() {
+                continue;
+            }
+            let low = if i == 0 { 0 } else { TIERS[i - 1] + 1 };
+            let high = TIERS.get(i).copied().unwrap_or(u64::MAX);
+            let Some(most) = self.sizes.range(low..=high).next_back().map(|(&len, _)| len) else {
+                continue;
+            };
+            let lowest = end.saturating_sub(most);
+            if lowest > address {
+                continue;
+            }
+            let found = tier
+                .range((lowest, 0)..=(address, usize::MAX))
+                .rev()
+                .find(|(_, e)| **e >= end)
+                .map(|(k, _)| *k);
+            best = best.max(found);
+        }
+        best
     }
 
     fn max_size(&self) -> u64 {
@@ -8778,6 +8821,10 @@ impl Buffers {
     }
 
     fn insert(&mut self, resource: usize, start: u64, len: u64) {
+        for tier in &mut self.tiers {
+            tier.remove(&(start, resource));
+        }
+        self.tiers[tier(len)].insert((start, resource), start + len);
         if let Some(prev) = self.map.insert(
             (start, resource),
             Entry {
@@ -8796,6 +8843,7 @@ impl Buffers {
 
     fn remove(&mut self, resource: usize, start: u64) -> Option<Entry> {
         let removed = self.map.remove(&(start, resource))?;
+        self.tiers[tier(removed.end - start)].remove(&(start, resource));
         self.decrement_size(removed.end - start);
         Some(removed)
     }
@@ -8811,6 +8859,7 @@ impl Buffers {
     }
 }
 
+#[cfg(test)]
 fn find_buffer(
     map: &BTreeMap<(u64, usize), Entry>,
     max_size: u64,
@@ -8917,7 +8966,7 @@ pub(crate) fn unregister(resource: usize, start: u64) {
 pub(crate) fn extent(address: u64) -> Option<(u64, u64)> {
     let end = address.checked_add(1)?;
     let state = buffers_read();
-    let key = find_buffer(&state.map, state.max_size(), address, end)?;
+    let key = state.find(address, end)?;
     let entry = state.map.get(&key)?;
     Some((key.0, entry.end - key.0))
 }
@@ -9062,7 +9111,7 @@ fn take_longer() -> bool {
 pub(crate) fn peek(address: u64, len: u64) -> Option<Arc<Shadow>> {
     let end = address.checked_add(len.max(1))?;
     let state = buffers_read();
-    let key = find_buffer(&state.map, state.max_size(), address, end)?;
+    let key = state.find(address, end)?;
     state.map.get(&key)?.shadow.clone()
 }
 
@@ -9228,7 +9277,7 @@ fn lookup_buffer(address: u64, len: u64) -> BufferHit {
     };
     {
         let state = buffers_read();
-        match find_buffer(&state.map, state.max_size(), address, end).and_then(|k| state.map.get(&k)) {
+        match state.find(address, end).and_then(|k| state.map.get(&k)) {
             // The copy is made already (nearly always).
             Some(Entry { shadow: Some(shadow), .. }) => {
                 if quick {
@@ -9244,7 +9293,7 @@ fn lookup_buffer(address: u64, len: u64) -> BufferHit {
         }
     }
     let mut state = buffers();
-    let Some(key) = find_buffer(&state.map, state.max_size(), address, end) else {
+    let Some(key) = state.find(address, end) else {
         return BufferHit::Miss;
     };
     let Some(entry) = state.map.get_mut(&key) else {
@@ -9704,7 +9753,7 @@ fn longest_tail(windows: impl Iterator<Item = (u64, u64)>, address: u64, end: u6
 pub(crate) fn in_buffer(address: u64, len: u64) -> Option<(u64, u64)> {
     let end = address.checked_add(len)?;
     let state = buffers_read();
-    let key = find_buffer(&state.map, state.max_size(), address, end)?;
+    let key = state.find(address, end)?;
     let entry = state.map.get(&key)?;
     Some((key.0, entry.end - key.0))
 }
@@ -11732,6 +11781,41 @@ mod buffer_lookup_tests {
             unregister(outer_id + 1 + i, base + (i as u64) * 256);
         }
         assert_eq!(slot::<extern "system" fn(This) -> u32>(outer_res, 0x10)(outer_res), 0);
+    }
+
+    #[test]
+    fn tiered_find_answers_as_the_full_scan() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let base = 0x7d00_0000_0000_u64;
+        let sizes = [256, 4096, 4097, 60 << 10, 1 << 20, (1 << 20) + 1, 20 << 20, 174 << 20];
+        let mut state = Buffers::new();
+        let mut live = Vec::new();
+        for round in 0..4000usize {
+            if live.len() > 300 && next() % 3 == 0 {
+                let (res, start) = live.swap_remove((next() as usize) % live.len());
+                assert!(state.remove(res, start).is_some());
+            } else {
+                let start = base + (next() % (512 << 20)) / 256 * 256;
+                let len = sizes[(next() as usize) % sizes.len()];
+                state.insert(round, start, len);
+                live.push((round, start));
+            }
+            for _ in 0..8 {
+                let address = base + next() % (700 << 20);
+                let end = address + 1 + next() % 8192;
+                assert_eq!(
+                    state.find(address, end),
+                    find_buffer(&state.map, state.max_size(), address, end),
+                    "round {round} at {address:#x}..{end:#x}"
+                );
+            }
+        }
     }
 
     #[test]

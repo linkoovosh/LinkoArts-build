@@ -24,7 +24,7 @@
 # В игре на RTX 4060 с этими настройками: 23-24 кадра/с в лёгких сценах, 16-17 в самых тяжёлых.
 param(
     [string]$Game = "",
-    [string]$Cache = "$env:LOCALAPPDATA\VIctory\cache-victory-nvidia-b4",
+    [string]$Cache = "$env:LOCALAPPDATA\VIctory\cache-victory-nvidia-b5",
     [string]$Data = "$env:LOCALAPPDATA\VIctory\data-coolfox",
     [string]$Log = "$env:TEMP\victory-nvidia.log",
     # DLSS вместо собственного апскейлера игры (нужны файлы NVIDIA: <Скачать DLSS (один раз).cmd>).
@@ -100,6 +100,10 @@ $settings = [ordered]@{
     #    6,5 ГБ вместо 7,3-7,6, выделенная память процесса меньше примерно на 1 ГБ.
     VICTORY_ALLOCATOR_TRIM = '1'; VICTORY_BUDGET_PACK = '1'; VICTORY_SLOT_EVICT = '1'; VICTORY_TEXTURE_SOFT_MB = '3000'
     VICTORY_CARD_CPU_FILE = '1'; VICTORY_PASSES_HOT = '1'; VICTORY_TEXSPK_PASS_MS = '8'
+    # С билда 0.16: пока у ПК свободно меньше 4 ГБ памяти, раннер отдаёт Windows страницы, которые игра
+    # тронула один раз при загрузке (из Leila и VIctory-Turing). Замер 02.12.2026, причал: один раз за
+    # прогон, 1,3 ГБ, кадров столько же (24,4 против 24,1-24,6).
+    VICTORY_TRIM_BELOW_MB = '4096'
     VICTORY_LEAVE_OUT = ($out -join ',')
     VICTORY_PIPELINE_BOOK = '1'
     VICTORY_MENU_CONSOLE = 'series-s'

@@ -1,13 +1,20 @@
-﻿LinkoArts build 0.15 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
+﻿LinkoArts build 0.16 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
 =======================================================================
 Лицензия: GPL-3.0-or-later (файл LICENSE в корне пакета). Игры и файлов NVIDIA здесь нет.
 
 Откуда:   https://github.com/trustno1-coder/VIctory-NVIDIA  (линия foxhound, ответвление VIctory Marvisak)
 Основа:   коммит e1251c3199465565147711887351d80359162bb0 (выпуск основы v2026.11.30.03)
-Здесь:    https://github.com/linkoovosh/LinkoArts-build, тег v0.15 - основа вместе со всеми местными правками
+Здесь:    https://github.com/linkoovosh/LinkoArts-build, тег v0.16 - основа вместе со всеми местными правками
 Снимок:   LinkoArts-build-<коммит>.zip  - весь исходный код этого тега (git archive), из него собран раннер
-Правки отдельно от основы: в репозитории, git diff e1251c31 v0.15 -- crates apps
+Правки отдельно от основы: в репозитории, git diff e1251c31 v0.16 -- crates apps
 
+БИЛД 0.16 - это билд 0.15 и шесть правок AirKyzzZ/VIctory-Turing (GPL-3.0), взятых как коммиты его авторов
+(7b253686, ed0dac29, 4c4cd2bb, 005ec0ff, 562ed379, ec214a2f): шейдеры читают данные игры по четыре слова
+за раз (по умолчанию; VICTORY_SHADER_OPT=447 - без этого); title-буферы ищутся по ступеням размера;
+VICTORY_TRIM_BELOW_MB (возврат памяти Windows при нехватке, из tshadofr/Leila, с исправлением потери
+устройства) - запуск ставит 4096; VICTORY_SHOW_UPLOADED (выключен); пробел, Shift, Ctrl и поворот камеры в
+VICTORY_KEYS_FILE. Замер 02.12.2026, причал, RTX 4060: 24,2-24,4 кадра/с против 24,1-24,6 у 0.15. Переводчик
+шейдеров изменился: папка кэша новая, cache-victory-nvidia-b5.
 БИЛД 0.15 - это билд 0.14 с раскладкой клавиатуры как в GTA V по умолчанию; основа, настройки запуска и
 папка кэша шейдеров те же. Перед выпуском этот билд один раз запущен на том же ПК: он вошёл в мир на 22 кадрах в секунду, стартовые экраны прошли по Enter, как раньше. Сами новые клавиши проверены тестами раннера на GitHub, игрой — ещё нет.
 ВАЖНО: билд 0.14 стоит на основе v2026.11.30.03 (билд 0.12 стоял на v2026.11.29.05, коммит 41adb551; между
@@ -97,34 +104,41 @@
 
 Изменённые файлы против основы (git diff --stat e1251c31 -- crates apps):
   apps/victory/src/replay.rs                            |   7 +-
-  crates/victory-core/src/pad.rs                        |  34 +++--
-  crates/victory-game/src/prompts.rs                    |  29 ++--
+  crates/victory-core/src/pad.rs                        |  34 ++--
+  crates/victory-game/src/prompts.rs                    |  29 +--
   crates/victory-gpu/src/copystat.rs                    |   9 +-
-  crates/victory-gpu/src/cores.rs                       |  68 +++++++++
-  crates/victory-gpu/src/draw.rs                        | 127 ++++++++++++++++
-  crates/victory-gpu/src/host.rs                        | 306 +++++++++++++++++++++++++++++++++++++-
-  crates/victory-gpu/src/host/card_steps.rs             |  65 +++++++-
-  crates/victory-gpu/src/host/menu.rs                   |  25 +++-
+  crates/victory-gpu/src/cores.rs                       |  68 +++++++
+  crates/victory-gpu/src/descriptor/host.rs             | 225 +++++++++++++++++++++++
+  crates/victory-gpu/src/draw.rs                        | 127 +++++++++++++
+  crates/victory-gpu/src/host.rs                        | 315 +++++++++++++++++++++++++++++++-
+  crates/victory-gpu/src/host/card_steps.rs             |  65 ++++++-
+  crates/victory-gpu/src/host/menu.rs                   |  25 ++-
   crates/victory-gpu/src/indirect.rs                    |   4 +-
+  crates/victory-gpu/src/inplace.rs                     |   7 +-
+  crates/victory-gpu/src/lib.rs                         |   2 +
   crates/victory-gpu/src/list/thin.rs                   |   4 +
   crates/victory-gpu/src/queue/behind.rs                |   1 +
+  crates/victory-gpu/src/residency.rs                   |   1 +
+  crates/victory-gpu/src/resource.rs                    |  25 ++-
   crates/victory-gpu/src/shader_cache.rs                |  12 +-
-  crates/victory-gpu/src/shadow.rs                      |  90 +++++++++--
+  crates/victory-gpu/src/shadow.rs                      | 184 +++++++++++++++++--
   crates/victory-gpu/src/streamline.rs                  |   6 +
-  crates/victory-gpu/src/texture.rs                     |  10 +-
+  crates/victory-gpu/src/texture.rs                     |  17 +-
+  crates/victory-gpu/src/texture/ahead.rs               |   3 +
   crates/victory-gpu/src/titlewrite.rs                  |   4 +-
-  crates/victory-gpu/src/watch.rs                       | 147 ++++++++++++++++--
-  crates/victory-hle/src/modules/gameinput.rs           |  60 +++++---
-  crates/victory-hle/src/modules/lifecycle.rs           |  84 +++++++++++
-  crates/victory-hle/src/modules/xmem.rs                |  83 +++++++++--
-  crates/victory-shader/src/emit/bitcode/opt.rs         |   6 +
+  crates/victory-gpu/src/trim.rs                        | 370 ++++++++++++++++++++++++++++++++++++++
+  crates/victory-gpu/src/watch.rs                       | 149 +++++++++++++--
+  crates/victory-hle/src/modules/gameinput.rs           | 128 ++++++++++---
+  crates/victory-hle/src/modules/lifecycle.rs           |  84 +++++++++
+  crates/victory-hle/src/modules/xmem.rs                |  83 +++++++--
+  crates/victory-shader/src/emit/bitcode/opt.rs         |  15 +-
   crates/victory-shader/src/emit/lower.rs               |  40 ++++-
-  crates/victory-shader/src/emit/mod.rs                 |  64 +++++++-
-  crates/victory-shader/src/emit/valu_tests.rs          |  75 ++++++++++
-  crates/victory-shader/src/emit/water_light_writers.rs |  57 +++++++
+  crates/victory-shader/src/emit/mod.rs                 |  72 +++++++-
+  crates/victory-shader/src/emit/valu_tests.rs          |  75 ++++++++
+  crates/victory-shader/src/emit/water_light_writers.rs |  57 ++++++
   crates/victory-shader/src/emit/water_tile_append.rs   |  30 ++++
 
-Сборка этого exe: GitHub Actions, сценарий .github\workflows\runner.yml этого репозитория, из тега v0.15,
+Сборка этого exe: GitHub Actions, сценарий .github\workflows\runner.yml этого репозитория, из тега v0.16,
 release, Rust как в rust-toolchain.toml:
   cargo build --release --locked -p victory
 Коммит, ссылка на сборку и SHA-256 exe дописаны в конец этого файла в архиве (sources\SOURCES.txt)

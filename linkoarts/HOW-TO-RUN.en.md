@@ -2,11 +2,11 @@
 
 [Русская инструкция](КАК%20ЗАПУСТИТЬ.txt) · [Полное руководство (русский)](README.md)
 
-Test build 0.15 for NVIDIA cards with 8 GB of video memory. **0.15 is build 0.14 with GTA V's
-keyboard layout by default** (see Controls); the base is the same, VIctory-NVIDIA v2026.11.30.03:
-24.2-24.8 frames a second at the dock on an RTX 4060 with the speed settings (0.12 in the same
-session: 23.4). The shader cache of 0.14 fits; after 0.12 and older, shaders have to be prepared
-again. If it does not start or runs worse, go back to 0.14 or 0.12. This is a runner (a
+Test build 0.16 for NVIDIA cards with 8 GB of video memory. **0.16 is build 0.15 with six changes
+from VIctory-Turing** (shaders that read the game's data four words at a time, memory given back
+to Windows while the PC is short of it); at the dock on an RTX 4060 it runs like 0.15, 24.2-24.4
+frames a second against 24.1-24.6. Shaders have to be prepared again: the translator changed. If
+it does not start or runs worse, go back to 0.15, 0.14 or 0.12. This is a runner (a
 compatibility layer) that starts your own copy of the game. The game itself is not in the archive.
 
 The start files have Russian names; this page says which is which. The messages the scripts
@@ -35,7 +35,7 @@ print are in Russian too.
 2. **Once**, double-click `Подготовка шейдеров (один раз).cmd` (Prepare shaders, once).
    It takes 2-5 minutes with the processor fully loaded. A normal end is a green line and, above
    it, `25789 shaders in the cache, 196 do not translate` (about two hundred is as it should be).
-   **Do it again after any earlier build (0.12 and older):** 0.14 has another shader translator
+   **Do it again after every earlier build, 0.15 too:** 0.16 has another shader translator
    and a cache folder of its own. The number of shaders in that line may differ.
 
 3. **Once, optional:** `Скачать DLSS (один раз).cmd` (Download DLSS, once) — about 70 MB of
@@ -76,7 +76,7 @@ print are in Russian too.
 | `Q` | cover (right bumper) |
 | `Ctrl` | stealth (left stick click) |
 | `C` or the middle button | look behind (right stick click) |
-| `V` | camera view |
+| `V` | the View button: the map |
 | `E` | context action (right on the D-pad) |
 | arrows | D-pad |
 | `Esc` or `P` | menu |

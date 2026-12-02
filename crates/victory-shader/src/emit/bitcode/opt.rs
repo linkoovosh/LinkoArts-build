@@ -82,10 +82,11 @@ pub const BARRIERS: u32 = 256;
 pub const MODULE: u32 = DEAD | FOLD | REUSE | FACTS | LOADS | LICM | BARRIERS;
 /// Every pass.
 pub const ALL: u32 = MODULE | FIRST | WIDE;
-/// The passes that run when nothing says which: every one but [`WIDE`],
-/// which no card has shown a gain for yet (`VICTORY_SHADER_OPT=511` asks
-/// for it).
-pub const DEFAULT: u32 = ALL & !WIDE;
+/// The passes that run when nothing says which: every one. [`WIDE`] is worth
+/// nothing on AMD, whose driver joins the loads, but on an RTX 2060 the
+/// title's GPU work went 74.8 -> 71.0 ms a frame with it (runs T30, T32,
+/// 2026-12-01); `VICTORY_SHADER_OPT=447` leaves it out.
+pub const DEFAULT: u32 = ALL;
 
 /// What the instructions a module writes use, of the features a shader
 /// declares by flag (the validator's "flags must match usage").
