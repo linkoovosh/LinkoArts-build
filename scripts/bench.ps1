@@ -243,16 +243,14 @@ function Format-Band($band) {
     return ('{0}-{1} draws' -f $band[0], $band[1])
 }
 
-# The value below which a share `p` (0 to 1) of the values lie.
-function Get-Percentile([double[]]$values, [double]$p) {
-    if ($values.Count -eq 0) { return $null }
-    $sorted = [double[]]($values | Sort-Object)
+# The value below which a share `p` (0 to 1) of the sorted values lie.
+function Get-SortedPercentile([double[]]$sorted, [double]$p) {
+    if ($sorted.Count -eq 0) { return $null }
     return $sorted[[int][math]::Min($sorted.Count - 1, [math]::Ceiling($p * $sorted.Count) - 1)]
 }
 
-function Get-Median([double[]]$values) {
-    if ($values.Count -eq 0) { return $null }
-    $sorted = [double[]]($values | Sort-Object)
+function Get-SortedMedian([double[]]$sorted) {
+    if ($sorted.Count -eq 0) { return $null }
     $mid = [int][math]::Floor($sorted.Count / 2)
     if ($sorted.Count % 2) { return $sorted[$mid] }
     return ($sorted[$mid - 1] + $sorted[$mid]) / 2
@@ -376,14 +374,19 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
     $mean = [ordered]@{}
     foreach ($k in $fields) {
         $values = [double[]]@($window | ForEach-Object { $_.$k })
-        $median[$k] = Get-Median $values
+        # Average in report order before sorting the scratch array.
         $mean[$k] = if ($values.Count) { ($values | Measure-Object -Average).Average } else { $null }
+        [Array]::Sort($values)
+        $median[$k] = Get-SortedMedian $values
     }
-    $p99 = Get-Percentile $frameTimes 0.99
-    $p999 = Get-Percentile $frameTimes 0.999
+    [Array]::Sort($frameTimes)
+    $p99 = Get-SortedPercentile $frameTimes 0.99
+    $p999 = Get-SortedPercentile $frameTimes 0.999
     # What DLSS and frame generation did in the window: upscalings per frame (about 1 with DLSS on) and
     # the title's presents with frame generation on or off, and the frames it showed.
-    $dlssUp = Get-Median ([double[]]@($dlssWin | ForEach-Object { $_.up }))
+    $dlssValues = [double[]]@($dlssWin | ForEach-Object { $_.up })
+    [Array]::Sort($dlssValues)
+    $dlssUp = Get-SortedMedian $dlssValues
     $fgOn = ($fgWin | Measure-Object -Property on -Sum).Sum
     $fgOff = ($fgWin | Measure-Object -Property off -Sum).Sum
     $fgShown = ($fgWin | Measure-Object -Property shown -Sum).Sum
@@ -397,10 +400,11 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
     $bandRows = foreach ($b in $bands) {
         $in = @($window | Where-Object { $_.draws -ge $b[0] -and $_.draws -lt $b[1] })
         $bandMs = [double[]]@($in | ForEach-Object { $_.ms })
-        $ms = Get-Median $bandMs
+        [Array]::Sort($bandMs)
+        $ms = Get-SortedMedian $bandMs
         [ordered]@{
             from = $b[0]; to = $b[1]; lines = $in.Count; fps = if ($ms) { [math]::Round(1000 / $ms, 1) } else { $null }
-            ms = $ms; ms_p25 = Get-Percentile $bandMs 0.25; ms_p75 = Get-Percentile $bandMs 0.75
+            ms = $ms; ms_p25 = Get-SortedPercentile $bandMs 0.25; ms_p75 = Get-SortedPercentile $bandMs 0.75
         }
     }
     $crashes = Join-Path $dir 'data\crashes.log'
