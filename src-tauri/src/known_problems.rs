@@ -163,6 +163,9 @@ pub(crate) struct Hardware {
     /// Each card's maker (`nvidia`, `amd` or `intel`; None for another maker) and name.
     pub gpus: Vec<(Option<&'static str>, String)>,
     pub ram_gb: Option<f64>,
+    /// The video memory of the card a build runs on, in GB: the largest NVIDIA card's, else the
+    /// largest card's (None when no card says).
+    pub vram_gb: Option<f64>,
     /// The Windows build number (None off Windows, and when Windows does not say).
     pub os_build: Option<u32>,
     /// Running on Windows.
@@ -178,6 +181,17 @@ impl Hardware {
                 .map(|gpu| (vendor_key(gpu.vendor), gpu.name.clone()))
                 .collect(),
             ram_gb: system.ram_gb,
+            vram_gb: {
+                let most = |nvidia_only: bool| {
+                    system
+                        .gpus
+                        .iter()
+                        .filter(|gpu| !nvidia_only || gpu.vendor == crate::system::Vendor::Nvidia)
+                        .filter_map(|gpu| gpu.vram_gb)
+                        .reduce(f64::max)
+                };
+                most(true).or_else(|| most(false))
+            },
             os_build: system.os_build,
             windows,
         }
@@ -442,6 +456,7 @@ mod tests {
         Hardware {
             gpus: vec![(Some("nvidia"), "NVIDIA GeForce RTX 4070".to_string())],
             ram_gb: Some(32.0),
+            vram_gb: Some(12.0),
             os_build: Some(22631),
             windows: true,
         }

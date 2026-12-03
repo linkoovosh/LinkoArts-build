@@ -114,6 +114,10 @@ export default {
       panelHint: "Frame rate and timings in a corner from the start. F3 shows and hides it either way.",
     },
     controls: {
+      layout: "Keyboard layout",
+      layoutHint: "A ready-made layout of the keys; every action's key is set in Settings.",
+      layoutOwn: "Keys of your own",
+      layoutMore: "Each key",
       title: "Controls",
       mouse: "Give the game the mouse as a device",
       mouseHint: "In place of binding the mouse to the camera. Not tested.",

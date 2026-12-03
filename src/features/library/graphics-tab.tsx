@@ -8,6 +8,7 @@ import { Switch } from "@/components/ui/switch"
 import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
 import { withSpec } from "@/lib/compat"
+import { LAYOUTS, layoutOf } from "@/lib/linko-keys"
 import { cardOf, framegenHere, notesFor, PRESETS, type PresetId, presetOf, suggestedPreset, withPreset } from "@/lib/linko-presets"
 import type { LinkoMode, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -24,6 +25,8 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
   const mode = useStore((s) => s.snap!.linko.mode)
   const ready = useStore((s) => s.snap!.linko.nvidia_ready)
   const nvidia = useStore((s) => s.snap!.settings.nvidia)
+  const layout = useStore((s) => layoutOf(s.snap!.settings.linko_keys.controls))
+  const setView = useStore((s) => s.setView)
   const set = (patch: Partial<LinkoMode>) => void run({ type: "set_linko_mode", mode: { ...mode, ...patch } })
   const dlssOn = ready && mode.dlss !== "off"
   const dlssHint = {
@@ -102,6 +105,23 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
         </Row>
       </Group>
       <Group title={t("linko.mode.controls.title")}>
+        <Row label={t("linko.mode.controls.layout")} hint={t("linko.mode.controls.layoutHint")}>
+          <Select
+            label={t("linko.mode.controls.layout")}
+            value={layout ?? "own"}
+            options={[
+              ...LAYOUTS.map((l) => ({ value: l.id as string, label: t(`linko.keys.layouts.${l.id}.title`) })),
+              ...(layout === null ? [{ value: "own", label: t("linko.mode.controls.layoutOwn") }] : []),
+            ]}
+            onChange={(id) => {
+              const chosen = LAYOUTS.find((l) => l.id === id)
+              if (chosen) void run({ type: "set_linko_keys", keys: chosen.keys as Record<string, number> })
+            }}
+          />
+          <Button size="sm" variant="ghost" onClick={() => setView("settings")}>
+            {t("linko.mode.controls.layoutMore")}
+          </Button>
+        </Row>
         <Row label={t("linko.mode.controls.startKey")} hint={t("linko.mode.controls.startKeyHint")}>
           <Switch checked={mode.start_key} onCheckedChange={(start_key) => set({ start_key })} aria-label={t("linko.mode.controls.startKey")} />
         </Row>

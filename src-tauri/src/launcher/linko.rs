@@ -457,12 +457,23 @@ impl Manifest {
             .fold(package.to_path_buf(), |path, part| path.join(part))
     }
 
-    /// The switches for a start in `mode`. `nvidia_dir` is NVIDIA's folder when its files are there:
-    /// without them DLSS and frame generation stay off, as `play.ps1` leaves them.
+    /// The switches for a start in `mode` on a card of unknown video memory ([`Manifest::settings_for`]).
     pub(crate) fn settings(
         &self,
         mode: &Mode,
         nvidia_dir: Option<&str>,
+    ) -> BTreeMap<String, String> {
+        self.settings_for(mode, nvidia_dir, None)
+    }
+
+    /// The switches for a start in `mode`. `nvidia_dir` is NVIDIA's folder when its files are there:
+    /// without them DLSS and frame generation stay off, as `play.ps1` leaves them. `vram_gb` is the
+    /// card's video memory, which a step may name as `vram` ([`vram_tier`]).
+    pub(crate) fn settings_for(
+        &self,
+        mode: &Mode,
+        nvidia_dir: Option<&str>,
+        vram_gb: Option<f64>,
     ) -> BTreeMap<String, String> {
         let dlss = if nvidia_dir.is_some() {
             mode.dlss
@@ -482,6 +493,7 @@ impl Manifest {
             ("start_key", flag(mode.start_key)),
             ("skinning", flag(mode.skinning)),
             ("rays", flag(mode.rays)),
+            ("vram", serde_json::Value::String(vram_tier(vram_gb).into())),
         ]
         .into_iter()
         .collect();
@@ -544,6 +556,28 @@ impl Manifest {
         }
         settings
     }
+}
+
+/// The card's video memory as a launch table's `vram` condition names it: `small` under 7.5 GB
+/// (6 GB cards), `8gb` up to 11.5 GB (8 and 10 GB cards; Windows reports 8 GB as 7.9-8.0),
+/// `big` from there (12 GB and more), `unknown` when no card said. A launcher older than the
+/// condition never takes a step that names it, so a table keeps its 8 GB settings in steps
+/// without one and changes them for the other sizes.
+pub(crate) fn vram_tier(vram_gb: Option<f64>) -> &'static str {
+    match vram_gb {
+        None => "unknown",
+        Some(gb) if gb < 7.5 => "small",
+        Some(gb) if gb < 11.5 => "8gb",
+        Some(_) => "big",
+    }
+}
+
+/// The card a start is for: whether it is NVIDIA's (the shaders are translated for its 32-lane
+/// waves then) and its video memory.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Card {
+    pub nvidia: bool,
+    pub vram_gb: Option<f64>,
 }
 
 /// `%LOCALAPPDATA%\VIctory`: where the build's own scripts keep the saves, the cache and NVIDIA's files.
@@ -642,12 +676,14 @@ pub(crate) fn environment(
     playing: bool,
     mode: &Mode,
     extra: &str,
-    nvidia_card: bool,
+    card: Card,
 ) -> Result<Vec<String>, String> {
     let manifest = manifest()?;
     let mut notes = Vec::new();
+    // (Builds on Darner, the base's new name, read `DARNER_` as well as the old `VICTORY_`.)
     for (name, _) in std::env::vars_os() {
-        if name.to_string_lossy().starts_with("VICTORY_") {
+        let name_text = name.to_string_lossy();
+        if name_text.starts_with("VICTORY_") || name_text.starts_with("DARNER_") {
             command.env_remove(name);
         }
     }
@@ -658,7 +694,7 @@ pub(crate) fn environment(
     command.env("VICTORY_CACHE_DIR", project_cache(REPO));
     if !playing {
         // NVIDIA runs waves 32 lanes wide; the shaders are translated for that, and the cache must match the game's.
-        if nvidia_card {
+        if card.nvidia {
             command.env("VICTORY_HOST_WAVE", "32");
         }
         return Ok(notes);
@@ -674,7 +710,7 @@ pub(crate) fn environment(
     let nvidia = nvidia_dir();
     let ready = nvidia_ready();
     let nvidia_text = nvidia.display().to_string();
-    let settings = manifest.settings(mode, ready.then_some(nvidia_text.as_str()));
+    let settings = manifest.settings_for(mode, ready.then_some(nvidia_text.as_str()), card.vram_gb);
     notes.push(format!(
         "LinkoArts build {}: {} switches; DLSS {}; frame generation {}.",
         manifest.build,
@@ -766,13 +802,13 @@ pub(crate) fn preview(
     args: &[String],
     mode: &Mode,
     extra: &str,
-    nvidia_card: bool,
+    card: Card,
 ) -> Result<Vec<String>, String> {
     let runner = runner_exe();
     let mut command = Command::new(&runner);
     command.args(play_args(game_dir)?);
     command.args(args);
-    let notes = environment(&mut command, true, mode, extra, nvidia_card)?;
+    let notes = environment(&mut command, true, mode, extra, card)?;
     let text = |value: &std::ffi::OsStr| value.to_string_lossy().into_owned();
     let mut lines = vec![
         format!(
@@ -1313,6 +1349,32 @@ mod tests {
     }
 
     #[test]
+    fn a_step_can_name_the_cards_video_memory() {
+        assert_eq!(vram_tier(None), "unknown");
+        assert_eq!(vram_tier(Some(6.0)), "small");
+        assert_eq!(vram_tier(Some(7.99)), "8gb");
+        assert_eq!(vram_tier(Some(10.0)), "8gb");
+        assert_eq!(vram_tier(Some(12.0)), "big");
+        let manifest = Manifest::parse(
+            r#"{"format": 1, "runner": "runner/a.exe", "args": ["run"], "cache": "c", "data": "d", "nvidia": "n",
+                "steps": [{"set": {"VICTORY_A": "8"}},
+                          {"when": {"vram": "big"}, "set": {"VICTORY_A": "16"}},
+                          {"when": {"vram": ["small", "8gb"]}, "set": {"VICTORY_B": "1"}}]}"#,
+        )
+        .unwrap();
+        let on = |gb| manifest.settings_for(&Mode::default(), None, gb);
+        assert_eq!(on(Some(16.0))["VICTORY_A"], "16");
+        assert!(!on(Some(16.0)).contains_key("VICTORY_B"));
+        assert_eq!(on(Some(8.0))["VICTORY_A"], "8");
+        assert_eq!(on(Some(8.0))["VICTORY_B"], "1");
+        // A card that says nothing takes neither: the table's own steps.
+        assert_eq!(on(None)["VICTORY_A"], "8");
+        assert!(!on(None).contains_key("VICTORY_B"));
+        // `settings` is the unknown card's.
+        assert_eq!(manifest.settings(&Mode::default(), None), on(None));
+    }
+
+    #[test]
     fn the_mouse_is_set_only_where_it_differs() {
         let manifest = Manifest::builtin();
         let own = manifest.settings(&Mode::default(), None);
@@ -1657,7 +1719,10 @@ mod tests {
             true,
             &Mode::default(),
             "VICTORY_PANEL=0\nPATH=x",
-            true,
+            Card {
+                nvidia: true,
+                vram_gb: Some(8.0),
+            },
         )
         .unwrap();
         let set: BTreeMap<String, String> = command
@@ -1690,7 +1755,17 @@ mod tests {
         );
         // The runner's `shaders` gets the cache and, on an NVIDIA card, the wave width: nothing else.
         let mut shaders = Command::new(runner_exe());
-        environment(&mut shaders, false, &Mode::default(), "", true).unwrap();
+        environment(
+            &mut shaders,
+            false,
+            &Mode::default(),
+            "",
+            Card {
+                nvidia: true,
+                vram_gb: None,
+            },
+        )
+        .unwrap();
         let names: Vec<String> = shaders
             .get_envs()
             .filter(|(_, value)| value.is_some())

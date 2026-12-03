@@ -2098,16 +2098,20 @@ impl App {
         let (args, extra) = self.saved.launch_overrides(linko::REPO);
         // The window's look at the PC may still be running: look here, as a start would.
         let system = crate::system::detect();
-        let nvidia = system
-            .gpus
-            .iter()
-            .any(|gpu| gpu.vendor == crate::system::Vendor::Nvidia);
+        let hardware = crate::known_problems::Hardware::from_system(&system, cfg!(windows));
+        let card = linko::Card {
+            nvidia: hardware
+                .gpus
+                .iter()
+                .any(|(vendor, _)| *vendor == Some("nvidia")),
+            vram_gb: hardware.vram_gb,
+        };
         linko::preview(
             Path::new(self.saved.game_dir.trim()),
             &args,
             &self.saved.linko_mode.checked(),
             &extra,
-            nvidia,
+            card,
         )
     }
 
@@ -3071,13 +3075,21 @@ fn nvidia_card(l: &Launch) -> bool {
         .any(|(vendor, _)| *vendor == Some("nvidia"))
 }
 
+/// The card LinkoArts build starts on: NVIDIA's or not, and its video memory.
+fn linko_card(l: &Launch) -> linko::Card {
+    linko::Card {
+        nvidia: nvidia_card(l),
+        vram_gb: l.hardware.vram_gb,
+    }
+}
+
 /// The environment victory.exe runs with, the same for the warm-up and for
 /// Play: the project's own env vars (from its scripts/play.ps1) first, then
 /// the mode, its data and cache folders, and the player's switches.
 fn victory_env(c: &mut Command, p: &Project, l: &Launch) {
     if linko::is(&p.repo) {
         // The runner's `shaders`: as the build's shaders.ps1 sets it. Play sets its own (see `play`).
-        let _ = linko::environment(c, false, &l.linko, &l.extra, nvidia_card(l));
+        let _ = linko::environment(c, false, &l.linko, &l.extra, linko_card(l));
         return;
     }
     if let Some(program) = p.archive_program() {
@@ -4854,7 +4866,7 @@ fn play(
         command.args(linko::play_args(&l.game_dir)?);
         // The player's own: more `run` flags, and after `--` the game's.
         command.args(&l.args);
-        let notes = linko::environment(&mut command, true, &l.linko, &l.extra, nvidia_card(l))?;
+        let notes = linko::environment(&mut command, true, &l.linko, &l.extra, linko_card(l))?;
         job.lock().unwrap().log.extend(notes);
         command
     } else {
