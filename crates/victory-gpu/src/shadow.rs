@@ -8575,9 +8575,8 @@ struct Entry {
 
 struct Buffers {
     map: BTreeMap<(u64, usize), Entry>,
-    /// Live registration count per buffer size, keeping `max_size()` exact
-    /// in O(log n) across inserts, in-place replacements, and removals.
-    sizes: BTreeMap<u64, usize>,
+    /// Live multiplicity of each size, partitioned using the same bounds as `tiers`.
+    sizes: [BTreeMap<u64, usize>; TIERS.len() + 1],
     /// The buffers' ends again, by size tier ([`TIERS`]): a search looks back
     /// only as far as the largest buffer of each tier, not of all of them.
     tiers: [BTreeMap<(u64, usize), u64>; TIERS.len() + 1],
@@ -8596,7 +8595,7 @@ impl Buffers {
     const fn new() -> Self {
         Self {
             map: BTreeMap::new(),
-            sizes: BTreeMap::new(),
+            sizes: [const { BTreeMap::new() }; TIERS.len() + 1],
             tiers: [const { BTreeMap::new() }; TIERS.len() + 1],
         }
     }
@@ -8605,12 +8604,7 @@ impl Buffers {
     fn find(&self, address: u64, end: u64) -> Option<(u64, usize)> {
         let mut best: Option<(u64, usize)> = None;
         for (i, tier) in self.tiers.iter().enumerate() {
-            if tier.is_empty() {
-                continue;
-            }
-            let low = if i == 0 { 0 } else { TIERS[i - 1] + 1 };
-            let high = TIERS.get(i).copied().unwrap_or(u64::MAX);
-            let Some(most) = self.sizes.range(low..=high).next_back().map(|(&len, _)| len) else {
+            let Some((&most, _)) = self.sizes[i].last_key_value() else {
                 continue;
             };
             let lowest = end.saturating_sub(most);
@@ -8628,14 +8622,16 @@ impl Buffers {
     }
 
     fn max_size(&self) -> u64 {
-        self.sizes.keys().next_back().copied().unwrap_or(0)
+        self.sizes.iter().rev().find_map(|sizes| sizes.last_key_value())
+            .map_or(0, |(&size, _)| size)
     }
 
     fn insert(&mut self, resource: usize, start: u64, len: u64) {
         for tier in &mut self.tiers {
             tier.remove(&(start, resource));
         }
-        self.tiers[tier(len)].insert((start, resource), start + len);
+        let i = tier(len);
+        self.tiers[i].insert((start, resource), start + len);
         if let Some(prev) = self.map.insert(
             (start, resource),
             Entry {
@@ -8649,7 +8645,7 @@ impl Buffers {
             }
             self.decrement_size(old_len);
         }
-        *self.sizes.entry(len).or_insert(0) += 1;
+        *self.sizes[i].entry(len).or_insert(0) += 1;
     }
 
     fn remove(&mut self, resource: usize, start: u64) -> Option<Entry> {
@@ -8660,7 +8656,7 @@ impl Buffers {
     }
 
     fn decrement_size(&mut self, len: u64) {
-        if let std::collections::btree_map::Entry::Occupied(mut entry) = self.sizes.entry(len) {
+        if let std::collections::btree_map::Entry::Occupied(mut entry) = self.sizes[tier(len)].entry(len) {
             if *entry.get() > 1 {
                 *entry.get_mut() -= 1;
             } else {
@@ -11676,7 +11672,7 @@ mod buffer_lookup_tests {
             assert_eq!(state.max_size(), next_max);
         }
         assert!(state.map.is_empty());
-        assert!(state.sizes.is_empty());
+        assert!(state.sizes.iter().all(BTreeMap::is_empty));
         assert_eq!(state.max_size(), 0);
     }
 }
