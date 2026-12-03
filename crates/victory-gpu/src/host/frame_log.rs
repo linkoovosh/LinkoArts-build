@@ -34,6 +34,12 @@ impl FrameLog {
         })
     }
 
+    /// The last CSV row and the time of this host report, in the row endpoint clock.
+    pub(super) fn report_anchor(&self) -> String {
+        let elapsed = self.start.elapsed().as_secs_f64() * 1000.0;
+        format!("; frame CSV v1 frame={} elapsed_ms={elapsed:.3}", self.frame)
+    }
+
     pub(super) fn present(&mut self, now: Instant, drawn: u64) -> io::Result<()> {
         self.frame += 1;
         let elapsed = now.duration_since(self.start).as_secs_f64() * 1000.0;

@@ -15,18 +15,27 @@ frame's time) and fps by draws per frame (median, interquartile range and
 frame lines of each band). With a switch set to alt* the summary mixes the
 two regimes: compare them band by band from the log instead.
 
-The frame rates are of frames the title renders (presents): the frame line's
-fps and the frame log's lengths count the title's own presents, so frames
-made by DLSS frame generation are not in them (the summary says how many it
-showed, and -FrameGen off, the default, keeps it off). The frame log
-(`victory_gpu::framelog: frame times`) is a line every 5 s with every frame's
-length in tenths of a millisecond, written by diagnostics builds only.
+New bench runs enable VICTORY_BENCH_CSV (default: frames.csv in the run
+folder, or a capture path from -Switches or saved play settings). Formatting
+a row per meter observation and flushing every 16 rows costs CPU and I/O
+and can affect measured cadence. Each duration ends at its
+meter call, including the first interval from meter construction. These are
+application timings, including handoffs and refused presents. Display scanout
+and generated frames are outside this measure.
+
+The first host report with at least 500 draws/frame anchors the CSV window
+in meter-relative milliseconds. Include both endpoints, at the recorded
+0.001 ms precision. A full window needs consecutive ordinals from meter
+creation through a row strictly beyond the upper bound. UTC still selects
+host reports and external samples. Historical summaries use the durations
+in batches emitted inside the UTC window (0.1 ms precision). Those batches
+can include warmup frames and omit frames near the end.
 
 The title is started as `victory play <exe> --dlss .. --set ..`: the
 launcher's settings (ray tracing, the pipeline book, ...) with the options
 below on top. `play` clears every other VICTORY_* variable, so the run's own
 (keys file, capture folder) go through --set. The F1 menu's saved choices
-(%LOCALAPPDATA%\victory\victory-settings.txt) would override --dlss, the
+(victory-settings.txt in VICTORY_HOME or %LOCALAPPDATA%\victory) would override --dlss, the
 frame generation options and the resolution: the script stops when they
 differ from what it was asked for (-AllowMenuFile runs anyway); other saved
 switches are listed in the summary's notes. What `play` finally used (its log
@@ -99,9 +108,9 @@ param(
     [ValidateSet('on', 'off')][string]$PipelineBook = 'on',
     # Run although the F1 menu's saved choices differ from these options.
     [switch]$AllowMenuFile,
-    # Seconds measured, after -Warmup, from the world's first frame.
+    # Seconds measured after -Warmup, from the first host report with 500 draws/frame.
     [int]$Seconds = 180,
-    # Seconds of world frames left out first (pipelines still being made).
+    # Seconds left out after that host report (pipelines still being made).
     [int]$Warmup = 30,
     # Give up if the world has not started after this many seconds.
     [int]$BootTimeout = 900,
@@ -173,7 +182,7 @@ $fields = 'fps', 'ms', 'prep', 'copyms', 'texms', 'gpu', 'back', 'draws', 'dropp
 $lineRe = [regex]('^(?<ts>\S+Z)\s+INFO victory_gpu::host: (?<fps>[\d.]+) fps, (?<ms>[\d.]+) ms/frame ' +
     '\((?<prep>[\d.]+) preparing: copies (?<copyms>[\d.]+) ms [\d.]+ MB, textures (?<texms>[\d.]+) ms [\d.]+ MB; ' +
     '(?<gpu>[\d.]+) on the GPU; (?<back>[\d.]+) copying back [\d.]+ MB\), (?<draws>\d+) draws/frame, ' +
-    'dropped (?<dropped>\d+) without a host pipeline \((?<making>\d+) being made\)')
+    'dropped (?<dropped>\d+) (?:draws or dispatches|without a host pipeline) \((?<making>\d+) being made\)')
 $worldDraws = 500
 # The frame log's line of every frame's length (diagnostics builds).
 # (host.rs `FrameTimes::line`: every 5 s, lengths in tenths of a millisecond.)
@@ -188,9 +197,9 @@ $bands = @(@(500, 2000), @(2000, 3000), @(3000, 4500), @(4500, 7000), @(7000, [i
 # The load sampled while the title runs (samples.csv, every -SampleEvery s).
 $sampleHead = 'at,cpu_pct,private_gb,commit_gb,gpu_pct,vram_mb,power_w'
 
-function Format-Number($value) {
+function Format-Number($value, $format = '0.#') {
     if ($null -eq $value) { return '-' }
-    return ([double]$value).ToString('0.#', $invariant)
+    return ([double]$value).ToString($format, $invariant)
 }
 
 function Show-Compare([string[]]$dirs) {
@@ -200,19 +209,20 @@ function Show-Compare([string[]]$dirs) {
         Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
     }
     $heads = ($metrics | ForEach-Object { $_.head }) -join ' | '
-    ('| run | setup | frame lines | ' + $heads + ' | p99 frame time ms | 1 % low fps | 0.1 % low fps | GPU busy % | VRAM MB (peak) | not translated | refused | crashes |')
-    ('|' + ('---|' * ($metrics.Count + 11)))
+    ('| run | setup | frame lines | ' + $heads + ' | frame timing source | p99 frame time ms | 1 % low fps | 0.1 % low fps | GPU busy % | VRAM MB (peak) | not translated | refused | crashes |')
+    ('|' + ('---|' * ($metrics.Count + 12)))
     foreach ($r in $runs) {
         $cells = ($metrics | ForEach-Object { Format-Number $r.median.($_.key) }) -join ' | '
         $setup = if ($r.config) { 'RT ' + $r.config.ray_tracing + ', DLSS ' + $r.config.dlss + ', FG ' + $r.config.frame_generation } else { '-' }
-        ('| ' + $r.label + ' | ' + $setup + ' | ' + $r.lines + ' | ' + $cells + ' | ' + (Format-Number $r.p99_ms) + ' | ' +
+        $source = if ($r.frame_timing) { $r.frame_timing.source } else { 'legacy batch emission' }
+        ('| ' + $r.label + ' | ' + $setup + ' | ' + $r.lines + ' | ' + $cells + ' | ' + $source + ' | ' + (Format-Number $r.p99_ms '0.###') + ' | ' +
             (Format-Number $r.low1_fps) + ' | ' + (Format-Number $r.low01_fps) + ' | ' + (Format-Number $r.load.gpu_pct) + ' | ' +
             (Format-Number $r.load.vram_mb) + ' (' + (Format-Number $r.load.vram_peak_mb) + ') | ' +
             $r.untranslated + ' | ' + $r.refused + ' | ' + $r.crashes + ' |')
     }
     ''
     'Medians of the 5-second frame lines in each run''s window; the ms columns are per frame; fps are frames the title renders.'
-    'p99 frame time: the 99th percentile of every frame''s time in the window (frame log); 1 % low fps = 1000 / p99 ms.'
+    'p99 uses nearest rank. Legacy batch emission selects whole batches by UTC log time; CSV selects individual meter endpoints; 1 % low fps = 1000 / p99 ms.'
     'GPU busy % and VRAM: window means of nvidia-smi samples (a busy share says nothing about the limit by itself).'
     ''
     # The same runs band by band: fps of the median frame line in each.
@@ -258,6 +268,64 @@ function Get-Median([double[]]$values) {
     return ($sorted[$mid - 1] + $sorted[$mid]) / 2
 }
 
+# Stage values locally: a late parse error or missing witness invalidates the result.
+function Read-FrameWindow($dir, $config, $reports, $timing) {
+    $values = New-Object System.Collections.Generic.List[double]
+    $path = $config.frame_csv
+    if (-not $path) { throw 'missing frame CSV path' }
+    if (-not [IO.Path]::IsPathRooted($path)) { $path = Join-Path $dir $path }
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw 'missing frame CSV' }
+    $file = [IO.File]::OpenRead($path)
+    try {
+        # Bind offline re-analysis to the capture closed at the end of this run,
+        # including when an explicit --set path is reused for another run.
+        if (-not $config.frame_csv_sha256 -or (Get-FileHash -InputStream $file -Algorithm SHA256).Hash -ne $config.frame_csv_sha256) {
+            throw 'unverified frame CSV contents'
+        }
+        if ($file.Length -eq 0) { throw 'empty frame CSV' }
+        $file.Position = $file.Length - 1
+        if ($file.ReadByte() -ne 10) { throw 'unterminated frame CSV row' }
+        $file.Position = 0
+        $reader = [IO.StreamReader]::new($file)
+        try {
+            if ($reader.ReadLine() -cne 'frame,elapsed_ms,frame_ms,draws') { throw 'invalid frame CSV header' }
+            $ordinal = 0L
+            $previous = [decimal]0
+            $reportIndex = 0
+            $lastAnchor = [decimal]0
+            while ($null -ne ($line = $reader.ReadLine())) {
+                if ($line -cnotmatch '^([0-9]+),([0-9]+\.[0-9]{3}),([0-9]+\.[0-9]{3}),([0-9]+)$') {
+                    throw 'invalid frame CSV row'
+                }
+                $ordinal++
+                if ([long]$Matches[1] -ne $ordinal) { throw 'frame CSV ordinal gap or restart' }
+                $at = [decimal]::Parse($Matches[2], $invariant)
+                $ms = [decimal]::Parse($Matches[3], $invariant)
+                $null = [uint64]::Parse($Matches[4], $invariant)
+                # Endpoints and durations are independently rounded to 0.001 ms.
+                if (($ordinal -eq 1 -and $at -ne $ms) -or $at -lt $previous -or [math]::Abs($at - $previous - $ms) -gt [decimal]0.001) {
+                    throw 'inconsistent frame CSV times'
+                }
+                # Each host report followed its named row and preceded the next meter call.
+                if ($at -lt $lastAnchor) { throw 'CSV row after host report precedes its anchor' }
+                if ($reportIndex -lt $reports.Count -and $ordinal -eq $reports[$reportIndex].frame) {
+                    $lastAnchor = $reports[$reportIndex].elapsed_ms
+                    if ($at -gt $lastAnchor) { throw 'host anchor precedes its CSV row' }
+                    $reportIndex++
+                }
+                if ($at -ge $timing.start_ms -and $at -le $timing.end_ms) { $values.Add([double]$ms) }
+                $previous = $at
+            }
+            if ($reportIndex -lt $reports.Count -and $previous -gt $reports[$reportIndex].elapsed_ms) {
+                throw 'host anchor is inconsistent with CSV tail'
+            }
+            if ($ordinal -lt $timing.anchor_frame) { throw 'missing host anchor row' }
+            if ($previous -le $timing.end_ms) { throw 'no frame CSV row beyond window end' }
+        } finally { $reader.Dispose() }
+    } finally { $file.Dispose() }
+    return ,$values.ToArray()
+}
+
 # Reads a run folder's log and writes summary.json and summary.md.
 function Write-Summary([string]$dir, [hashtable]$facts) {
     $log = Join-Path $dir 'victory.log'
@@ -268,13 +336,17 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
     $times = New-Object System.Collections.Generic.List[object]
     $dlssLines = New-Object System.Collections.Generic.List[object]
     $fgLines = New-Object System.Collections.Generic.List[object]
+    $csvMarker = $false
+    $captureFailed = $false
     $first = $null
     foreach ($raw in [System.IO.File]::ReadLines($log)) {
         # A log written with colours (no NO_COLOR) reads the same.
         $line = $raw -replace "$([char]27)\[[0-9;]*m", ''
         if (-not $first -and $line -match '^(\S+Z)\s') { $first = [datetime]::Parse($Matches[1], $invariant).ToUniversalTime() }
+        if ($line -match '\bWARN victory_gpu::host(?:::frame_log)?: (?:cannot create frame CSV|stopped writing frame CSV)\b') { $captureFailed = $true }
         $t = $timesRe.Match($line)
         if ($t.Success) {
+            if ($facts.config.frame_csv) { continue }
             $times.Add([pscustomobject]@{
                 at   = [datetime]::Parse($t.Groups['ts'].Value, $invariant).ToUniversalTime()
                 # Tenths of a millisecond in the line.
@@ -304,6 +376,11 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
         if ($m.Success) {
             $row = [ordered]@{ at = [datetime]::Parse($m.Groups['ts'].Value, $invariant).ToUniversalTime() }
             foreach ($k in $fields) { $row[$k] = [double]::Parse($m.Groups[$k].Value, $invariant) }
+            if ($line.Contains('; frame CSV ')) { $csvMarker = $true }
+            if ($line -cmatch '; frame CSV v1 frame=([1-9][0-9]{0,18}) elapsed_ms=([0-9]{1,18}\.[0-9]{3})$') {
+                $row.frame = [decimal]$Matches[1]
+                $row.elapsed_ms = [decimal]::Parse($Matches[2], $invariant)
+            }
             $rows.Add([pscustomobject]$row)
         } elseif ($line -match 'shader does not translate.*?([0-9a-f]{16})') {
             $untranslated[$Matches[1]] = 1
@@ -318,14 +395,41 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
     $dlssWin = @()
     $fgWin = @()
     $frameTimes = [double[]]@()
+    $useCsv = $csvMarker -or $facts.config.frame_csv
+    $timing = if ($useCsv) {
+        [ordered]@{ source = 'CSV meter endpoint'; precision_ms = 0.001; coverage = 'no world anchor' }
+    } else {
+        [ordered]@{ source = 'legacy batch emission'; precision_ms = 0.1; coverage = 'individual endpoints unknown' }
+    }
     $load = [ordered]@{}
     if ($world) {
         $from = $world.at.AddSeconds($Warmup)
         $to = $from.AddSeconds($Seconds)
         $window = @($rows | Where-Object { $_.at -ge $from -and $_.at -le $to })
-        # Every frame of the window, for the p99 frame time (the 99th percentile
-        # of frame times; the 5-second lines average the long frames away).
-        $frameTimes = [double[]]@($times | Where-Object { $_.at -ge $from -and $_.at -le $to } | ForEach-Object { $_.each })
+        if ($useCsv) {
+            try {
+                if ($captureFailed) { throw 'frame CSV recorder failed' }
+                $previousFrame = 0
+                $previousTime = [decimal]0
+                foreach ($row in $rows) {
+                    if ($null -eq $row.frame) { throw 'unanchored host report' }
+                    if ($row.frame -le $previousFrame -or $row.elapsed_ms -lt $previousTime) { throw 'ambiguous meter restart' }
+                    $previousFrame = $row.frame
+                    $previousTime = $row.elapsed_ms
+                }
+                $timing.anchor_frame = $world.frame
+                $timing.anchor_ms = $world.elapsed_ms
+                $timing.start_ms = $world.elapsed_ms + [decimal]1000 * $Warmup
+                $timing.end_ms = $timing.start_ms + [decimal]1000 * $Seconds
+                if ($timing.start_ms -lt 0 -or $Seconds -lt 0) { throw 'window outside meter lifetime' }
+                $frameTimes = Read-FrameWindow $dir $facts.config $rows $timing
+                $timing.coverage = 'complete'
+            } catch {
+                $timing.coverage = $_.Exception.Message
+            }
+        } else {
+            $frameTimes = [double[]]@($times | Where-Object { $_.at -ge $from -and $_.at -le $to } | ForEach-Object { $_.each })
+        }
         $dlssWin = @($dlssLines | Where-Object { $_.at -ge $from -and $_.at -le $to })
         $fgWin = @($fgLines | Where-Object { $_.at -ge $from -and $_.at -le $to })
         $samplesPath = Join-Path $dir 'samples.csv'
@@ -415,11 +519,12 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
         exit            = $facts.exit
         peak_private_gb = $facts.peak_private_gb
         world_after_s   = if ($world -and $first) { [math]::Round(($world.at - $first).TotalSeconds) } else { $null }
-        window          = "$Warmup-$($Warmup + $Seconds) s after the world's first frame"
+        window          = "$Warmup-$($Warmup + $Seconds) s after the first host report with at least 500 draws/frame"
         lines           = $window.Count
         median          = $median
         mean            = $mean
-        frames          = $frameTimes.Count
+        frame_timing    = $timing
+        frames          = if ($useCsv -and $timing.coverage -ne 'complete') { $null } else { $frameTimes.Count }
         p99_ms          = $p99
         low1_fps        = if ($p99) { [math]::Round(1000 / $p99, 1) } else { $null }
         p999_ms         = $p999
@@ -458,16 +563,17 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
     $md.Add('| median | ' + (($metrics | ForEach-Object { Format-Number $median[$_.key] }) -join ' | ') + ' |')
     $md.Add('| mean | ' + (($metrics | ForEach-Object { Format-Number $mean[$_.key] }) -join ' | ') + ' |')
     $md.Add('')
+    $md.Add('- frame timing: ' + $timing.source + ' (' + $timing.coverage + ')')
     if ($frameTimes.Count) {
-        $md.Add('- p99 frame time: ' + (Format-Number $p99) + ' ms (1 % low ' + (Format-Number $summary.low1_fps) +
-            ' fps; 99th percentile of ' + $frameTimes.Count + ' frame times); p99.9 ' + (Format-Number $p999) +
+        $md.Add('- p99 frame time: ' + (Format-Number $p99 '0.###') + ' ms (1 % low ' + (Format-Number $summary.low1_fps) +
+            ' fps; 99th percentile of ' + $frameTimes.Count + ' frame times); p99.9 ' + (Format-Number $p999 '0.###') +
             ' ms (0.1 % low ' + (Format-Number $summary.low01_fps) + ' fps)')
-        if ($fgWin.Count) {
-            $md.Add('- DLSS upscalings per frame (median) ' + (Format-Number $dlssUp) + '; frame generation: ' +
-                (Format-Number $fgOn) + ' presents on, ' + (Format-Number $fgOff) + ' off, ' + (Format-Number $fgShown) + ' frames shown by it')
-        }
     } else {
-        $md.Add('- p99 frame time: - (no frame times in the log; the frame log is on by default in diagnostics builds)')
+        $md.Add('- p99 frame time: - (no verified frame times for this selection)')
+    }
+    if ($fgWin.Count) {
+        $md.Add('- DLSS upscalings per frame (median) ' + (Format-Number $dlssUp) + '; frame generation: ' +
+            (Format-Number $fgOn) + ' presents on, ' + (Format-Number $fgOff) + ' off, ' + (Format-Number $fgShown) + ' frames shown by it')
     }
     $md.Add('- by draws per frame (median frame line; IQR of ms/frame; frame lines): ' +
         (($bandRows | Where-Object { $_.lines } | ForEach-Object {
@@ -600,7 +706,6 @@ foreach ($k in $Switches.Keys) { $playSet[$k] = [string]$Switches[$k] }
 $playArgs = @('play', "`"$Exe`"", '--dlss', $Dlss)
 if ($FrameGen -eq 'off') { $playArgs += '--no-framegen-ready' }
 elseif ($FrameGen -ne 'ready') { $playArgs += @('--framegen', $FrameGen) }
-foreach ($k in $playSet.Keys) { $playArgs += @('--set', "`"$k=$($playSet[$k])`"") }
 $config = [ordered]@{
     ray_tracing      = $(if ($RayTracing -eq 'default') { 'default (on)' } else { $RayTracing })
     dlss             = $Dlss
@@ -611,9 +716,14 @@ $config = [ordered]@{
 
 # `play` reads the F1 menu's saved choices over its options (settings() in play.rs).
 $menuNotes = New-Object System.Collections.Generic.List[string]
-$menuFile = Join-Path $env:LOCALAPPDATA 'victory\victory-settings.txt'
+$saved = @{}
+$playHome = if ($env:VICTORY_HOME) {
+    [IO.Path]::GetFullPath([IO.Path]::Combine($root, $env:VICTORY_HOME))
+} else {
+    Join-Path $env:LOCALAPPDATA 'victory'
+}
+$menuFile = Join-Path $playHome 'victory-settings.txt'
 if (Test-Path -LiteralPath $menuFile) {
-    $saved = @{}
     foreach ($l in Get-Content -LiteralPath $menuFile) {
         $n, $v = $l -split '=', 2
         if ($null -ne $v -and $n.Trim() -cmatch '^VICTORY_[A-Z0-9_]+$') { $saved[$n.Trim()] = $v.Trim() }
@@ -640,13 +750,23 @@ if (Test-Path -LiteralPath $menuFile) {
         $menuNotes.Add("the F1 menu's file sets $k=$($saved[$k]) (overridden by the run's own --set where it has one)")
     }
 }
+# An explicit --set wins over the saved play setting. Resolve custom paths in
+# play's working directory; the default stays relative to the archived run folder.
+$customCsv = if ($Switches.ContainsKey('VICTORY_BENCH_CSV')) { $playSet['VICTORY_BENCH_CSV'] } else { $saved['VICTORY_BENCH_CSV'] }
+if ($Switches.ContainsKey('VICTORY_BENCH_CSV') -and [string]::IsNullOrWhiteSpace($customCsv)) { throw 'empty frame CSV path' }
+$csvPath = if ($customCsv) { [IO.Path]::GetFullPath([IO.Path]::Combine($root, $customCsv.Trim())) } else { Join-Path $outFull 'frames.csv' }
+if (Test-Path -LiteralPath $csvPath) { throw "frame CSV already exists: $csvPath" }
+$config.frame_csv = if ($customCsv) { $csvPath } else { 'frames.csv' }
+$playSet['VICTORY_BENCH_CSV'] = $csvPath
+foreach ($k in $playSet.Keys) { $playArgs += @('--set', "`"$k=$($playSet[$k])`"") }
+
 # Without NVIDIA's files `play` asks on its console whether to fetch them (and waits): looked for here as it
 # does (streamline_dir in play.rs), so an unattended run stops with a message instead.
 if ($Dlss -ne 'off') {
     $sl = @()
     if ($env:VICTORY_STREAMLINE_DIR) { $sl += $env:VICTORY_STREAMLINE_DIR }
     $here = Split-Path -Parent $victory
-    $sl += (Join-Path $env:LOCALAPPDATA 'victory\nvidia-sdk\Streamline\bin\x64'), (Join-Path $here 'nvidia-sdk\Streamline\bin\x64'), $here
+    $sl += (Join-Path $playHome 'nvidia-sdk\Streamline\bin\x64'), (Join-Path $here 'nvidia-sdk\Streamline\bin\x64'), $here
     if (-not ($sl | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'sl.interposer.dll') })) {
         throw "no NVIDIA files (sl.interposer.dll) for -Dlss ${Dlss}: run 'victory get-dlss' first, or use -Dlss off"
     }
@@ -953,6 +1073,10 @@ if ($effective.Count -eq 0) {
     $bvh = $effective['VICTORY_BVH_BUILDER']
     if ($RayTracing -eq 'on' -and $bvh -ne '1') { $menuNotes.Add("ray tracing was asked on but play's VICTORY_BVH_BUILDER is '$bvh'") }
     if ($RayTracing -eq 'off' -and $bvh -eq '1') { $menuNotes.Add("ray tracing was asked off but play's VICTORY_BVH_BUILDER is 1") }
+}
+if (Test-Path -LiteralPath $csvPath -PathType Leaf) {
+    try { $config.frame_csv_sha256 = (Get-FileHash -LiteralPath $csvPath -Algorithm SHA256).Hash }
+    catch { Write-Warning "could not fingerprint frame CSV: $_" }
 }
 $cards = @(Get-CimInstance Win32_VideoController)
 # `-dirty`: the build may hold changes that are not in the commit. No git (or
