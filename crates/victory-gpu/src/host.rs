@@ -9977,11 +9977,14 @@ impl Host {
         #[cfg(feature = "diagnostics")]
         let sending = crate::timeline::ticks();
         #[cfg(feature = "diagnostics")]
-        if let Some([front, behind]) = self.span_lists(h.fence) {
+        let sampled = if let Some([front, behind]) = self.span_lists(h.fence) {
             h.lists.insert(0, Some(front));
             h.lists.push(Some(behind));
             h.firsts.iter_mut().for_each(|first| *first += 1);
-        }
+            true
+        } else {
+            false
+        };
         let cuts: Vec<usize> = h.parts.iter().filter_map(|&n| h.firsts.get(n).copied()).collect();
         // SAFETY: closed lists; the fence is ours, and its value was given
         // under the submission lock, in the order of this thread's sends.
@@ -9993,6 +9996,10 @@ impl Host {
             }
             self.queue.Signal(&self.fence, h.fence)
         };
+        #[cfg(feature = "diagnostics")]
+        if sampled && signalled.is_ok() {
+            spans::signal_done(h.fence);
+        }
         awake::sent(&self.device);
         #[cfg(feature = "diagnostics")]
         crate::timeline::sent(sending, h.fence, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
@@ -10664,11 +10671,14 @@ impl Host {
         if late {
             *submitted += 1;
             #[cfg(feature = "diagnostics")]
-            if let Some([front, behind]) = self.span_lists(*submitted) {
+            let sampled = if let Some([front, behind]) = self.span_lists(*submitted) {
                 lists.insert(0, Some(front));
                 lists.push(Some(behind));
                 firsts.iter_mut().for_each(|first| *first += 1);
-            }
+                true
+            } else {
+                false
+            };
             let cuts: Vec<usize> = parts.iter().filter_map(|&n| firsts.get(n).copied()).collect();
             // Fills on learned pages, done when the card gets here
             // ([`card_steps::put_off`]).
@@ -10691,6 +10701,10 @@ impl Host {
                 }
                 self.queue.Signal(&self.fence, *submitted)
             };
+            #[cfg(feature = "diagnostics")]
+            if sampled && signalled.is_ok() {
+                spans::signal_done(*submitted);
+            }
             awake::sent(&self.device);
             #[cfg(feature = "diagnostics")]
             crate::timeline::sent(sending, *submitted, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
