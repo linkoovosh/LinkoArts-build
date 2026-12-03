@@ -5906,6 +5906,10 @@ fn touches(ranges: &[(usize, usize)], from: usize, to: usize) -> bool {
 /// `ranges` with `more`, in order, joined where they overlap or touch.
 fn join_ranges(ranges: &mut Vec<(usize, usize)>, more: impl IntoIterator<Item = (usize, usize)>) {
     ranges.extend(more.into_iter().filter(|r| r.0 < r.1));
+    coalesce_ranges(ranges);
+}
+
+fn coalesce_ranges(ranges: &mut Vec<(usize, usize)>) {
     ranges.sort_unstable();
     ranges.dedup_by(|next, previous| {
         if next.0 > previous.1 {
@@ -9538,29 +9542,30 @@ impl Host {
             written.clear();
             narrow.clear();
             *lists = 0;
-            let mut ranges = Vec::new();
-            let mut narrowed = Vec::new();
             for item in items.iter() {
                 if let Late::Run(flight) = item {
                     *lists += flight.order.len().max(1);
-                    ranges.extend(flight.back.iter().flat_map(|(_, r)| r.iter().copied()));
-                    ranges.extend(flight.texture_back_ranges.iter().copied());
+                    written.extend(flight.back.iter().flat_map(|(_, r)| r.iter().copied()));
+                    written.extend(flight.texture_back_ranges.iter().copied());
                     if lazy::narrow() {
-                        narrowed.extend(flight.texture_back_ranges.iter().copied());
+                        narrow.extend(flight.texture_back_ranges.iter().copied());
                         for (shadow, r) in &flight.back {
                             if lazy::on(shadow) {
                                 for &(from, to) in r {
-                                    lazy::hot_within(shadow, from, to, &mut narrowed);
+                                    lazy::hot_within(shadow, from, to, narrow);
                                 }
                             } else {
-                                narrowed.extend(r.iter().copied());
+                                narrow.extend(r.iter().copied());
                             }
                         }
                     }
                 }
             }
-            join_ranges(written, ranges);
-            join_ranges(narrow, narrowed);
+            written.retain(|r| r.0 < r.1);
+            coalesce_ranges(written);
+            // The hot-piece scan can extend the last raw range.
+            narrow.retain(|r| r.0 < r.1);
+            coalesce_ranges(narrow);
             *settling = false;
             // The landed lists are reset, and what queues hold looked at,
             // by the helper thread (they take locks a waiter may hold).
