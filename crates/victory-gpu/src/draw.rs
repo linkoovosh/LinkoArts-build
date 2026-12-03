@@ -7307,7 +7307,7 @@ impl State {
             }
             joined
         };
-        merge::count(verdict, joined);
+        merge::count(std::ptr::from_ref(list).addr(), verdict, joined);
         #[cfg(feature = "diagnostics")]
         crate::copystat::stage("ei.window_bound", &mut mark);
         if !joined {
