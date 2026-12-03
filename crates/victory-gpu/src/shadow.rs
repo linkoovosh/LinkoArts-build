@@ -9521,15 +9521,15 @@ fn cover(windows: impl Iterator<Item = (u64, u64)>) -> u64 {
     covered
 }
 
+/// Windows are sorted by start, so the first match with the required end is the longest.
 /// Of `windows` (start, bytes; in order), the longest tail a tail ask at
 /// `address` can take: the first that begins in the ask's cell at or below
 /// the ask's page and ends where the cell ends.
-fn longest_tail(windows: impl Iterator<Item = (u64, u64)>, address: u64, end: u64, reach: u64) -> Option<(u64, u64)> {
+fn longest_tail(mut windows: impl Iterator<Item = (u64, u64)>, address: u64, end: u64, reach: u64) -> Option<(u64, u64)> {
     let (cell, len) = window_of(address, end, WINDOW);
     let step = address & !(TAIL_STEP - 1);
     windows
-        .filter(|&(start, bytes)| start >= cell && start <= step && start + bytes == cell + len + reach)
-        .min()
+        .find(|&(start, bytes)| start >= cell && start <= step && start + bytes == cell + len + reach)
 }
 
 /// Whether `[address, address + len)` lies in one title buffer.
