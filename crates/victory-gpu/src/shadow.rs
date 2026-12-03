@@ -3286,6 +3286,9 @@ pub(crate) fn snapshots_beside() -> Beside {
 /// `copies` (from, to, bytes) as pieces of work of about [`WIDE_JOB`]
 /// bytes each: long ones cut, short ones together.
 fn copy_jobs(copies: Vec<(usize, usize, usize)>, stream: bool) -> Vec<Job> {
+    if let &[(src, dst, len)] = copies.as_slice() {
+        return single_copy_jobs(src, dst, len, stream);
+    }
     // A small submission's mapping and snapshot can both stay in cache.
     // On a 3700X ordinary copies won up to 8 MiB, streaming from 10 MiB.
     let stream = stream && copies.iter().map(|c| c.2).sum::<usize>() >= 10 << 20;
@@ -3327,6 +3330,33 @@ fn copy_jobs(copies: Vec<(usize, usize, usize)>, stream: bool) -> Vec<Job> {
         }
     }
     flush(&mut group, &mut jobs);
+    jobs
+}
+
+// Keep the single-range path out of the grouped-copy loop.
+#[inline(never)]
+fn single_copy_jobs(src: usize, dst: usize, len: usize, stream: bool) -> Vec<Job> {
+    let stream = stream && len >= 10 << 20;
+    let mut jobs: Vec<Job> = Vec::with_capacity(len.div_ceil(WIDE_JOB));
+    for at in (0..len).step_by(WIDE_JOB) {
+        let src = src + at;
+        let dst = dst + at;
+        let len = (len - at).min(WIDE_JOB);
+        jobs.push(Box::new(move || {
+            // Small ranges are often reused from cache. Leave them
+            // on the native copy path, as well as non-snapshot copies.
+            #[cfg(target_arch = "x86_64")]
+            if stream && len >= 64 << 10 {
+                // SAFETY: take_snapshots checked AVX, and these are
+                // disjoint ranges of the mapping and its snapshot.
+                unsafe { stream_snapshot(src as *const u8, dst as *mut u8, len) };
+                return;
+            }
+            // SAFETY: the caller's ranges: a host copy's mapping and
+            // its snapshot, which do not overlap.
+            unsafe { copy_snapshot(src as *const u8, dst as *mut u8, len) };
+        }));
+    }
     jobs
 }
 
