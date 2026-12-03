@@ -15,6 +15,10 @@ frame's time) and fps by draws per frame (median, interquartile range and
 frame lines of each band). With a switch set to alt* the summary mixes the
 two regimes: compare them band by band from the log instead.
 
+A run that does not cover the measurement window still writes its summaries,
+with complete=false, and exits with code 1. Comparisons label incomplete
+runs and older summaries whose coverage was not recorded.
+
 The frame rates are of frames the title renders (presents): the frame line's
 fps and the frame log's lengths count the title's own presents, so frames
 made by DLSS frame generation are not in them (the summary says how many it
@@ -173,7 +177,7 @@ $fields = 'fps', 'ms', 'prep', 'copyms', 'texms', 'gpu', 'back', 'draws', 'dropp
 $lineRe = [regex]('^(?<ts>\S+Z)\s+INFO victory_gpu::host: (?<fps>[\d.]+) fps, (?<ms>[\d.]+) ms/frame ' +
     '\((?<prep>[\d.]+) preparing: copies (?<copyms>[\d.]+) ms [\d.]+ MB, textures (?<texms>[\d.]+) ms [\d.]+ MB; ' +
     '(?<gpu>[\d.]+) on the GPU; (?<back>[\d.]+) copying back [\d.]+ MB\), (?<draws>\d+) draws/frame, ' +
-    'dropped (?<dropped>\d+) without a host pipeline \((?<making>\d+) being made\)')
+    'dropped (?<dropped>\d+) (?:draws or dispatches|without a host pipeline) \((?<making>\d+) being made\)')
 $worldDraws = 500
 # The frame log's line of every frame's length (diagnostics builds).
 # (host.rs `FrameTimes::line`: every 5 s, lengths in tenths of a millisecond.)
@@ -193,6 +197,12 @@ function Format-Number($value) {
     return ([double]$value).ToString('0.#', $invariant)
 }
 
+function Format-WindowStatus($complete) {
+    if ($null -eq $complete) { return 'unknown' }
+    if ($complete) { return 'complete' }
+    return 'incomplete'
+}
+
 function Show-Compare([string[]]$dirs) {
     $runs = foreach ($d in $dirs) {
         $path = Join-Path $d 'summary.json'
@@ -200,12 +210,12 @@ function Show-Compare([string[]]$dirs) {
         Get-Content -Raw -LiteralPath $path | ConvertFrom-Json
     }
     $heads = ($metrics | ForEach-Object { $_.head }) -join ' | '
-    ('| run | setup | frame lines | ' + $heads + ' | p99 frame time ms | 1 % low fps | 0.1 % low fps | GPU busy % | VRAM MB (peak) | not translated | refused | crashes |')
-    ('|' + ('---|' * ($metrics.Count + 11)))
+    ('| run | window | setup | frame lines | ' + $heads + ' | p99 frame time ms | 1 % low fps | 0.1 % low fps | GPU busy % | VRAM MB (peak) | not translated | refused | crashes |')
+    ('|' + ('---|' * ($metrics.Count + 12)))
     foreach ($r in $runs) {
         $cells = ($metrics | ForEach-Object { Format-Number $r.median.($_.key) }) -join ' | '
         $setup = if ($r.config) { 'RT ' + $r.config.ray_tracing + ', DLSS ' + $r.config.dlss + ', FG ' + $r.config.frame_generation } else { '-' }
-        ('| ' + $r.label + ' | ' + $setup + ' | ' + $r.lines + ' | ' + $cells + ' | ' + (Format-Number $r.p99_ms) + ' | ' +
+        ('| ' + $r.label + ' | ' + (Format-WindowStatus $r.complete) + ' | ' + $setup + ' | ' + $r.lines + ' | ' + $cells + ' | ' + (Format-Number $r.p99_ms) + ' | ' +
             (Format-Number $r.low1_fps) + ' | ' + (Format-Number $r.low01_fps) + ' | ' + (Format-Number $r.load.gpu_pct) + ' | ' +
             (Format-Number $r.load.vram_mb) + ' (' + (Format-Number $r.load.vram_peak_mb) + ') | ' +
             $r.untranslated + ' | ' + $r.refused + ' | ' + $r.crashes + ' |')
@@ -217,8 +227,8 @@ function Show-Compare([string[]]$dirs) {
     ''
     # The same runs band by band: fps of the median frame line in each.
     $bandHeads = ($bands | ForEach-Object { Format-Band $_ }) -join ' | '
-    ('| run | ' + $bandHeads + ' |')
-    ('|' + ('---|' * ($bands.Count + 1)))
+    ('| run | window | ' + $bandHeads + ' |')
+    ('|' + ('---|' * ($bands.Count + 2)))
     foreach ($r in $runs) {
         $cells = foreach ($b in $bands) {
             $hit = @($r.bands | Where-Object { $_.from -eq $b[0] })
@@ -227,7 +237,7 @@ function Show-Compare([string[]]$dirs) {
                     (Format-Number $hit[0].ms_p25), (Format-Number $hit[0].ms_p75)
             } else { '-' }
         }
-        ('| ' + $r.label + ' | ' + ($cells -join ' | ') + ' |')
+        ('| ' + $r.label + ' | ' + (Format-WindowStatus $r.complete) + ' | ' + ($cells -join ' | ') + ' |')
     }
     ''
     'fps of the median frame line by draws per frame (frame lines in the band; interquartile range of ms/frame).'
@@ -319,6 +329,7 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
     $fgWin = @()
     $frameTimes = [double[]]@()
     $load = [ordered]@{}
+    $complete = $false
     if ($world) {
         $from = $world.at.AddSeconds($Warmup)
         $to = $from.AddSeconds($Seconds)
@@ -359,7 +370,8 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
         # A frame line lands every 5 to 6 s (the log is due after 5 s and looked at once a second): fewer, or
         # none near the window's end, means the run stopped early.
         $lastAt = if ($window.Count) { $window[-1].at } else { $from }
-        if ($window.Count -lt $Seconds / 7 -or $lastAt -lt $to.AddSeconds(-14)) {
+        $complete = $window.Count -gt 0 -and $window.Count -ge $Seconds / 7 -and $lastAt -ge $to.AddSeconds(-14)
+        if (-not $complete) {
             $notes.Insert(0, ('incomplete run: ' + $window.Count + ' frame lines in the window, about ' +
                 (Format-Number ($Seconds / 5.5)) + ' expected'))
         }
@@ -416,6 +428,7 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
         peak_private_gb = $facts.peak_private_gb
         world_after_s   = if ($world -and $first) { [math]::Round(($world.at - $first).TotalSeconds) } else { $null }
         window          = "$Warmup-$($Warmup + $Seconds) s after the world's first frame"
+        complete        = $complete
         lines           = $window.Count
         median          = $median
         mean            = $mean
@@ -487,7 +500,7 @@ function Write-Summary([string]$dir, [hashtable]$facts) {
     }
     $md | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $dir 'summary.md')
     $md | ForEach-Object { Write-Host $_ }
-    return [bool]$world
+    return $complete
 }
 
 if ($Compare) {
