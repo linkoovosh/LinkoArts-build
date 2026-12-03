@@ -8632,8 +8632,8 @@ impl Buffers {
     }
 
     fn insert(&mut self, resource: usize, start: u64, len: u64) {
-        for tier in &mut self.tiers {
-            tier.remove(&(start, resource));
+        if let Some(prev) = self.map.get(&(start, resource)) {
+            self.tiers[tier(prev.end - start)].remove(&(start, resource));
         }
         self.tiers[tier(len)].insert((start, resource), start + len);
         if let Some(prev) = self.map.insert(
