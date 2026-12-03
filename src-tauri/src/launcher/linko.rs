@@ -458,6 +458,7 @@ impl Manifest {
     }
 
     /// The switches for a start in `mode` on a card of unknown video memory ([`Manifest::settings_for`]).
+    #[cfg(test)]
     pub(crate) fn settings(
         &self,
         mode: &Mode,
