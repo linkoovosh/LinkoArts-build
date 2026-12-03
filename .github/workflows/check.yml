@@ -1,0 +1,21 @@
+name: Check
+
+# A scratch check of the base (Darner) alone: do two of its translator's tests fail without the
+# LinkoArts build's changes too? Nothing is built for anyone.
+
+on:
+  push:
+    branches: [ci-check]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - name: Two translator tests on the base alone
+        run: cargo test --locked -p darner-shader --lib -- sampled_marks_restore_early_depth_only_when_safe_in_pixel_shaders lds_shared_atomic_add_producer_executes_wave32_on_hardware
