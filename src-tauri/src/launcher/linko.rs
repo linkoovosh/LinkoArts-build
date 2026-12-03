@@ -47,19 +47,19 @@ pub(crate) fn project() -> Project {
         render: None,
         verified: false,
         summary: msg_str!(
-            "A test build on VIctory-NVIDIA, tuned for NVIDIA cards with 8 GB of video memory. Measured on a Ryzen 5 7500F with an RTX 4060 at 1080p. The game with this build uses about 24 GB of RAM. It needs your own copy of the game."
+            "A test build on Darner (the new name of VIctory-NVIDIA), tuned for NVIDIA cards with 8 GB of video memory. Measured on a Ryzen 5 7500F with an RTX 4060 at 1080p. The game with this build uses 17-22 GB of RAM. It needs your own copy of the game."
         )
         .into(),
         custom: false,
         local_exe: None,
         archive_exe: None,
         highlights: vec![
-            msg_str!("Build 0.10 at the dock, RTX 4060: 23.7-24.9 fps with DLSS balanced, 19.0-20.5 without DLSS.").into(),
+            msg_str!("Build 0.20 on a busy street, RTX 4060, DLSS balanced with frame generation 2x: 15-21 real frames a second, twice that on screen.").into(),
             msg_str!("DLSS quality, balanced or performance, and DLSS frame generation that F6 and F5 turn on and off while playing.").into(),
-            msg_str!("The game's shaders are prepared once before the first start.").into(),
+            msg_str!("Keyboard and mouse as in GTA V on a PC; the mouse is captured at once (F9 lets it go). The game's shaders are prepared once before the first start.").into(),
         ],
         blockers: vec![
-            msg_str!("30 real frames per second were not reached on an RTX 4060: heavy views run at 16-18, driving in the city at 12-19.").into(),
+            msg_str!("30 real frames per second were not reached on an RTX 4060: busy streets run at 15-21. The first 1-3 minutes after new shaders can freeze for up to 20 seconds.").into(),
             msg_str!("A test build: the game can crash. Save your open work before you play.").into(),
         ],
     }

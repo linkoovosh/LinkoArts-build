@@ -6,6 +6,24 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.1
+
+### New
+- **A step-by-step guide on the Overview of LinkoArts build**: install, the game's folder, NVIDIA's files, the page file (click by click: 40 GB on an SSD, a must with 16 GB of RAM), the shaders, the set on the Mode tab, the controls, the first minutes of play. Below it, what to check when something does not work (exit code 3 on Windows 10, crashes with DLSS, 16 GB of RAM, the mouse, few frames, freezes, the launcher not updating) and what to send the author, with the log's path.
+- **Builds on Darner**, the new name of the base (LinkoArts build 0.20): a launch table can name the card's video memory (`vram`), so cards of 12 GB and more get the base's own settings and 8 GB cards keep the build's; the player's `DARNER_` variables are cleared before a start as `VICTORY_` ones are.
+- **The keyboard layout on the Mode tab** too, besides Settings.
+
+### Fixed
+- **Shader preparation was done under another key than the game asks for.** It ran with the cache folder and the wave width alone, while `VICTORY_EARLY_DEPTH=1`, set by every LinkoArts table since build 0.10, is part of the shader cache's key: the shaders prepared ahead were never used and the game translated them again while it was played. Preparation now runs with the start's own switches.
+- The mouse switch on the Mode tab is called "Capture the mouse" and says what it does (from build 0.20 the mouse is captured always).
+- The build's description and lines on the Overview name build 0.20 and its measurement.
+
+### Known problems
+- **Windows Defender** removed the downloaded update of 0.1.3 and 0.1.4 on the author's PC as `Trojan:Win32/Bearfoos.A!ml`, a verdict of its machine-learning check on an unsigned program. The file is built by GitHub Actions from this branch and its SHA-256 is in the release; it is not signed. If the update fails with "os error 225", that is the cause.
+
+### Not checked yet
+- GitHub built this version and ran its tests; the guide and the Mode tab were looked at in the window's browser preview with a stand-in launcher. Shader preparation with the start's switches was not run through this launcher on a PC yet (the same switches were run with the build's own script).
+
 ## 0.4.0
 
 ### New

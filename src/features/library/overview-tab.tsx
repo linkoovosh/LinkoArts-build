@@ -7,6 +7,7 @@ import { openUrl } from "@/lib/api"
 import { assess, type Check as CompatCheck, type Level, withSpec } from "@/lib/compat"
 import { shortCommit } from "@/lib/format"
 import { leadSentence } from "./hero"
+import { LinkoGuide } from "./linko-guide"
 import { UpdateButton } from "./update-button"
 import { ProjectUpdateNotes } from "./update-notes"
 import { run, useAlias, useStore } from "@/lib/store"
@@ -68,6 +69,7 @@ export function OverviewTab({ project: p }: { project: Project }) {
         )}
         {!screenshot && p.blockers.length > 0 && <List title={t("library.overview.issues")} items={p.blockers} mark={<span className="size-1.5 rounded-full bg-fg-4" />} />}
         {!screenshot && p.advice.length > 0 && <AdviceList project={p} disabled={!!busy} />}
+        {!screenshot && p.kind === "release" && <LinkoGuide />}
       </div>
       <div className="grid content-start gap-8 lg:grid-cols-2 xl:grid-cols-1">
         <YourPc project={p} />
