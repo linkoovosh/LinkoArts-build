@@ -710,7 +710,7 @@ pub(crate) fn sync_heaps() {
         // marked slots is no page, and the heap's memory is read-only at the
         // title's addresses by design.)
         let in_place = sync_in_place() && step == 32 && crate::safecopy::on() && !hooked;
-        let found: Vec<std::sync::Mutex<SyncPart>> = parts.chunks(pages_a_job).map(|_| Default::default()).collect();
+        let mut found: Vec<std::sync::Mutex<SyncPart>> = parts.chunks(pages_a_job).map(|_| Default::default()).collect();
         crate::land::each_view(true, found.len(), &|n| {
             let mut out = SyncPart::default();
             let mut page_bytes: Vec<u8> = Vec::new();
@@ -818,6 +818,14 @@ pub(crate) fn sync_heaps() {
             *found[n].lock().unwrap_or_else(|e| e.into_inner()) = out;
         });
         drop(copied);
+        let (mut waiting, mut making) = (0, 0);
+        for part in &mut found {
+            let part = part.get_mut().unwrap_or_else(|e| e.into_inner());
+            waiting += part.wait.len();
+            making += part.make.len();
+        }
+        wait.reserve_exact(waiting);
+        make.reserve_exact(making);
         for part in found {
             let mut part = part.into_inner().unwrap_or_else(|e| e.into_inner());
             pages += part.pages;
