@@ -9967,6 +9967,8 @@ impl Host {
         stage.next("sending: the lists");
         // When it runs on the card, for the timeline.
         #[cfg(feature = "diagnostics")]
+        let capture = crate::timeline::capture_id();
+        #[cfg(feature = "diagnostics")]
         let stamp = stamps::take();
         #[cfg(feature = "diagnostics")]
         if let Some((ahead, behind)) = stamp.and_then(stamps::lists) {
@@ -9975,7 +9977,7 @@ impl Host {
             h.firsts.iter_mut().for_each(|first| *first += 1);
         }
         #[cfg(feature = "diagnostics")]
-        let sending = crate::timeline::ticks();
+        let sending = if capture != 0 { crate::timeline::ticks() } else { 0 };
         #[cfg(feature = "diagnostics")]
         if let Some([front, behind]) = self.span_lists(h.fence) {
             h.lists.insert(0, Some(front));
@@ -9995,7 +9997,7 @@ impl Host {
         };
         awake::sent(&self.device);
         #[cfg(feature = "diagnostics")]
-        crate::timeline::sent(sending, h.fence, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
+        crate::timeline::sent(capture, sending, h.fence, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
         self.card_sent();
         if let Err(e) = signalled {
             fail(format_args!("a submission sent ahead could not be followed by a signal ({e})"));
@@ -10652,6 +10654,8 @@ impl Host {
         next("submit: sending");
         // When it runs on the card, for the timeline.
         #[cfg(feature = "diagnostics")]
+        let capture = crate::timeline::capture_id();
+        #[cfg(feature = "diagnostics")]
         let stamp = stamps::take();
         #[cfg(feature = "diagnostics")]
         if let Some((ahead, behind)) = stamp.and_then(stamps::lists) {
@@ -10660,7 +10664,7 @@ impl Host {
             firsts.iter_mut().for_each(|first| *first += 1);
         }
         #[cfg(feature = "diagnostics")]
-        let sending = crate::timeline::ticks();
+        let sending = if capture != 0 { crate::timeline::ticks() } else { 0 };
         if late {
             *submitted += 1;
             #[cfg(feature = "diagnostics")]
@@ -10693,7 +10697,7 @@ impl Host {
             };
             awake::sent(&self.device);
             #[cfg(feature = "diagnostics")]
-            crate::timeline::sent(sending, *submitted, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
+            crate::timeline::sent(capture, sending, *submitted, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
             self.card_sent();
             next("submit: noting what is in the air");
             if let Err(e) = signalled {
@@ -10749,7 +10753,7 @@ impl Host {
                     fail(format_args!("host submission could not be followed by a fence signal ({e})"));
                 }
                 #[cfg(feature = "diagnostics")]
-                crate::timeline::sent(sending, *submitted, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
+                crate::timeline::sent(capture, sending, *submitted, stamp, two_queues::title_kind() == Some(two_queues::COMPUTE));
                 working(false);
                 {
                     #[cfg(feature = "diagnostics")]
@@ -17483,7 +17487,7 @@ impl Host {
             // Diagnostics: where this thread is inside the Present (frame
             // generation's pacing, the swap chain) is sampled too.
             #[cfg(all(windows, feature = "diagnostics"))]
-            crate::timeline::title_thread();
+            crate::timeline::title_thread(&showing);
             // Frame generation: the frame's markers, constants and tags.
             let presenting = crate::streamline::present_begins(
                 frame,

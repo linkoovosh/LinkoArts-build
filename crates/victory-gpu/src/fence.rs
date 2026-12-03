@@ -145,12 +145,16 @@ pub(crate) extern "system" fn completed(this: This) -> u64 {
 }
 /// The title's `GetCompletedValue`.
 extern "system" fn completed_called(this: This) -> u64 {
+    #[cfg(all(windows, feature = "diagnostics"))]
+    let capture = crate::timeline::capture_id();
     let value = completed(this);
     #[cfg(all(windows, feature = "diagnostics"))]
-    crate::timeline::polled(this as usize, value);
+    crate::timeline::polled(capture, this as usize, value);
     value
 }
 extern "system" fn set_event_on_completion(this: This, value: u64, event: *mut c_void) -> HRESULT {
+    #[cfg(all(windows, feature = "diagnostics"))]
+    let capture = crate::timeline::capture_id();
     let fence = fence(this);
     let mut waiters = fence.waiters.lock().unwrap_or_else(|e| e.into_inner());
     if fence.value.load(Ordering::Acquire) >= value {
@@ -160,7 +164,7 @@ extern "system" fn set_event_on_completion(this: This, value: u64, event: *mut c
         return S_OK;
     }
     #[cfg(all(windows, feature = "diagnostics"))]
-    crate::timeline::told("an event asked for", this as usize, value);
+    crate::timeline::told(capture, "an event asked for", this as usize, value);
     if event.is_null() {
         drop(waiters);
         return block_until(this, value);
@@ -263,9 +267,11 @@ fn block_until(_: This, value: u64) -> HRESULT {
 }
 /// Moves the fence to `value` and sets the events that waited for it.
 pub(crate) fn set(this: This, value: u64) {
+    #[cfg(all(windows, feature = "diagnostics"))]
+    let capture = crate::timeline::capture_id();
     let fence = fence(this);
     #[cfg(all(windows, feature = "diagnostics"))]
-    crate::timeline::told("a fence set", this as usize, value);
+    crate::timeline::told(capture, "a fence set", this as usize, value);
     let mut waiters = fence.waiters.lock().unwrap_or_else(|e| e.into_inner());
     fence.value.store(value, Ordering::Release);
     waiters.retain(|&(wanted, event)| {

@@ -194,13 +194,13 @@ fn with_state_on(
 ) {
     let Some(list) = list else { return };
     #[cfg(feature = "diagnostics")]
-    let started = std::time::Instant::now();
+    let (capture, started) = (crate::timeline::capture_id(), std::time::Instant::now());
     // SAFETY: the title passes one of our lists.
     let state = unsafe { &(*this.cast::<List>()).state };
     f(list, &mut state.lock().unwrap_or_else(|e| e.into_inner()));
     #[cfg(feature = "diagnostics")]
     {
-        crate::copystat::recorded(started);
+        crate::copystat::recorded(capture, started);
         crate::copystat::by_method(method, started);
     }
 }

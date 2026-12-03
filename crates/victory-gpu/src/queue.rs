@@ -793,7 +793,7 @@ extern "system" fn execute(this: This, count: u32, lists: *const This) {
         count_submission(this, count);
     }
     #[cfg(all(windows, feature = "diagnostics"))]
-    crate::timeline::title_thread();
+    crate::timeline::title_thread(&_called);
     #[cfg(windows)]
     if let Some(host) = crate::host::host() {
         // SAFETY: the title passes `count` lists.
@@ -1151,6 +1151,8 @@ impl Written {
     /// Stores the low `bytes` (4 or 8) of the value at `at` (for
     /// [`Written::From`], `bytes` bytes from there).
     pub(crate) fn write(self, at: *mut u8, bytes: usize) {
+        #[cfg(all(windows, feature = "diagnostics"))]
+        let capture = crate::timeline::capture_id();
         let value = match self {
             Written::From(src) => {
                 // As a copy at submission is done (`Step::Copy`): pages that
@@ -1207,7 +1209,7 @@ impl Written {
             Written::SystemTimestamp => system_timestamp(),
         };
         #[cfg(all(windows, feature = "diagnostics"))]
-        crate::timeline::told("written when its list had run", at as usize, value);
+        crate::timeline::told(capture, "written when its list had run", at as usize, value);
         // SAFETY: the title names writable GPU memory (unified with ours).
         unsafe {
             if bytes == 4 {
@@ -1292,7 +1294,7 @@ extern "system" fn present(
     crate::copystat::present_begins();
     let called = crate::timeline::span("the title's Present");
     #[cfg(all(windows, feature = "diagnostics"))]
-    crate::timeline::title_thread();
+    crate::timeline::title_thread(&called);
     // Submissions sent to the card and not waited for are settled first,
     // and what that frees runs in its own order, before anything is forced.
     #[cfg(windows)]
