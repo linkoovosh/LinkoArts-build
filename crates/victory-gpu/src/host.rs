@@ -552,11 +552,10 @@ fn residency_priority_on() -> bool {
     on
 }
 
-/// The residency priority [`residency_priority_on`] gives a resource of
-/// `flags` in a heap of `kind` and memory pool `pool`, if not normal: high
-/// for render targets, depth and unordered access in the card's own memory.
+/// High priority for render targets, depth and unordered access in eligible
+/// heaps. Only query the resource flags after checking the heap.
 fn residency_priority(
-    flags: D3D12_RESOURCE_FLAGS,
+    flags: impl FnOnce() -> D3D12_RESOURCE_FLAGS,
     kind: D3D12_HEAP_TYPE,
     pool: D3D12_MEMORY_POOL,
 ) -> Option<D3D12_RESIDENCY_PRIORITY> {
@@ -564,12 +563,11 @@ fn residency_priority(
         | D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL
         | D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
     let on_card = kind == D3D12_HEAP_TYPE_DEFAULT || (kind == D3D12_HEAP_TYPE_CUSTOM && pool == D3D12_MEMORY_POOL_L1);
-    (on_card && (flags & written).0 != 0).then_some(D3D12_RESIDENCY_PRIORITY_HIGH)
+    (on_card && (flags() & written).0 != 0).then_some(D3D12_RESIDENCY_PRIORITY_HIGH)
 }
 
-/// Gives new memory its residency priority ([`residency_priority`]): only
-/// committed resources (a heap's pieces share its priority, and blocks of
-/// textures stay normal). Failures change nothing and are not errors.
+/// Gives newly allocated resources their residency priority. Explicit heaps
+/// keep their own priority. A failed query or priority request is ignored.
 fn prioritise(device: &ID3D12Device, object: &impl Interface) {
     static GIVEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if !residency_priority_on() {
@@ -577,12 +575,12 @@ fn prioritise(device: &ID3D12Device, object: &impl Interface) {
     }
     let Ok(resource) = object.cast::<ID3D12Resource>() else { return };
     let mut heap = D3D12_HEAP_PROPERTIES::default();
-    // SAFETY: a live resource; fails for placed and reserved ones.
+    // SAFETY: a live resource. Reserved resources report an error.
     if unsafe { resource.GetHeapProperties(Some(&mut heap), None) }.is_err() {
         return;
     }
     // SAFETY: a live resource.
-    let flags = unsafe { resource.GetDesc() }.Flags;
+    let flags = || unsafe { resource.GetDesc() }.Flags;
     let Some(priority) = residency_priority(flags, heap.Type, heap.MemoryPoolPreference) else { return };
     let (Ok(device1), Ok(pageable)) = (device.cast::<ID3D12Device1>(), resource.cast::<ID3D12Pageable>()) else {
         return;
@@ -599,9 +597,9 @@ fn prioritise(device: &ID3D12Device, object: &impl Interface) {
 /// [`prioritise`] for a heap that holds render targets only: the physical
 /// chunks behind the aliased render targets (alias_rt.rs, with
 /// `VICTORY_ALIAS_TARGETS=1`).
-/// [`prioritise`] gives a priority to committed resources only, so with
-/// target aliasing on, the render targets placed in these heaps kept a
-/// normal one and could be paged out before the textures. The heap's
+/// The ordinary creation path prioritises the resource itself. Aliased
+/// targets need their backing heap prioritised so they stay resident
+/// ahead of the textures. The heap's
 /// priority is its pieces', and nothing the title fills
 /// lives in these heaps. Failures change nothing and are not errors.
 pub(crate) fn prioritise_target_heap(device: &ID3D12Device, heap: &ID3D12Heap) {
@@ -2043,16 +2041,16 @@ mod tests {
             D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS,
             D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL | D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE,
         ] {
-            assert_eq!(super::residency_priority(flags, own.0, own.1), high);
+            assert_eq!(super::residency_priority(|| flags, own.0, own.1), high);
         }
         // A texture the title fills: read only.
-        assert_eq!(super::residency_priority(D3D12_RESOURCE_FLAG_NONE, own.0, own.1), None);
+        assert_eq!(super::residency_priority(|| D3D12_RESOURCE_FLAG_NONE, own.0, own.1), None);
         // The PC's memory, shared with the card or for uploads.
         let uav = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
-        assert_eq!(super::residency_priority(uav, D3D12_HEAP_TYPE_CUSTOM, D3D12_MEMORY_POOL_L0), None);
-        assert_eq!(super::residency_priority(D3D12_RESOURCE_FLAG_NONE, D3D12_HEAP_TYPE_UPLOAD, D3D12_MEMORY_POOL_UNKNOWN), None);
+        assert_eq!(super::residency_priority(|| panic!("queried flags for L0"), D3D12_HEAP_TYPE_CUSTOM, D3D12_MEMORY_POOL_L0), None);
+        assert_eq!(super::residency_priority(|| panic!("queried upload flags"), D3D12_HEAP_TYPE_UPLOAD, D3D12_MEMORY_POOL_UNKNOWN), None);
         // The card's own memory named as a custom heap.
-        assert_eq!(super::residency_priority(uav, D3D12_HEAP_TYPE_CUSTOM, D3D12_MEMORY_POOL_L1), high);
+        assert_eq!(super::residency_priority(|| uav, D3D12_HEAP_TYPE_CUSTOM, D3D12_MEMORY_POOL_L1), high);
     }
 
     /// A list of ours is found by its name, with the debug layer's note or not.
