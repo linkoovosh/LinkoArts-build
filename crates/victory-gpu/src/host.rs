@@ -9789,36 +9789,49 @@ impl Host {
 
     /// [`Host::execute_late`] of parts of submissions in one: another begins
     /// at each place of `order` in `parts` ([`joins`]).
-    pub(crate) fn execute_parts(&self, lists: Vec<crate::list::Detached>, order: Vec<usize>, parts: &[usize]) {
+    pub(crate) fn execute_parts(
+        &self,
+        mut lists: Vec<crate::list::Detached>,
+        mut order: Vec<usize>,
+        parts: &[usize],
+    ) {
         if order.is_empty() {
             crate::list::recycle(lists, &order);
             return;
         }
         late_threads();
-        if let Some(cut) = {
-            let runs: Vec<&HostList> = order.iter().map(|&i| lists[i].host()).collect();
-            card_steps::cut_for(&runs).or_else(|| free_cut(&runs)).or_else(|| cut_waiting(&runs, parts))
-        } {
+        let mut runs: Vec<&HostList> = order.iter().map(|&i| lists[i].host()).collect();
+        if let Some(cut) = card_steps::cut_for(&runs)
+            .or_else(|| free_cut(&runs))
+            .or_else(|| cut_waiting(&runs, parts))
+        {
+            // A successful split moves the lists and invalidates these borrows.
+            drop(runs);
             match split(lists, order, cut) {
                 Ok([(lists, order), (more, behind)]) => {
                     let first: Vec<usize> = parts.iter().copied().filter(|&p| p < cut).collect();
                     let second: Vec<usize> = parts.iter().filter(|&&p| p > cut).map(|p| p - cut).collect();
                     self.execute_parts(lists, order, &first);
                     self.execute_parts(more, behind, &second);
+                    return;
                 }
-                Err((lists, order)) => self.send_late(lists, order, parts),
+                Err(original) => (lists, order) = original,
             }
-            return;
+            runs = order.iter().map(|&i| lists[i].host()).collect();
         }
-        self.send_late(lists, order, parts);
+        let apart = split_send();
+        let sent = self.submit(&runs, parts, true, apart);
+        drop(runs);
+        self.finish_late_submission(lists, order, sent, apart);
     }
 
-    fn send_late(&self, lists: Vec<crate::list::Detached>, order: Vec<usize>, parts: &[usize]) {
-        let apart = split_send();
-        let sent = {
-            let runs: Vec<&HostList> = order.iter().map(|&i| lists[i].host()).collect();
-            self.submit(&runs, parts, true, apart)
-        };
+    fn finish_late_submission(
+        &self,
+        lists: Vec<crate::list::Detached>,
+        order: Vec<usize>,
+        sent: Option<(std::sync::MutexGuard<'_, u64>, Sent)>,
+        apart: bool,
+    ) {
         let Some((mut submitted, sent)) = sent else {
             // (Not reached: a submission sent ahead always comes back.)
             crate::list::recycle(lists, &order);
