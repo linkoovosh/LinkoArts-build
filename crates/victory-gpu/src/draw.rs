@@ -2687,13 +2687,23 @@ impl State {
         crate::memory::ready(list, heap, &addresses, &written, &constants, use_, t.threads)
     }
 
-    /// The bound heap holding `handle`.
-    fn heap_of(&self, handle: u64) -> Option<&'static crate::descriptor::Heap> {
+    fn bound_heaps(&self) -> impl Iterator<Item = &'static crate::descriptor::Heap> + '_ {
         self.heaps
             .iter()
-            .filter(|&&h| h != 0)
-            .map(|&h| crate::descriptor::heap(h as This))
-            .find(|h| h.index(handle).is_some())
+            .filter(|&&address| address != 0)
+            .map(|&address| crate::descriptor::heap(address as This))
+    }
+
+    /// The first bound heap holding the handle.
+    fn heap_of(&self, handle: u64) -> Option<&'static crate::descriptor::Heap> {
+        self.bound_heaps().find(|heap| heap.index(handle).is_some())
+    }
+
+    /// The descriptor index is retained for direct bindings.
+    #[inline(never)]
+    fn heap_with_index(&self, handle: u64) -> Option<(&'static crate::descriptor::Heap, u32)> {
+        self.bound_heaps()
+            .find_map(|heap| heap.index(handle).map(|index| (heap, index)))
     }
 
     /// The draw that makes a mirror view's material mask reads the view's
@@ -6051,10 +6061,10 @@ impl State {
             return;
         };
         let handle = table + u64::from(u.table_offset_dwords) * 4;
-        let Some(heap) = self.heap_of(handle) else {
+        let Some((heap, index)) = self.heap_with_index(handle) else {
             return;
         };
-        let (Some(host), Some(index)) = (heap.host(), heap.index(handle)) else {
+        let Some(host) = heap.host() else {
             return;
         };
         #[cfg(feature = "diagnostics")]
