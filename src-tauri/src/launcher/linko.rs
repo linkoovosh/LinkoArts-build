@@ -697,6 +697,17 @@ pub(crate) fn environment(
         if card.nvidia {
             command.env("VICTORY_HOST_WAVE", "32");
         }
+        // The start's own switches too: some of them pick the form of a translation and are part
+        // of the shader cache's key (`VICTORY_EARLY_DEPTH`, and from build 0.20 `VICTORY_NAN_SCRUB`,
+        // `VICTORY_BVH_MISS`, `VICTORY_EXACT64`, `VICTORY_SAMPLED_MARKS`). Without them every
+        // shader translated ahead was made under another key than the game asks for, and the
+        // game translated them all again while it was played. The rest change no translation.
+        let settings = manifest.settings_for(mode, None, card.vram_gb);
+        for (name, value) in &settings {
+            if !matches!(name.as_str(), "VICTORY_CACHE_DIR" | "VICTORY_HOST_WAVE") {
+                command.env(name, value);
+            }
+        }
         return Ok(notes);
     }
     // What the player changed in the F1 menu: the launcher's own choices among it go over the
@@ -1753,7 +1764,9 @@ mod tests {
             command.get_current_dir(),
             Some(package_dir().join("runner").as_path())
         );
-        // The runner's `shaders` gets the cache and, on an NVIDIA card, the wave width: nothing else.
+        // The runner's `shaders` gets the cache, on an NVIDIA card the wave width, and the start's
+        // switches, those of the shader cache's key among them (the game's own key, so the shaders
+        // translated ahead are the ones it asks for).
         let mut shaders = Command::new(runner_exe());
         environment(
             &mut shaders,
@@ -1771,7 +1784,16 @@ mod tests {
             .filter(|(_, value)| value.is_some())
             .map(|(name, _)| name.to_string_lossy().into_owned())
             .collect();
-        assert_eq!(names, ["VICTORY_CACHE_DIR", "VICTORY_HOST_WAVE"]);
+        assert!(names.iter().any(|name| name == "VICTORY_CACHE_DIR"));
+        assert!(names.iter().any(|name| name == "VICTORY_HOST_WAVE"));
+        let played: Vec<String> = set.keys().cloned().collect();
+        for keyed in ["VICTORY_EARLY_DEPTH", "VICTORY_THIN"] {
+            assert_eq!(
+                names.iter().any(|name| name == keyed),
+                played.iter().any(|name| name == keyed),
+                "{keyed} as in a start"
+            );
+        }
     }
 
     #[test]
