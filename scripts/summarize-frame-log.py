@@ -10,7 +10,8 @@ from statistics import median
 FRAME = re.compile(
     r"\b(\d+(?:\.\d+)?) fps, (\d+(?:\.\d+)?) ms/frame"
     r" \((\d+(?:\.\d+)?) preparing:.*?\),\s*(\d+) draws/frame,"
-    r" dropped \d+ without a host pipeline \((\d+) being made\)"
+    r" dropped \d+ (?:direct draws or dispatches/frame|draws or dispatches|without a host pipeline)"
+    r" \((\d+) (?:pipeline jobs outstanding|being made)\)"
 )
 ROOM = re.compile(
     r"the texture queue's room:.*?\+ (\d+) MB kept for render targets"

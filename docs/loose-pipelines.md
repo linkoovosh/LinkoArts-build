@@ -4,9 +4,9 @@ The title calls two console device methods as `(this, description, iid, out)` an
 asks for an `ID3D12PipelineState`. VIctory answers `E_NOTIMPL` to both. For 0x218
 that is not the end of it: the title then makes the same compute pipeline from a
 container through method 0x1f0, and those translate (see below). For 0x1c8 nothing
-was seen to take its place, and a share of the draws is dropped for want of a host
-pipeline (the "dropped N without a host pipeline" figure of the frame line; 3 % to
-29 % in the sessions looked at, which of it is 0x1c8 not counted).
+was seen to take its place. The historical frame-log drop figure ranged from
+3 % to 29 % in the sampled sessions. It counts several kinds of rejection, and
+the share associated with 0x1c8 remains unknown.
 `VICTORY_DUMP_PSO=<dir>` saves the first 600
 calls of each method as `<slot>-<call>.bin` (the description's 128 bytes, then for
 every (address, size) pair its address, size and bytes), and the log of an
@@ -25,8 +25,8 @@ as any other. **It is off by default** (`VICTORY_LOOSE_COMPUTE=1` turns it on): 
 title does not go without a pipeline when 0x218 answers `E_NOTIMPL`, it makes the same
 compute pipeline from a container through method 0x1f0, and those containers translate
 far better than these parts do. A play session with the fallback (`=0`): 765 compute
-programs translated, 1 not, 3 % of the draws dropped for want of a host pipeline; with
-this on (`=1`): 225 translated, 893 not, 29 % of the draws dropped. A 0x218 that succeeds
+programs translated, 1 not, and 3 % on the frame-log drop figure. With this on
+(`=1`): 225 translated, 893 not, and 29 % on that figure. A 0x218 that succeeds
 makes the title skip the fallback, so this is only worth turning on when a loose program
 that translates is the only way to get that pipeline (answering `S_OK` for those alone,
 and `E_NOTIMPL` for the rest, is the way to do that; it needs the translation in the
