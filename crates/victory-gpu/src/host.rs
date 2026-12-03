@@ -16288,18 +16288,28 @@ impl FrameTimes {
         if each.is_empty() {
             return;
         }
-        let mut sorted = each.clone();
-        sorted.sort_unstable();
-        let tenth = |i: usize| f64::from(sorted[i]) / 10.0;
-        let list: Vec<String> = each.iter().map(u32::to_string).collect();
+        let mut values = each.clone();
+        let middle = values.len() / 2;
+        let (lower, median, upper) = values.select_nth_unstable(middle);
+        let shortest = lower.iter().copied().min().unwrap_or(*median);
+        let longest = upper.iter().copied().max().unwrap_or(*median);
+        let tenth = |length| f64::from(length) / 10.0;
+        use std::fmt::Write as _;
+        let mut list = String::with_capacity(each.len() * 5);
+        for (i, length) in each.iter().enumerate() {
+            if i != 0 {
+                list.push(' ');
+            }
+            let _ = write!(list, "{length}");
+        }
         tracing::info!(
             target: "victory_gpu::framelog",
             "frame times: {} frames in {seconds:.1} s ({lost} not kept): shortest {:.1} ms, median {:.1}, longest {:.1}; each (0.1 ms): {}",
             each.len(),
-            tenth(0),
-            tenth(sorted.len() / 2),
-            tenth(sorted.len() - 1),
-            list.join(" ")
+            tenth(shortest),
+            tenth(*median),
+            tenth(longest),
+            list
         );
     }
 }
