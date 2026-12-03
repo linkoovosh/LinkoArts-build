@@ -14993,9 +14993,9 @@ pub(crate) fn read_into(src: *const u8, dst: &mut [u8]) -> bool {
 /// zeros for the rest; returns how many bytes were there. Safe while the
 /// runtime remaps title memory (the kernel, or a copy that takes the fault,
 /// reads). What the runtime's record says is mapped is read in one go each,
-/// and by pieces where that fails; memory it has no record of by pieces.
+/// and by pieces where that fails. Gaps between recorded views are also
+/// tried, since ordinary committed memory may live there.
 pub(crate) fn read_there(src: *const u8, dst: &mut [u8]) -> usize {
-    dst.fill(0);
     let (start, len) = (src as usize, dst.len());
     let mut got = 0;
     let mut read_part = |at: usize, n: usize| {
@@ -15004,15 +15004,14 @@ pub(crate) fn read_there(src: *const u8, dst: &mut [u8]) -> usize {
             got += n;
             return;
         }
-        // (What failed may have written its first pages.)
-        piece.fill(0);
+        // The smaller attempts cover the failed span. Clear only bytes
+        // whose final attempt failed, even if an earlier attempt wrote them.
         for_pieces(at, n, 64 << 10, |from, n| {
             let piece = &mut dst[from - start..from - start + n];
             if read_into(from as *const u8, piece) {
                 got += n;
                 return;
             }
-            piece.fill(0);
             for_pieces(from, n, 4 << 10, |from, n| {
                 let piece = &mut dst[from - start..from - start + n];
                 if read_into(from as *const u8, piece) {
@@ -15023,6 +15022,7 @@ pub(crate) fn read_there(src: *const u8, dst: &mut [u8]) -> usize {
             });
         });
     };
+    // The calls below cover each recorded run and every gap.
     let mut next = start;
     let runs = crate::inplace::shown_runs(start, len);
     for (at, n) in runs {
