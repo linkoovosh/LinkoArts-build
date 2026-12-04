@@ -139,6 +139,32 @@ impl FrameGen {
     }
 }
 
+/// The title's own graphics settings (build 0.21 and newer: `detail` steps of the table, after the
+/// presets of lobomfz/VIctory-xmem): as the title has them, or one of four lower sets. Builds
+/// without such steps ignore it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Detail {
+    #[default]
+    Game,
+    High,
+    Medium,
+    Low,
+    Potato,
+}
+
+impl Detail {
+    fn word(self) -> &'static str {
+        match self {
+            Detail::Game => "game",
+            Detail::High => "high",
+            Detail::Medium => "medium",
+            Detail::Low => "low",
+            Detail::Potato => "potato",
+        }
+    }
+}
+
 /// How the player wants the build started: the switches of `play.ps1`, with its defaults.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -147,6 +173,8 @@ pub(crate) struct Mode {
     pub framegen: FrameGen,
     /// Without the second and third square of the sun's shadow map (`-LessShadows`).
     pub less_shadows: bool,
+    /// The title's own graphics settings (`-Detail`).
+    pub detail: Detail,
     /// A frame-rate cap; 0: none (`-Fps`).
     pub fps_cap: u32,
     /// The numbers panel from the start (off: `-NoPanel`; F3 shows it either way).
@@ -183,6 +211,7 @@ impl Default for Mode {
             dlss: Dlss::Balanced,
             framegen: FrameGen::Off,
             less_shadows: false,
+            detail: Detail::Game,
             fps_cap: 0,
             panel: true,
             mouse: false,
@@ -489,6 +518,10 @@ impl Manifest {
                 serde_json::Value::String(mode.framegen.word().into()),
             ),
             ("less_shadows", flag(mode.less_shadows)),
+            (
+                "detail",
+                serde_json::Value::String(mode.detail.word().into()),
+            ),
             ("panel", flag(mode.panel)),
             ("mouse", flag(mode.mouse)),
             ("start_key", flag(mode.start_key)),
@@ -1317,6 +1350,7 @@ mod tests {
                 "framegen" => mode.framegen = serde_json::from_value(value.into()).unwrap(),
                 "nvidia" => nvidia = on,
                 "shadows" => mode.less_shadows = on,
+                "detail" => mode.detail = serde_json::from_value(value.into()).unwrap(),
                 "fps" => mode.fps_cap = value.parse().unwrap(),
                 "panel" => mode.panel = on,
                 "mouse" => mode.mouse = on,
@@ -1384,6 +1418,36 @@ mod tests {
         assert!(!on(None).contains_key("VICTORY_B"));
         // `settings` is the unknown card's.
         assert_eq!(manifest.settings(&Mode::default(), None), on(None));
+    }
+
+    #[test]
+    fn the_titles_graphics_are_set_only_when_a_lower_set_is_chosen() {
+        let manifest = Manifest::parse(
+            r#"{"format": 1, "runner": "runner/a.exe", "args": ["run"], "cache": "c", "data": "d", "nvidia": "n",
+                "steps": [{"set": {"VICTORY_A": "1"}},
+                          {"when": {"detail": "low"}, "set": {"VICTORY_LOD_SCALE": "0.10"}},
+                          {"when": {"detail": "high"}, "set": {"VICTORY_LOD_SCALE": "0.5"}}]}"#,
+        )
+        .unwrap();
+        let with = |detail| {
+            manifest.settings_for(
+                &Mode {
+                    detail,
+                    ..Mode::default()
+                },
+                None,
+                None,
+            )
+        };
+        // As the title has them: no step of theirs.
+        assert!(!with(Detail::Game).contains_key("VICTORY_LOD_SCALE"));
+        assert_eq!(with(Detail::Low)["VICTORY_LOD_SCALE"], "0.10");
+        assert_eq!(with(Detail::High)["VICTORY_LOD_SCALE"], "0.5");
+        // A set the table has no step for changes nothing (a build before 0.21 has none).
+        assert!(!with(Detail::Potato).contains_key("VICTORY_LOD_SCALE"));
+        // Saved settings of an older launcher, without the field, read as the title's own.
+        let old: Mode = serde_json::from_str(r#"{"dlss": "balanced"}"#).unwrap();
+        assert_eq!(old.detail, Detail::Game);
     }
 
     #[test]

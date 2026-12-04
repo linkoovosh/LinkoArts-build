@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cardOf, framegenHere, notesFor, PRESETS, presetOf, suggestedPreset, withPreset } from "./linko-presets"
+import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, presetOf, suggestedDetail, suggestedPreset, withPreset } from "./linko-presets"
 import type { LinkoMode, SystemInfo } from "./types"
 
 const pc = (name: string, vram_gb: number | null, ram_gb: number | null, vendor: SystemInfo["gpus"][number]["vendor"] = "NVIDIA", over: Partial<SystemInfo> = {}): SystemInfo => ({
@@ -14,6 +14,7 @@ const base: LinkoMode = {
   dlss: "balanced",
   framegen: "off",
   less_shadows: false,
+  detail: "game",
   fps_cap: 0,
   panel: true,
   mouse: false,
@@ -59,6 +60,27 @@ describe("the card", () => {
     expect(framegenHere(cardOf(pc("NVIDIA GeForce RTX 3070", 8, 32)))).toBe(false)
     expect(framegenHere(cardOf(pc("NVIDIA GeForce GTX 1080", 8, 32)))).toBe(false)
     expect(framegenHere(null)).toBeNull()
+  })
+})
+
+describe("the game's graphics", () => {
+  it("the game's own first, then from high to the lowest", () => {
+    expect(DETAILS).toEqual(["game", "high", "medium", "low", "potato"])
+  })
+
+  it("a set keeps the game's graphics as the player chose them", () => {
+    expect(withPreset({ ...base, detail: "low" }, "quality").detail).toBe("low")
+    expect(presetOf({ ...base, detail: "low" })).toBe("balanced")
+  })
+
+  it("suits the PC", () => {
+    expect(suggestedDetail(pc("NVIDIA GeForce RTX 4060", 7.99, 31.2))).toBe("medium")
+    expect(suggestedDetail(pc("NVIDIA GeForce RTX 2060", 6, 32))).toBe("low")
+    expect(suggestedDetail(pc("NVIDIA GeForce RTX 4060", 8, 15.9))).toBe("low")
+    expect(suggestedDetail(pc("NVIDIA GeForce GTX 1660 SUPER", 6, 16))).toBe("low")
+    expect(suggestedDetail(pc("NVIDIA GeForce RTX 4070 SUPER", 12, 32))).toBe("high")
+    expect(suggestedDetail(pc("NVIDIA GeForce RTX 3060", 12, 32))).toBe("medium")
+    expect(suggestedDetail(null)).toBeNull()
   })
 })
 

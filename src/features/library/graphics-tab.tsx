@@ -9,7 +9,7 @@ import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
 import { withSpec } from "@/lib/compat"
 import { LAYOUTS, layoutOf } from "@/lib/linko-keys"
-import { cardOf, framegenHere, notesFor, PRESETS, type PresetId, presetOf, suggestedPreset, withPreset } from "@/lib/linko-presets"
+import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, type PresetId, presetOf, suggestedDetail, suggestedPreset, withPreset } from "@/lib/linko-presets"
 import type { LinkoMode, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -38,6 +38,9 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
   const framegenHint = !dlssOn
     ? t("linko.mode.framegen.needsDlss")
     : { off: t("linko.mode.framegen.hintOff"), keys: t("linko.mode.framegen.hintKeys"), on: t("linko.mode.framegen.hintOn") }[mode.framegen]
+  const detected = useStore((s) => s.snap?.system ?? null)
+  const spec = useStore((s) => s.snap?.settings)
+  const fits = suggestedDetail(withSpec(detected, spec))
   // A cap set by hand in settings.json is still shown.
   const caps = (CAPS as readonly number[]).includes(mode.fps_cap) ? [...CAPS] : [...CAPS, mode.fps_cap]
   return (
@@ -85,6 +88,19 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
               { value: "on", label: t("linko.mode.framegen.on") },
             ] as const}
             onChange={(framegen) => set({ framegen })}
+          />
+        </Row>
+      </Group>
+      <Group title={t("linko.mode.detail.title")} description={t("linko.mode.detail.description")}>
+        <Row label={t("linko.mode.detail.label")} hint={t(`linko.mode.detail.hints.${mode.detail}`)}>
+          <Select
+            label={t("linko.mode.detail.label")}
+            value={mode.detail}
+            options={DETAILS.map((d) => ({
+              value: d as string,
+              label: d === fits ? t("linko.mode.detail.fits", { name: t(`linko.mode.detail.names.${d}`) }) : t(`linko.mode.detail.names.${d}`),
+            }))}
+            onChange={(detail) => set({ detail: detail as LinkoMode["detail"] })}
           />
         </Row>
       </Group>

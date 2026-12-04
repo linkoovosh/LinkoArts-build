@@ -45,6 +45,9 @@ export interface LaunchPreset {
   repo_script?: string | null
 }
 
+/** The game's own graphics settings, highest first (the build's `detail` steps). */
+export type LinkoDetail = "game" | "high" | "medium" | "low" | "potato"
+
 /** How LinkoArts build is started (src-tauri/src/launcher/linko.rs, `Mode`): the switches of its play.ps1. */
 export interface LinkoMode {
   dlss: "off" | "quality" | "balanced" | "performance"
@@ -52,6 +55,8 @@ export interface LinkoMode {
   framegen: "off" | "keys" | "on"
   /** Without the second and third square of the sun's shadow map. */
   less_shadows: boolean
+  /** The game's own graphics settings (build 0.21 and newer): as the game has them, or a lower set. */
+  detail: LinkoDetail
   /** A frame-rate cap; 0: none. */
   fps_cap: number
   /** The numbers panel from the start (F3 shows it either way). */

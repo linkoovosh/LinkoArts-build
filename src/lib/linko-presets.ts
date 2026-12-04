@@ -3,7 +3,7 @@
 // picture and speed choices (DLSS, frame generation, shadows, the cap); the panel, the controls and
 // the passes stay as the player has them.
 import { mainGpu } from "./compat"
-import type { LinkoMode, SystemInfo } from "./types"
+import type { LinkoDetail, LinkoMode, SystemInfo } from "./types"
 
 export type PresetId = "light" | "balanced" | "smooth" | "quality" | "nodlss"
 
@@ -87,6 +87,23 @@ export function suggestedPreset(system: SystemInfo | null): PresetId | null {
   if ((card.vram_gb != null && card.vram_gb < 7.5) || (system?.ram_gb != null && system.ram_gb < 24)) return "light"
   if (card.vram_gb != null && card.vram_gb >= 11.5 && (card.tier ?? 0) >= 70) return "quality"
   return "balanced"
+}
+
+/** The game's graphics settings in the order the tab shows them: the game's own first. */
+export const DETAILS: readonly LinkoDetail[] = ["game", "high", "medium", "low", "potato"]
+
+/**
+ * The game's graphics settings that suit the PC (build 0.21 and newer). Not an RTX card, under 8 GB
+ * of video memory or 24 GB of RAM: low; 12 GB and an xx70 class or higher: high; other 8-11 GB
+ * cards: medium. Null when nothing is known about the PC. The launcher never sets it by itself.
+ */
+export function suggestedDetail(system: SystemInfo | null): LinkoDetail | null {
+  const card = cardOf(system)
+  if (!card) return null
+  if (!card.rtx) return "low"
+  if ((card.vram_gb != null && card.vram_gb < 7.5) || (system?.ram_gb != null && system.ram_gb < 24)) return "low"
+  if (card.vram_gb != null && card.vram_gb >= 11.5 && (card.tier ?? 0) >= 70) return "high"
+  return "medium"
 }
 
 export type Note = "noNvidia" | "noRtx" | "noFramegen" | "lowVram" | "lowRam" | "smallPageFile"

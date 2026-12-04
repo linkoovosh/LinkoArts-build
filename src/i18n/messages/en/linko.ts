@@ -102,6 +102,27 @@ export default {
       hintOn: "Two frames shown for each real one, from the start (RTX 40 and newer). It works only while the game's window is in front, and below 12-13 real frames per second NVIDIA's library drops it.",
       needsDlss: "Frame generation needs DLSS on and NVIDIA's files.",
     },
+    /** The game's own graphics settings (build 0.21 and newer; graphics-tab.tsx). */
+    detail: {
+      title: "Game graphics",
+      description: "The game's own quality settings: how far detailed models reach, small objects, shadows, volumetric light, trees and grass. Lower means less work for the graphics card and the CPU and more frames, but a plainer picture. From build 0.21 on; earlier builds ignore it. The presets' author measured (AMD, 16 GB of video memory): the game's own 28, high 35, medium 36, low 40, lowest 45 fps. Not measured on an RTX 4060 yet.",
+      label: "Quality",
+      fits: "{name}: suits your PC",
+      names: {
+        game: "As the game has it",
+        high: "High",
+        medium: "Medium",
+        low: "Low",
+        potato: "Lowest",
+      },
+      hints: {
+        game: "As the game means it: nothing is changed.",
+        high: "Detailed models up to ~525 m, 1024-point shadows in two cascades. Hardly visible.",
+        medium: "Detailed models up to ~380 m, small objects go sooner, plainer cars in the distance, lower volumetric light.",
+        low: "Detailed models up to ~145 m, 768-point shadows in one cascade, no grass shadows, plainer trees and grass. For weak PCs.",
+        potato: "Detailed models up to ~100 m, 512-point shadows, everything at its lowest. When nothing else runs.",
+      },
+    },
     speed: {
       title: "Picture and speed",
       lessShadows: "Fewer shadows",

@@ -55,7 +55,7 @@ const state = {
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Game",
   job: (mode === "job" ? { repo: REPO, stage: "Downloading LinkoArts build" } : null) as null | { repo: string; stage: string; stoppable?: boolean },
   log: mode === "job" ? ["== Downloading LinkoArts build", "release v0.10 of linkoovosh/LinkoArts-build: LinkoArts-build.zip, 7253469 bytes", "downloaded 1.8 of 6.9 MB"] : ([] as string[]),
-  linko: { dlss: "balanced", framegen: "off", less_shadows: false, fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false, mouse_sens: 100, mouse_invert_y: false, mouse_floor: 25 } as LinkoMode,
+  linko: { dlss: "balanced", framegen: "off", less_shadows: false, detail: "game", fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false, mouse_sens: 100, mouse_invert_y: false, mouse_floor: 25 } as LinkoMode,
   linkoKeys: {} as Record<string, number>,
   nvidia: mode !== "nonvidia" && mode !== "fresh",
   nvidiaBusy: false,
