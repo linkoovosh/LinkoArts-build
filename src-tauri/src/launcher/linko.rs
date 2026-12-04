@@ -497,6 +497,7 @@ impl Manifest {
     }
 
     /// [`Self::settings_on`] for a card whose maker is not known: only its video memory.
+    #[cfg(test)]
     pub(crate) fn settings_for(
         &self,
         mode: &Mode,
