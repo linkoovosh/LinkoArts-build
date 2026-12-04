@@ -1021,7 +1021,8 @@ function Watch-Log {
         if ($stream.Length -le $script:offset) { return }
         [void]$stream.Seek($script:offset, 'Begin')
         $text = $script:pending + (New-Object System.IO.StreamReader($stream)).ReadToEnd()
-        $script:offset = $stream.Length
+        # A writer can append after ReadToEnd. Remember the bytes read.
+        $script:offset = $stream.Position
     } finally { $stream.Dispose() }
     $end = $text.LastIndexOf("`n")
     $script:pending = $text.Substring($end + 1)
@@ -1029,7 +1030,7 @@ function Watch-Log {
     foreach ($line in $text.Substring(0, $end).Split("`n")) {
         $m = $lineRe.Match(($line.TrimEnd("`r") -replace "$([char]27)\[[0-9;]*m", ''))
         if ($m.Success -and [int]$m.Groups['draws'].Value -ge $worldDraws) {
-            $script:worldAt = Get-Date
+            $script:worldAt = [datetime]::Parse($m.Groups['ts'].Value, $invariant).ToUniversalTime()
             return
         }
     }
@@ -1136,7 +1137,7 @@ try {
         }
         if ($SkipCutscenes -and $t - $lastPress -ge 8) { Send-Keys @('Enter'); $lastPress = $t }
         # A frame line lands every 5 to 6 s: run past the window's end for the last one.
-        if (((Get-Date) - $worldAt).TotalSeconds -ge $Warmup + $Seconds + 9) { break }
+        if (([datetime]::UtcNow - $worldAt).TotalSeconds -ge $Warmup + $Seconds + 9) { break }
     }
 } finally {
     # Stopping the title must not keep the variables from being put back.
