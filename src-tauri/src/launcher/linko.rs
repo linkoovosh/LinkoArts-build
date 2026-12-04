@@ -496,15 +496,32 @@ impl Manifest {
         self.settings_for(mode, nvidia_dir, None)
     }
 
-    /// The switches for a start in `mode`. `nvidia_dir` is NVIDIA's folder when its files are there:
-    /// without them DLSS and frame generation stay off, as `play.ps1` leaves them. `vram_gb` is the
-    /// card's video memory, which a step may name as `vram` ([`vram_tier`]).
+    /// [`Self::settings_on`] for a card whose maker is not known: only its video memory.
     pub(crate) fn settings_for(
         &self,
         mode: &Mode,
         nvidia_dir: Option<&str>,
         vram_gb: Option<f64>,
     ) -> BTreeMap<String, String> {
+        let card = Card {
+            nvidia: false,
+            vendor: None,
+            vram_gb,
+        };
+        self.settings_on(mode, nvidia_dir, &card)
+    }
+
+    /// The switches for a start in `mode`. `nvidia_dir` is NVIDIA's folder when its files are there:
+    /// without them DLSS and frame generation stay off, as `play.ps1` leaves them. A step may name
+    /// the card's video memory as `vram` ([`vram_tier`]) and its maker as `vendor` (`nvidia`,
+    /// `amd`, `intel` or `unknown`).
+    pub(crate) fn settings_on(
+        &self,
+        mode: &Mode,
+        nvidia_dir: Option<&str>,
+        card: &Card,
+    ) -> BTreeMap<String, String> {
+        let vram_gb = card.vram_gb;
         let dlss = if nvidia_dir.is_some() {
             mode.dlss
         } else {
@@ -528,6 +545,10 @@ impl Manifest {
             ("skinning", flag(mode.skinning)),
             ("rays", flag(mode.rays)),
             ("vram", serde_json::Value::String(vram_tier(vram_gb).into())),
+            (
+                "vendor",
+                serde_json::Value::String(card.vendor.unwrap_or("unknown").into()),
+            ),
         ]
         .into_iter()
         .collect();
@@ -607,11 +628,22 @@ pub(crate) fn vram_tier(vram_gb: Option<f64>) -> &'static str {
 }
 
 /// The card a start is for: whether it is NVIDIA's (the shaders are translated for its 32-lane
-/// waves then) and its video memory.
+/// waves then), its maker as a launch table's `vendor` names it, and its video memory.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Card {
     pub nvidia: bool,
+    pub vendor: Option<&'static str>,
     pub vram_gb: Option<f64>,
+}
+
+/// The maker of the card a build runs on: NVIDIA when there is an NVIDIA card (the build is
+/// made for it), else AMD's, else Intel's; None when no card says (`vendor` is then `unknown`).
+pub(crate) fn card_vendor(
+    makers: impl IntoIterator<Item = Option<&'static str>> + Clone,
+) -> Option<&'static str> {
+    ["nvidia", "amd", "intel"]
+        .into_iter()
+        .find(|want| makers.clone().into_iter().any(|maker| maker == Some(*want)))
 }
 
 /// `%LOCALAPPDATA%\VIctory`: where the build's own scripts keep the saves, the cache and NVIDIA's files.
@@ -736,7 +768,7 @@ pub(crate) fn environment(
         // `VICTORY_BVH_MISS`, `VICTORY_EXACT64`, `VICTORY_SAMPLED_MARKS`). Without them every
         // shader translated ahead was made under another key than the game asks for, and the
         // game translated them all again while it was played. The rest change no translation.
-        let settings = manifest.settings_for(mode, None, card.vram_gb);
+        let settings = manifest.settings_on(mode, None, &card);
         for (name, value) in &settings {
             if !matches!(name.as_str(), "VICTORY_CACHE_DIR" | "VICTORY_HOST_WAVE") {
                 command.env(name, value);
@@ -755,7 +787,7 @@ pub(crate) fn environment(
     let nvidia = nvidia_dir();
     let ready = nvidia_ready();
     let nvidia_text = nvidia.display().to_string();
-    let settings = manifest.settings_for(mode, ready.then_some(nvidia_text.as_str()), card.vram_gb);
+    let settings = manifest.settings_on(mode, ready.then_some(nvidia_text.as_str()), &card);
     notes.push(format!(
         "LinkoArts build {}: {} switches; DLSS {}; frame generation {}.",
         manifest.build,
@@ -1421,6 +1453,35 @@ mod tests {
     }
 
     #[test]
+    fn a_step_can_name_the_cards_maker() {
+        // An NVIDIA card wins over the processor's own graphics; then AMD's, then Intel's.
+        assert_eq!(card_vendor([Some("intel"), Some("nvidia")]), Some("nvidia"));
+        assert_eq!(card_vendor([Some("intel"), Some("amd")]), Some("amd"));
+        assert_eq!(card_vendor([Some("intel")]), Some("intel"));
+        assert_eq!(card_vendor([None]), None);
+        let manifest = Manifest::parse(
+            r#"{"format": 1, "runner": "runner/a.exe", "args": ["run"], "cache": "c", "data": "d", "nvidia": "n",
+                "steps": [{"set": {"VICTORY_A": "84"}},
+                          {"when": {"vendor": ["amd", "intel"]}, "unset": ["VICTORY_A"], "set": {"VICTORY_B": "1"}}]}"#,
+        )
+        .unwrap();
+        let on = |vendor| {
+            let card = Card {
+                nvidia: vendor == Some("nvidia"),
+                vendor,
+                vram_gb: Some(8.0),
+            };
+            manifest.settings_on(&Mode::default(), None, &card)
+        };
+        assert_eq!(on(Some("nvidia"))["VICTORY_A"], "84");
+        assert!(!on(Some("nvidia")).contains_key("VICTORY_B"));
+        assert!(!on(Some("amd")).contains_key("VICTORY_A"));
+        assert_eq!(on(Some("amd"))["VICTORY_B"], "1");
+        // A card whose maker is not known keeps the table's own steps.
+        assert_eq!(on(None)["VICTORY_A"], "84");
+    }
+
+    #[test]
     fn the_titles_graphics_are_set_only_when_a_lower_set_is_chosen() {
         let manifest = Manifest::parse(
             r#"{"format": 1, "runner": "runner/a.exe", "args": ["run"], "cache": "c", "data": "d", "nvidia": "n",
@@ -1797,6 +1858,7 @@ mod tests {
             "VICTORY_PANEL=0\nPATH=x",
             Card {
                 nvidia: true,
+                vendor: Some("nvidia"),
                 vram_gb: Some(8.0),
             },
         )
@@ -1840,6 +1902,7 @@ mod tests {
             "",
             Card {
                 nvidia: true,
+                vendor: Some("nvidia"),
                 vram_gb: None,
             },
         )

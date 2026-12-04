@@ -2104,6 +2104,7 @@ impl App {
                 .gpus
                 .iter()
                 .any(|(vendor, _)| *vendor == Some("nvidia")),
+            vendor: linko::card_vendor(hardware.gpus.iter().map(|(vendor, _)| *vendor)),
             vram_gb: hardware.vram_gb,
         };
         linko::preview(
@@ -3079,6 +3080,7 @@ fn nvidia_card(l: &Launch) -> bool {
 fn linko_card(l: &Launch) -> linko::Card {
     linko::Card {
         nvidia: nvidia_card(l),
+        vendor: linko::card_vendor(l.hardware.gpus.iter().map(|(vendor, _)| *vendor)),
         vram_gb: l.hardware.vram_gb,
     }
 }

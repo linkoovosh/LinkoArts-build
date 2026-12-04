@@ -9,7 +9,7 @@ import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
 import { withSpec } from "@/lib/compat"
 import { LAYOUTS, layoutOf } from "@/lib/linko-keys"
-import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, type PresetId, presetOf, suggestedDetail, suggestedPreset, withPreset } from "@/lib/linko-presets"
+import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, type PresetId, presetOf, recommendedFor, suggestedDetail, suggestedPreset, withPreset, withRecommended } from "@/lib/linko-presets"
 import type { LinkoMode, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -179,8 +179,12 @@ function Presets({ mode, onPick }: { mode: LinkoMode; onPick(id: PresetId): void
   const notes = notesFor(system)
   const current = presetOf(mode)
   const noFramegen = framegenHere(card) === false
+  const recommended = recommendedFor(system)
+  const applied = recommended != null && current === recommended.preset && mode.detail === recommended.detail
+  const maker = card ? ({ NVIDIA: "NVIDIA", AMD: "AMD", Intel: "Intel" } as Record<string, string>)[card.vendor] ?? t("linko.mode.presets.otherMaker") : null
   const note = (key: (typeof notes)[number]) =>
     ({
+      amd: t("linko.mode.presets.notes.amd"),
       noNvidia: t("linko.mode.presets.notes.noNvidia"),
       noRtx: t("linko.mode.presets.notes.noRtx"),
       noFramegen: t("linko.mode.presets.notes.noFramegen"),
@@ -209,6 +213,21 @@ function Presets({ mode, onPick }: { mode: LinkoMode; onPick(id: PresetId): void
             <span className="font-medium text-fg">{t("linko.mode.presets.yourPc")}: </span>
             {t("linko.mode.presets.pcLine", { gpu: card?.name || t("linko.mode.presets.unknownGpu"), vram: gb(card?.vram_gb), ram: gb(system?.ram_gb) })}
           </p>
+          {recommended && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
+              <p className="min-w-0 flex-1 text-secondary text-fg-2">
+                <span className="font-medium text-fg">{t("linko.mode.presets.recommended")}: </span>
+                {t("linko.mode.presets.recommendedLine", {
+                  maker: maker ?? "",
+                  preset: texts(recommended.preset)[0],
+                  detail: t(`linko.mode.detail.names.${recommended.detail}`),
+                })}
+              </p>
+              <Button size="sm" variant={applied ? "ghost" : "primary"} disabled={applied} onClick={() => void run({ type: "set_linko_mode", mode: withRecommended(mode, recommended) })}>
+                {applied ? t("linko.mode.presets.recommendedApplied") : t("linko.mode.presets.recommendedApply")}
+              </Button>
+            </div>
+          )}
           {notes.map((key) => (
             <p key={key} className="flex items-start gap-2 text-secondary text-fg-2">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warn" />

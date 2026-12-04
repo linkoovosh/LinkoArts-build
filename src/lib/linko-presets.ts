@@ -44,6 +44,8 @@ export function withPreset(mode: LinkoMode, id: PresetId): LinkoMode {
 /** What the card's name tells: an RTX card's series (20, 30, 40, 50) and class (50, 60, 70, ...). */
 export interface Card {
   name: string
+  /** The card's maker as the launcher read it. */
+  vendor: SystemInfo["gpus"][number]["vendor"]
   nvidia: boolean
   rtx: boolean
   series: number | null
@@ -58,6 +60,7 @@ export function cardOf(system: SystemInfo | null): Card | null {
   const number = /\bRTX\s*(\d{2})(\d{2})\b/i.exec(gpu.name)
   return {
     name: gpu.name,
+    vendor: gpu.vendor,
     nvidia,
     rtx: nvidia && /\bRTX\b/i.test(gpu.name),
     series: number ? Number(number[1]) : null,
@@ -106,13 +109,32 @@ export function suggestedDetail(system: SystemInfo | null): LinkoDetail | null {
   return "medium"
 }
 
-export type Note = "noNvidia" | "noRtx" | "noFramegen" | "lowVram" | "lowRam" | "smallPageFile"
+/** What the launcher recommends for the PC: a ready-made set and the game's graphics. */
+export interface Recommended {
+  preset: PresetId
+  detail: LinkoDetail
+}
+
+/** The set and the game's graphics that suit the PC; null when nothing is known about it. */
+export function recommendedFor(system: SystemInfo | null): Recommended | null {
+  const preset = suggestedPreset(system)
+  const detail = suggestedDetail(system)
+  return preset && detail ? { preset, detail } : null
+}
+
+/** `mode` with the recommended set and game graphics put in. */
+export function withRecommended(mode: LinkoMode, r: Recommended): LinkoMode {
+  return { ...withPreset(mode, r.preset), detail: r.detail }
+}
+
+export type Note = "amd" | "noNvidia" | "noRtx" | "noFramegen" | "lowVram" | "lowRam" | "smallPageFile"
 
 /** What is worth saying about the PC before a start, in the order it matters. */
 export function notesFor(system: SystemInfo | null): Note[] {
   const card = cardOf(system)
   const notes: Note[] = []
-  if (card && !card.nvidia) notes.push("noNvidia")
+  if (card?.vendor === "AMD") notes.push("amd")
+  else if (card && !card.nvidia) notes.push("noNvidia")
   else if (card && !card.rtx) notes.push("noRtx")
   else if (framegenHere(card) === false) notes.push("noFramegen")
   if (card?.vram_gb != null && card.vram_gb < 7.5) notes.push("lowVram")

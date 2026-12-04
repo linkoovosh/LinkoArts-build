@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, presetOf, suggestedDetail, suggestedPreset, withPreset } from "./linko-presets"
+import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, presetOf, recommendedFor, suggestedDetail, suggestedPreset, withPreset, withRecommended } from "./linko-presets"
 import type { LinkoMode, SystemInfo } from "./types"
 
 const pc = (name: string, vram_gb: number | null, ram_gb: number | null, vendor: SystemInfo["gpus"][number]["vendor"] = "NVIDIA", over: Partial<SystemInfo> = {}): SystemInfo => ({
@@ -84,6 +84,27 @@ describe("the game's graphics", () => {
   })
 })
 
+describe("the recommendation", () => {
+  it("an AMD card with 8 GB: without DLSS, low graphics", () => {
+    const amd = pc("AMD Radeon RX 6600 XT", 8, 16, "AMD")
+    expect(cardOf(amd)?.vendor).toBe("AMD")
+    expect(recommendedFor(amd)).toEqual({ preset: "nodlss", detail: "low" })
+  })
+
+  it("the author's RTX 4060: balanced, medium graphics", () => {
+    expect(recommendedFor(pc("NVIDIA GeForce RTX 4060", 7.99, 31.2))).toEqual({ preset: "balanced", detail: "medium" })
+  })
+
+  it("puts in the set and the graphics, keeping the rest", () => {
+    const mine = { ...base, panel: false }
+    expect(withRecommended(mine, { preset: "light", detail: "low" })).toEqual({ ...mine, dlss: "performance", less_shadows: true, detail: "low" })
+  })
+
+  it("nothing known: no recommendation", () => {
+    expect(recommendedFor(null)).toBeNull()
+  })
+})
+
 describe("the suggested set", () => {
   it("the author's PC: balanced", () => {
     expect(suggestedPreset(pc("NVIDIA GeForce RTX 4060", 7.99, 31.2))).toBe("balanced")
@@ -121,7 +142,8 @@ describe("the notes", () => {
 
   it("a GTX with 6 GB, an AMD card", () => {
     expect(notesFor(pc("NVIDIA GeForce GTX 1660", 6, 32))).toEqual(["noRtx", "lowVram"])
-    expect(notesFor(pc("AMD Radeon RX 6600", 8, 32, "AMD"))).toEqual(["noNvidia"])
+    expect(notesFor(pc("AMD Radeon RX 6600", 8, 32, "AMD"))).toEqual(["amd"])
+    expect(notesFor(pc("Intel Arc A770", 16, 32, "Intel"))).toEqual(["noNvidia"])
   })
 
   it("24 GB with a small page file", () => {
