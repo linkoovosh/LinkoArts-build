@@ -1,6 +1,20 @@
 // The Settings page (src/features/settings).
 export default {
   title: "Settings",
+  /** The page's sections and the bar of buttons that scrolls to them. */
+  sections: {
+    nav: "Settings sections",
+    game: "Game",
+    gameHint: "Where the game is, NVIDIA's files for DLSS and the shader preparation: what the game needs to start.",
+    controls: "Controls",
+    controlsHint: "Our build's keys: ready layouts and every key on its own.",
+    folders: "Folders and disk space",
+    foldersHint: "Where builds go, where the cache and saves are, how much it all takes.",
+    launcher: "Launcher",
+    launcherHint: "The launcher's own look, language, network and updates.",
+    otherBuilds: "Other builds",
+    about: "About",
+  },
   network: {
     title: "Network",
     description: "Use a local HTTP proxy for the launcher’s project list, Git downloads, Rust packages and updates. Restart the launcher after saving. Leave empty to use your system’s connection.",

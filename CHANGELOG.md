@@ -6,6 +6,21 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.2
+
+### New
+- **The game's own graphics settings on the Mode tab** (LinkoArts build 0.21 and newer): as the game has them, High, Medium, Low, Lowest. They go to the build's launch table as `detail`; builds without such steps ignore the choice. Measured with build 0.21 on an RTX 4060 at a busy street with frame generation 2x: Medium 48.7 frames a second on screen (40 with 0.20), Low 35.7 real.
+- **NVIDIA, AMD and Intel cards told apart.** The card's maker goes to the launch table as `vendor`, so build 0.21 gives AMD and Intel cards memory settings of their own; an AMD card gets a note of its own on the Mode tab.
+- **"Recommended for your PC"** on the Mode tab: the maker, the ready-made set and the game's graphics for the PC, with "Apply the recommendation". The launcher never changes them by itself.
+- **Settings in sections:** Game, Controls, Folders and disk space, Launcher, Other builds, About, with a bar at the top that scrolls to each.
+
+### Changed
+- The Overview's guide says to apply the recommendation, and what to do about few frames with build 0.21 (frame generation doubles only while the game's window is in front).
+- The build's description and lines on the Overview name build 0.21 and its measurement.
+
+### Not checked yet
+- GitHub built this version and ran its tests; the Mode tab (an NVIDIA and an AMD card) and the Settings page were looked at in the window's browser preview with a stand-in launcher. The real window of 0.4.2 and a start through it were not run on a PC yet; build 0.21's settings were run with its own script.
+
 ## 0.4.1
 
 ### New
