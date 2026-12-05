@@ -260,7 +260,8 @@ pub(crate) struct MenuChoices {
 /// choices (which it turns into switches itself), what only the base's own launcher acts on
 /// (the frame-generation mod it downloads), and the folders the launcher alone decides.
 fn menu_is_launchers(name: &str) -> bool {
-    name.starts_with("VICTORY_MENU_")
+    // The menu's language is the runner's own (it reads it at the start): it stays a switch.
+    (name.starts_with("VICTORY_MENU_") && name != "VICTORY_MENU_LANGUAGE")
         || matches!(
             name,
             "VICTORY_PANEL"
@@ -292,12 +293,22 @@ pub(crate) fn menu_choices(text: &str, mode: Mode) -> MenuChoices {
         let Some((name, value)) = line.split_once('=') else {
             continue;
         };
-        let (name, value) = (name.trim(), value.trim());
+        let (written, value) = (name.trim(), value.trim());
+        // Builds on Darner (0.20 and newer) write `DARNER_` names; they are the same switches
+        // as the old `VICTORY_` ones (the runner reads both), and the launch table names them
+        // `VICTORY_`: taken under that name, so that a choice made in F1 goes over the table's
+        // and an empty one takes the table's away. Until 0.4.3 these lines were passed over,
+        // and nothing changed in F1 applied at the next start.
+        let canonical = written
+            .strip_prefix("DARNER_")
+            .map(|rest| format!("VICTORY_{rest}"));
+        let name = canonical.as_deref().unwrap_or(written);
         if !name.starts_with("VICTORY_") || !script_preset::is_switch_name(name) {
             continue;
         }
         if !menu_is_launchers(name) {
-            choices.rest.push_str(name);
+            // The file keeps the name the menu wrote, so the menu reads it back as it was.
+            choices.rest.push_str(written);
             choices.rest.push('=');
             choices.rest.push_str(value);
             choices.rest.push_str("\r\n");
@@ -1632,6 +1643,40 @@ mod tests {
         assert!(other.switches.is_empty());
         assert!(other.folded);
         assert!(other.rest.is_empty());
+    }
+
+    #[test]
+    fn darner_names_from_the_f1_menu_are_taken() {
+        // What the F1 menu of a build on Darner (0.20, 0.21) writes, as on the author's PC.
+        let text = "# Saved by the F1 menu\r\nDARNER_TEXTURE_QUALITY=low\r\nDARNER_REFLEX=on\r\nDARNER_AMBIENT=\r\nDARNER_MENU_DLSS=performance\r\nDARNER_MENU_FRAMEGEN=2\r\nDARNER_FORCE_MFG_RTX40=1\r\n";
+        let choices = menu_choices(text, Mode::default());
+        assert_eq!(
+            choices.switches,
+            vec![
+                ("VICTORY_TEXTURE_QUALITY".to_owned(), "low".to_owned()),
+                ("VICTORY_REFLEX".to_owned(), "on".to_owned()),
+                // Empty: the table's value is taken away.
+                ("VICTORY_AMBIENT".to_owned(), String::new()),
+            ]
+        );
+        // The launcher's own choices go into the mode.
+        assert_eq!(choices.mode.dlss, Dlss::Performance);
+        assert_eq!(choices.mode.framegen, FrameGen::On);
+        // The file keeps the menu's own names for the switches; the launcher's choices fold out.
+        assert!(choices.folded);
+        assert!(choices.rest.contains("DARNER_TEXTURE_QUALITY=low"));
+        assert!(!choices.rest.contains("MENU_DLSS"));
+        assert!(!choices.rest.contains("FORCE_MFG"));
+        // The menu's language stays, and reaches the runner.
+        let lang = menu_choices(
+            "DARNER_MENU_LANGUAGE=ru
+",
+            Mode::default(),
+        );
+        assert_eq!(
+            lang.switches,
+            vec![("VICTORY_MENU_LANGUAGE".to_owned(), "ru".to_owned())]
+        );
     }
 
     #[test]
