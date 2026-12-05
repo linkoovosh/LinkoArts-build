@@ -157,6 +157,64 @@ export default {
       skinning: "Geometry for ray tracing (41 programs)",
       rays: "Shooting and sorting rays (5 programs)",
     },
+    /** Memory saving (build 0.22 and newer; graphics-tab.tsx). */
+    memory: {
+      title: "Memory saving",
+      description: "From build 0.22 on; earlier builds ignore it. New and not measured yet on PCs other than the author's: if the game behaves worse with it, turn it off and tell us.",
+      label: "Save",
+      normal: "Off",
+      ram: "RAM",
+      all: "RAM and video memory",
+      fits: "Suits your PC: {name}",
+      hints: {
+        normal: "As before: shader pipelines made ahead stay in memory, textures get the usual share of the card.",
+        ram: "Shader pipelines made ahead that the game has not asked for yet are let go and loaded back from the disk in milliseconds when it does. For PCs with 16 GB of RAM. Possible cost: a short hitch when a new kind of object first appears.",
+        all: "The same, and textures get 70% of the card instead of 80-84%, big textures (2048 and up) at half size. For 8 GB cards with an older CPU or PCIe 3.0, where the video memory overflows and frames drop to single figures. Textures up close are a little softer.",
+      },
+    },
+    /** The F1 menu's settings, synced with the game (f1-settings.tsx). */
+    f1: {
+      title: "Game settings (F1 menu)",
+      description: "The same settings as the F1 menu in the game and the same file: what you change here the game shows in F1, what you change in F1 shows here. A change applies at the next start. Settings DLSS, frame generation, the frame cap, the panel and the mouse are set above.",
+      loading: "Asking the build for its settings…",
+      notInstalled: "Install the build to see its F1 settings.",
+      oldBuild: "This build cannot list its F1 settings for the launcher: that came with build 0.22. Update the build, or change them in the game with F1.",
+      running: "The game is running: a change here applies at its next start. To change a setting marked “at once” right now, use F1 in the game.",
+      restarts: "F1's “Save and restart”, “Prepare shaders” and “Clear shader cache” work through the launcher from build 0.22: the game closes and the launcher starts it again by itself, after preparing or clearing the shaders if asked.",
+      search: "Find a setting",
+      none: "No setting matches.",
+      live: "at once",
+      count: "{n} settings",
+      changed: "changed",
+      from: {
+        options: "Set in Launch options: that line wins over F1.",
+        f1: "Changed in F1 or here.",
+        build: "The build's own setting for your mode.",
+        default: "The runner's default.",
+      },
+      reset: "Build's",
+      resetHint: "Back to the build's own value",
+      resetAll: "Take all F1 changes back",
+      resetAllHint: "As F1's RESET: every setting changed in the menu or here goes back to the build's own.",
+    },
+    /** NVIDIA's shader heap for the build (graphics-tab.tsx). */
+    nv: {
+      title: "NVIDIA shader heap",
+      description: "NVIDIA's driver keeps compiled shaders in a heap of 512 MB. On 8 GB cards it fills up in cutscenes and the game drops out: the picture freezes or goes black, error 0x887A0005. The build's runner can write a driver profile for itself with a bigger heap (the same as NVIDIA Profile Inspector does). Windows asks for administrator rights; it applies at the next start of the game.",
+      now: "Now: {mb} MB",
+      nowDriver: "Now: the driver's own 512 MB",
+      unknown: "Not read yet",
+      set1: "1 GB (8-10 GB cards)",
+      set2: "2 GB (12 GB and more)",
+      remove: "Remove",
+      check: "Check",
+      busy: "Waiting for Windows…",
+      done: "Done. It applies at the next start of the game.",
+      cancelled: "Not changed: administrator rights were not given.",
+      failed: "Not changed: {error}",
+      oldBuild: "The runner of this build has no such command: update the build.",
+      onlyNvidia: "Only for NVIDIA cards.",
+    },
   },
   /** Settings: LinkoArts build's controls (src/features/settings/linko-controls.tsx). */
   keys: {
@@ -311,6 +369,94 @@ export default {
     yourArgs: "Your arguments",
     switchesHint: "One VICTORY_NAME=value per line. They are set after the build's own settings and win over them, so a wrong one can make the game slower or crash it.",
     yourSwitches: "Your switches",
+  },
+  /** Launch options: what each switch means (launch-tab.tsx). Values as the runner reads them. */
+  params: {
+    title: "What can be written here",
+    description: "Most players need nothing here: the Mode tab and F1 set everything the build was measured with. These are the switches worth knowing, with what they do and on what PCs they help.",
+    syntax: "How to write",
+    syntaxLines: {
+      one: "One switch per line: VICTORY_NAME=value, no spaces around =, no quotes.",
+      wins: "A line here wins over the Mode tab and over F1.",
+      empty: "VICTORY_NAME= with nothing after = turns the build's setting off.",
+      prefix: "Lines that do not begin with VICTORY_ are passed over.",
+      args: "Arguments: most players leave them empty. They go after the runner's own; what follows -- goes to the game itself.",
+    },
+    values: "Values",
+    hardware: "For",
+    add: "Add",
+    items: {
+      release_unasked: {
+        what: "Lets go of shader pipelines made ahead that the game has not asked for; they load back from the disk when needed. The same as Memory saving: RAM on the Mode tab.",
+        values: "1 on; empty or 0 off.",
+        hardware: "16 GB of RAM. From build 0.22.",
+      },
+      texture_room: {
+        what: "The share of the card's video memory budget textures may take, in percent. Less leaves room for DLSS, frame generation and other programs; textures may come in later.",
+        values: "50 to 97. The build sets 80-84 on 8 GB cards, 86 with frame generation by key on 12 GB and more, 75 on AMD.",
+        hardware: "8 GB cards that overflow (frames drop to single figures after a few minutes): 70.",
+      },
+      texture_quality: {
+        what: "Smaller textures: less video memory, a softer picture up close. The same as TEXTURE QUALITY in F1.",
+        values: "high (2048 and up at half), medium (1024 and up at half, 4096 and up at a quarter), half (all from 256), low (the least).",
+        hardware: "6-8 GB cards: high or medium.",
+      },
+      vram_budget: {
+        what: "The most video memory the game takes, in MB, whatever Windows offers. The same as VIDEO MEMORY LIMIT in F1.",
+        values: "2048 and more; empty: what Windows gives.",
+        hardware: "When a stream, a browser or a model runs on the card beside the game: 6144 on an 8 GB card.",
+      },
+      texture_soft: {
+        what: "Copies of textures kept in RAM past this many MB are let go once idle for 5 seconds.",
+        values: "MB; the build sets 3000 on NVIDIA.",
+        hardware: "16 GB of RAM: 2000.",
+      },
+      no_cascades: {
+        what: "Squares of the sun's shadow map not drawn (0 nearest, 3 farthest), by commas. The same as Fewer shadows on the Mode tab (1,2).",
+        values: "1,2 or 2 or 1,2,3.",
+        hardware: "When the card is the limit (its load near 100%): 1.5-2 fps more with 1,2 on an RTX 4060.",
+      },
+      frame_interval: {
+        what: "Frames begin every this many microseconds: a frame cap. The game runs at the same speed, only fewer frames are made.",
+        values: "1000 to 1000000: 33333 is 30 fps, 16667 is 60, 1000 is no cap.",
+        hardware: "Laptops and hot PCs: 33333 keeps the card cooler and the frames even.",
+      },
+      lod_scale: {
+        what: "How far detailed models reach: less is less work for the CPU and the card. Set by the Game graphics choice on the Mode tab.",
+        values: "0.05 to 1.0: high 0.5, medium 0.35.",
+        hardware: "Weak CPUs (4-6 cores).",
+      },
+      world_dist: {
+        what: "How far the world is drawn in detail. Set by the Game graphics choice on the Mode tab.",
+        values: "0.05 to 1.0: high 0.8, medium 0.45.",
+        hardware: "Weak CPUs and cards.",
+      },
+      pipeline_workers: {
+        what: "Threads that make shader pipelines while playing.",
+        values: "1 to 64; empty: three quarters of the CPU's threads, 2 to 24.",
+        hardware: "4-6 core CPUs where the game stutters while pipelines are made: 4.",
+      },
+      asked_workers: {
+        what: "Threads more that make only the pipelines a frame is waiting for, never the ones made ahead.",
+        values: "0 to 8; 0 by default.",
+        hardware: "CPUs with 12 threads and more, when new places stall for seconds: 2.",
+      },
+      framegen_x: {
+        what: "Frames shown for each real one with frame generation on. Works only with frame generation on.",
+        values: "2 to 6; more than 2 only on RTX 50.",
+        hardware: "RTX 50: 3 or 4.",
+      },
+      menu_language: {
+        what: "The language of the F1 menu and the panels in the game. By default the system's.",
+        values: "ru, en, zh-CN.",
+        hardware: "Any PC.",
+      },
+      library_keep: {
+        what: "When the saved pipeline library grows past this many MB, it is rebuilt at exit from what the session used.",
+        values: "MB, 3072 by default; 0: never rebuilt.",
+        hardware: "Small disks: 1500. 0 keeps everything (first starts after an update are smoother).",
+      },
+    },
   },
   /** The sidebar's list of builds, and the settings that are only for builds the player added. */
   builds: {

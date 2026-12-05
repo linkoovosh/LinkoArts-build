@@ -296,6 +296,27 @@ pub(crate) enum Action {
     SetLinkoMode {
         mode: linko::Mode,
     },
+    /// LinkoArts build's F1 settings for the Mode tab, in `language` (`ru`, `en`): its rows and
+    /// what each is set to (`linko_menu::view`).
+    LinkoMenu {
+        language: String,
+    },
+    /// Sets one F1 setting in the menu's file (`value` None: back to the build's own).
+    SetLinkoMenu {
+        var: String,
+        value: Option<String>,
+    },
+    /// Takes every F1 setting back to the build's own.
+    ResetLinkoMenu,
+    /// NVIDIA's shader heap for the build (`again`: read it again).
+    LinkoNvStatus {
+        again: bool,
+    },
+    /// Sets NVIDIA's shader heap for the build to `mb` (1024 or 2048), or (None) removes it:
+    /// Windows asks the player for administrator rights.
+    SetLinkoNvHeap {
+        mb: Option<u32>,
+    },
     /// Gives a control of LinkoArts build another key (`key` None: its own again); a control
     /// that had the key takes the old one.
     SetLinkoKey {
@@ -1130,6 +1151,33 @@ impl App {
             }
             Action::SetLinkoMode { mode } => {
                 self.saved.linko_mode = mode.checked();
+                Value::Null
+            }
+            Action::LinkoMenu { language } => {
+                let hardware = self.hardware();
+                let card = linko::Card {
+                    nvidia: hardware
+                        .gpus
+                        .iter()
+                        .any(|(vendor, _)| *vendor == Some("nvidia")),
+                    vendor: linko::card_vendor(hardware.gpus.iter().map(|(vendor, _)| *vendor)),
+                    vram_gb: hardware.vram_gb,
+                };
+                let (_, extra) = self.saved.launch_overrides(linko::REPO);
+                super::linko_menu::view(&language, &self.saved.linko_mode.checked(), &card, &extra)
+            }
+            Action::SetLinkoMenu { var, value } => {
+                super::linko_menu::set(&var, value.as_deref())?;
+                Value::Null
+            }
+            Action::ResetLinkoMenu => {
+                super::linko_menu::reset()?;
+                Value::Null
+            }
+            Action::LinkoNvStatus { again } => super::linko_menu::nv_status(again),
+            Action::SetLinkoNvHeap { mb } => {
+                refuse_while_job(self.job_running().0)?;
+                super::linko_menu::nv_change(mb)?;
                 Value::Null
             }
             Action::SetLinkoKey { control, key } => {

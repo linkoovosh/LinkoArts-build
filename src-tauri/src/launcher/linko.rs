@@ -165,6 +165,28 @@ impl Detail {
     }
 }
 
+/// Memory saving (build 0.22 and newer: `memory` steps of the table; older builds ignore it):
+/// none, the computer's memory (made-ahead pipelines the game has not asked for are let go), or
+/// that and the card's (less of it for textures).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Memory {
+    #[default]
+    Normal,
+    Ram,
+    All,
+}
+
+impl Memory {
+    fn word(self) -> &'static str {
+        match self {
+            Memory::Normal => "normal",
+            Memory::Ram => "ram",
+            Memory::All => "all",
+        }
+    }
+}
+
 /// How the player wants the build started: the switches of `play.ps1`, with its defaults.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -193,6 +215,8 @@ pub(crate) struct Mode {
     /// The least push on the camera once the mouse moves, in percent (`VICTORY_MOUSE_FLOOR`,
     /// the runner's own 25): lower aims finer at slow moves, higher turns sooner.
     pub mouse_floor: u32,
+    /// Memory saving (`-Memory`).
+    pub memory: Memory,
 }
 
 /// The runner's own mouse speed and least push (gameinput.rs `LookConfig`).
@@ -221,6 +245,7 @@ impl Default for Mode {
             mouse_sens: 100,
             mouse_invert_y: false,
             mouse_floor: MOUSE_FLOOR,
+            memory: Memory::Normal,
         }
     }
 }
@@ -259,7 +284,7 @@ pub(crate) struct MenuChoices {
 /// Names in the F1 menu's file that are not switches for the runner: the launcher's own
 /// choices (which it turns into switches itself), what only the base's own launcher acts on
 /// (the frame-generation mod it downloads), and the folders the launcher alone decides.
-fn menu_is_launchers(name: &str) -> bool {
+pub(crate) fn menu_is_launchers(name: &str) -> bool {
     // The menu's language is the runner's own (it reads it at the start): it stays a switch.
     (name.starts_with("VICTORY_MENU_") && name != "VICTORY_MENU_LANGUAGE")
         || matches!(
@@ -558,6 +583,10 @@ impl Manifest {
             ("rays", flag(mode.rays)),
             ("vram", serde_json::Value::String(vram_tier(vram_gb).into())),
             (
+                "memory",
+                serde_json::Value::String(mode.memory.word().into()),
+            ),
+            (
                 "vendor",
                 serde_json::Value::String(card.vendor.unwrap_or("unknown").into()),
             ),
@@ -666,6 +695,16 @@ fn victory_base() -> PathBuf {
 /// The build's folder: the ZIP's contents.
 pub(crate) fn package_dir() -> PathBuf {
     repo_dir(REPO)
+}
+
+/// What the installed build's launch table sets for `mode` on `card` (`VICTORY_` names), before
+/// the F1 menu's lines and the player's own: what the Mode tab's F1 settings show as the build's.
+pub(crate) fn table_settings(mode: &Mode, card: &Card) -> BTreeMap<String, String> {
+    let Ok(manifest) = manifest() else {
+        return BTreeMap::new();
+    };
+    let nvidia = nvidia_dir().display().to_string();
+    manifest.settings_on(mode, nvidia_ready().then_some(nvidia.as_str()), card)
 }
 
 /// The table of the installed build (of build 0.10 while none is installed).
@@ -830,6 +869,13 @@ pub(crate) fn environment(
     }
     let _ = std::fs::create_dir_all(project_state(REPO));
     command.env("VICTORY_MENU_FILE", menu_file());
+    // F1's restarts (save and restart, shader preparation, clearing the cache) are asked of the
+    // launcher through this file from build 0.22 on: it starts the game again itself
+    // (`launcher::play_with_restarts`).
+    command.env(
+        "VICTORY_MENU_RESTART_FILE",
+        super::linko_menu::restart_file(),
+    );
     for (name, value) in &menu.switches {
         if value.is_empty() {
             command.env_remove(name);

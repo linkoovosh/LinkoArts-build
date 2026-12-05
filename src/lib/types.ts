@@ -49,6 +49,45 @@ export interface LaunchPreset {
 export type LinkoDetail = "game" | "high" | "medium" | "low" | "potato"
 
 /** How LinkoArts build is started (src-tauri/src/launcher/linko.rs, `Mode`): the switches of its play.ps1. */
+export type LinkoMemory = "normal" | "ram" | "all"
+
+/** One F1 menu setting as the build's runner lists it (`menu-items`), in the window's language. */
+export interface LinkoMenuRow {
+  var: string
+  page: string
+  page_label: string
+  label: string
+  /** A change applies in a running game at once (in F1); else at the next start. */
+  live: boolean
+  values: { value: string; label: string }[]
+  /** The menu's help lines for it. */
+  help: string[]
+}
+
+/** What the next start gives an F1 setting, and from where. */
+export interface LinkoMenuValue {
+  value: string
+  from: "options" | "f1" | "build" | "default"
+}
+
+/** The F1 settings for the Mode tab. */
+export interface LinkoMenuView {
+  state: "ready" | "loading" | "not_installed" | "old_build"
+  items?: LinkoMenuRow[]
+  values?: Record<string, LinkoMenuValue>
+}
+
+/** NVIDIA's shader heap for the build, as `nv-profile --status` says. */
+export interface LinkoNvView {
+  state: "ready" | "busy" | "not_installed" | "old_build" | "failed"
+  lines?: string[]
+  /** The heap the runner gets, MiB (512: the driver's own). */
+  mb?: number | null
+  /** How the last change went. */
+  note?: "done" | "cancelled" | "failed" | null
+  error?: string
+}
+
 export interface LinkoMode {
   dlss: "off" | "quality" | "balanced" | "performance"
   /** Not prepared; prepared and off (F6 turns it on while playing); on from the start. */
@@ -74,6 +113,8 @@ export interface LinkoMode {
   mouse_invert_y: boolean
   /** The least push on the camera once the mouse moves, in percent (the runner's own: 25). */
   mouse_floor: number
+  /** Memory saving (build 0.22 and newer): none, the computer's memory, or that and the card's. */
+  memory: LinkoMemory
 }
 
 /** LinkoArts build's keys (src-tauri/src/controller_keys.rs `LINKO_CONTROLS`), used only while its runner is in front. */
@@ -489,6 +530,11 @@ export type Action =
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
   | { type: "set_linko_mode"; mode: LinkoMode }
+  | { type: "linko_menu"; language: string }
+  | { type: "set_linko_menu"; var: string; value: string | null }
+  | { type: "reset_linko_menu" }
+  | { type: "linko_nv_status"; again: boolean }
+  | { type: "set_linko_nv_heap"; mb: number | null }
   | { type: "set_linko_key"; control: string; key: number | null }
   | { type: "set_linko_keys"; keys: Record<string, number> }
   | { type: "set_linko_version"; tag: string | null }

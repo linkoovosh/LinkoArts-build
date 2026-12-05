@@ -6,6 +6,21 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.3
+
+### New
+- **The game's F1 settings on the Mode tab** (LinkoArts build 0.22 and newer): every setting of the in-game F1 menu, page by page, with the menu's own explanation, in the window's language (the build lists them: `LinkoArts-VI.exe menu-items`). They are read from and written to the same file F1 saves in, so a change in F1 shows in the window and a change in the window shows in F1; each setting says whether its value is the build's, changed in F1, or set in Launch options. A search box, a "Build's" button per setting and "Take all F1 changes back". DLSS, frame generation, the cap, the panel and the mouse stay with the Mode tab's own controls, as before.
+- **F1's restarts work through the launcher** (build 0.22 and newer): "Save and restart", "Prepare shaders" and "Clear shader cache" close the game and the launcher starts it again by itself, after preparing every shader and pipeline or clearing the cache when asked. Before, the menu could only say "restart manually" with this launcher.
+- **Memory saving on the Mode tab** (build 0.22's `memory` steps): Off, RAM (shader pipelines made ahead that the game has not asked for are let go and loaded back from the disk when needed), RAM and video memory (also 70% of the card for textures, big textures at half size). The launcher suggests one for PCs with 16 GB of RAM. Not measured yet.
+- **NVIDIA shader heap on the Mode tab** (NVIDIA cards): shows the heap the driver gives the build's runner and sets it to 1 or 2 GB, or removes the profile, through the runner's `nv-profile` (Windows asks for administrator rights). Against the drop-outs with `0x887A0005` in cutscenes on 8 GB cards.
+- **Launch options explain the switches**: how to write a line, and for 14 switches what they do, their values and on what PCs they help, each with an "Add" button.
+
+### Fixed
+- **What was changed in the F1 menu of builds 0.20 and 0.21 was not applied.** Builds on Darner write `DARNER_` names to the menu's file, and the launcher passed over every line that did not begin with `VICTORY_`. They are taken now, under the old name the launch table uses, so a choice made in F1 goes over the table's.
+
+### Not checked yet
+- GitHub builds this version and runs its tests; the Mode tab and Launch options were looked at in the window's browser preview with a stand-in launcher. The F1 list, the restarts and the NVIDIA heap need build 0.22 and were not run on a PC yet.
+
 ## 0.4.2
 
 ### New

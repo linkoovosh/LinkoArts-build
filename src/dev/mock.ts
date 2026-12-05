@@ -55,7 +55,7 @@ const state = {
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Game",
   job: (mode === "job" ? { repo: REPO, stage: "Downloading LinkoArts build" } : null) as null | { repo: string; stage: string; stoppable?: boolean },
   log: mode === "job" ? ["== Downloading LinkoArts build", "release v0.10 of linkoovosh/LinkoArts-build: LinkoArts-build.zip, 7253469 bytes", "downloaded 1.8 of 6.9 MB"] : ([] as string[]),
-  linko: { dlss: "balanced", framegen: "off", less_shadows: false, detail: "game", fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false, mouse_sens: 100, mouse_invert_y: false, mouse_floor: 25 } as LinkoMode,
+  linko: { dlss: "balanced", framegen: "off", less_shadows: false, detail: "game", fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false, mouse_sens: 100, mouse_invert_y: false, mouse_floor: 25, memory: "normal" } as LinkoMode,
   linkoKeys: {} as Record<string, number>,
   nvidia: mode !== "nonvidia" && mode !== "fresh",
   nvidiaBusy: false,
@@ -377,6 +377,48 @@ async function act(a: Action): Promise<unknown> {
       break
     case "set_linko_mode":
       state.linko = a.mode
+      break
+    case "linko_menu":
+      return {
+        state: "ready",
+        items: [
+          {
+            var: "DARNER_TEXTURE_QUALITY",
+            page: "memory",
+            page_label: a.language === "ru" ? "ПАМЯТЬ" : "MEMORY",
+            label: a.language === "ru" ? "КАЧЕСТВО ТЕКСТУР" : "TEXTURE QUALITY",
+            live: false,
+            values: [
+              { value: "", label: a.language === "ru" ? "ПОЛНОЕ" : "FULL" },
+              { value: "high", label: a.language === "ru" ? "ВЫСОКОЕ (МЕНЬШЕ ВИДЕОПАМЯТИ)" : "HIGH (LESS VIDEO MEMORY)" },
+              { value: "half", label: a.language === "ru" ? "ПОЛОВИНА" : "HALF (LESS STILL)" },
+            ],
+            help: ["LESS VIDEO MEMORY, BLURRIER UP CLOSE. HIGH: TEXTURES OF", "2048+ AT HALF SIZE. MEDIUM: 1024+ (4096+ AT A QUARTER).", "RESTART."],
+          },
+          {
+            var: "DARNER_AIM_VIGNETTE",
+            page: "effects",
+            page_label: a.language === "ru" ? "ЭФФЕКТЫ" : "EFFECTS",
+            label: a.language === "ru" ? "ЗАТЕМНЕНИЕ ПРИ ПРИЦЕЛЕ" : "AIM VIGNETTE",
+            live: true,
+            values: [
+              { value: "", label: a.language === "ru" ? "ВКЛ." : "ON" },
+              { value: "0", label: a.language === "ru" ? "ВЫКЛ." : "OFF" },
+            ],
+            help: ["OFF: NO DARKENING WHEN AIMING OR AT SPEED."],
+          },
+        ],
+        values: {
+          DARNER_TEXTURE_QUALITY: { value: state.linko.memory === "all" ? "high" : "", from: state.linko.memory === "all" ? "build" : "default" },
+          DARNER_AIM_VIGNETTE: { value: "0", from: "f1" },
+        },
+      }
+    case "set_linko_menu":
+    case "reset_linko_menu":
+      break
+    case "linko_nv_status":
+      return { state: "ready", lines: ["linkoarts-vi.exe: in no profile, shader heap not set (the driver's 512 MiB)"], mb: 512, note: null }
+    case "set_linko_nv_heap":
       break
     case "set_linko_version":
       state.wanted = a.tag

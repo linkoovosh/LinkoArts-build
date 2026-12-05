@@ -20,6 +20,7 @@ use std::time::Instant;
 
 mod actions;
 pub(crate) mod linko;
+pub(crate) mod linko_menu;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
 mod presets;
@@ -2256,7 +2257,7 @@ impl App {
             }
             let r = match &kind {
                 Kind::Install => install(&job, &ctx, &p, updating, &mut launch),
-                Kind::Play(choice) => play(&job, &ctx, &p, &mut launch, choice),
+                Kind::Play(choice) => play_with_restarts(&job, &ctx, &p, &mut launch, choice),
                 Kind::Uninstall => uninstall(&job, &ctx, &p),
                 Kind::Warm => warm(&job, &ctx, &p, &launch),
                 Kind::Fix => fix_known_problems(&job, &ctx, &p, &mut launch),
@@ -4753,6 +4754,50 @@ fn native_nvidia_play_keeps_f1_defaults_and_passes_profile_overrides() {
 }
 
 /// Starts the installed build of `p`, warming its shaders first when the player asked for that.
+/// [`play`], and for LinkoArts build again for as long as the game's F1 menu asks for a restart
+/// (build 0.22 and newer, `linko_menu::restart_file`): SAVE AND RESTART starts it again, PRELOAD
+/// SHADERS prepares every shader and pipeline first, CLEAR SHADER CACHE clears it first.
+fn play_with_restarts(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    p: &Project,
+    l: &mut Launch,
+    choice: &saves::LaunchSave,
+) -> Result<(), String> {
+    let ours = linko::is(&p.repo);
+    loop {
+        if ours {
+            linko_menu::forget_restart();
+        }
+        play(job, ctx, p, l, choice)?;
+        if !ours || job.lock().unwrap().stopped {
+            return Ok(());
+        }
+        let Some(restart) = linko_menu::take_restart() else {
+            return Ok(());
+        };
+        job.lock().unwrap().log.push(format!(
+            "The game's F1 menu asked for a restart ({restart:?})."
+        ));
+        match restart {
+            linko_menu::Restart::Play => {}
+            linko_menu::Restart::Preload => {
+                l.pipelines = true;
+                warm(job, ctx, p, l)?;
+            }
+            linko_menu::Restart::Clear => clear_shader_cache_job(job, ctx, p, l)?,
+        }
+        if job.lock().unwrap().stopped {
+            return Err("stopped".into());
+        }
+        stage(
+            job,
+            ctx,
+            msg_str!("Starting the game again, as its F1 menu asked"),
+        );
+    }
+}
+
 fn play(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,

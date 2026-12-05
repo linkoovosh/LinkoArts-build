@@ -125,6 +125,7 @@
   "Black or incorrect surfaces.": "Чёрные или некорректные поверхности.",
   "Clearing the shader cache": "Очистка кэша шейдеров",
   "Shader cache cleared": "Кэш шейдеров очищен",
+  "Starting the game again, as its F1 menu asked": "Игра запускается снова, как просили в меню F1",
   "Clearing the shader cache failed (see the log)": "Не удалось очистить кэш шейдеров (см. журнал)",
   "NVIDIA's files are checked on Windows only.": "Файлы NVIDIA проверяются только на Windows.",
   "Connecting to GitHub…": "Подключение к GitHub…",

@@ -9,9 +9,10 @@ import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
 import { withSpec } from "@/lib/compat"
 import { LAYOUTS, layoutOf } from "@/lib/linko-keys"
-import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, type PresetId, presetOf, recommendedFor, suggestedDetail, suggestedPreset, withPreset, withRecommended } from "@/lib/linko-presets"
+import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, type PresetId, presetOf, recommendedFor, suggestedDetail, suggestedMemory, suggestedPreset, withPreset, withRecommended } from "@/lib/linko-presets"
 import type { LinkoMode, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { F1Settings, NvHeap } from "./f1-settings"
 
 /** The frame caps offered: none, the game's own 30, and 60. */
 const CAPS = [0, 30, 60] as const
@@ -41,6 +42,9 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
   const detected = useStore((s) => s.snap?.system ?? null)
   const spec = useStore((s) => s.snap?.settings)
   const fits = suggestedDetail(withSpec(detected, spec))
+  const memoryFits = suggestedMemory(withSpec(detected, spec))
+  const onNvidia = cardOf(withSpec(detected, spec))?.vendor === "NVIDIA"
+  const memoryName = { normal: t("linko.mode.memory.normal"), ram: t("linko.mode.memory.ram"), all: t("linko.mode.memory.all") }
   // A cap set by hand in settings.json is still shown.
   const caps = (CAPS as readonly number[]).includes(mode.fps_cap) ? [...CAPS] : [...CAPS, mode.fps_cap]
   return (
@@ -104,6 +108,29 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
           />
         </Row>
       </Group>
+      <Group title={t("linko.mode.memory.title")} description={t("linko.mode.memory.description")}>
+        <Row
+          stacked
+          label={t("linko.mode.memory.label")}
+          hint={
+            <>
+              <span className="block">{t(`linko.mode.memory.hints.${mode.memory}`)}</span>
+              {memoryFits && <span className="block text-ok">{t("linko.mode.memory.fits", { name: memoryName[memoryFits] })}</span>}
+            </>
+          }
+        >
+          <Segmented
+            label={t("linko.mode.memory.label")}
+            value={mode.memory}
+            options={[
+              { value: "normal", label: memoryName.normal },
+              { value: "ram", label: memoryName.ram },
+              { value: "all", label: memoryName.all },
+            ] as const}
+            onChange={(memory) => set({ memory })}
+          />
+        </Row>
+      </Group>
       <Group title={t("linko.mode.speed.title")}>
         <Row label={t("linko.mode.speed.lessShadows")} hint={t("linko.mode.speed.lessShadowsHint")}>
           <Switch checked={mode.less_shadows} onCheckedChange={(less_shadows) => set({ less_shadows })} aria-label={t("linko.mode.speed.lessShadows")} />
@@ -153,6 +180,8 @@ export function GraphicsTab({ project: _ }: { project: Project }) {
           <Switch checked={mode.rays} onCheckedChange={(rays) => set({ rays })} aria-label={t("linko.mode.passes.rays")} />
         </Row>
       </Group>
+      {onNvidia && <NvHeap />}
+      <F1Settings />
     </div>
   )
 }

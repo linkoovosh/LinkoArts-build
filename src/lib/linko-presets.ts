@@ -3,7 +3,7 @@
 // picture and speed choices (DLSS, frame generation, shadows, the cap); the panel, the controls and
 // the passes stay as the player has them.
 import { mainGpu } from "./compat"
-import type { LinkoDetail, LinkoMode, SystemInfo } from "./types"
+import type { LinkoDetail, LinkoMemory, LinkoMode, SystemInfo } from "./types"
 
 export type PresetId = "light" | "balanced" | "smooth" | "quality" | "nodlss"
 
@@ -142,4 +142,16 @@ export function notesFor(system: SystemInfo | null): Note[] {
   // The game with the build commits 17-22 GB; with the system and the launcher about 26 GB is needed.
   else if (system?.commit_limit_gb != null && system.commit_limit_gb < 28) notes.push("smallPageFile")
   return notes
+}
+
+/**
+ * The memory saving that suits the PC (build 0.22 and newer), or null when none is needed: with
+ * 16 GB of RAM or less the pipelines made ahead are let go; with that and a card of 8 GB or less,
+ * textures take less of the card too. Not measured on such PCs yet: a suggestion.
+ */
+export function suggestedMemory(system: SystemInfo | null): LinkoMemory | null {
+  const ram = system?.ram_gb ?? null
+  const vram = cardOf(system)?.vram_gb ?? null
+  if (ram == null || ram > 17) return null
+  return vram != null && vram <= 8.5 ? "all" : "ram"
 }

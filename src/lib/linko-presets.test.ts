@@ -24,6 +24,7 @@ const base: LinkoMode = {
   mouse_sens: 100,
   mouse_invert_y: false,
   mouse_floor: 25,
+  memory: "normal",
 }
 
 describe("presets", () => {
