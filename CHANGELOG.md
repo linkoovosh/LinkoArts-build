@@ -6,6 +6,15 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.5
+
+### New
+- **LinkoArts build 0.30 and newer, on larp:** the Mode tab's game settings are the F10 menu's, read from and written to the same `settings.ini` the game keeps (a change in F10 shows here, a change here shows in F10); the section is titled F10. The build is started as before: larp reads the launcher's switch names, F10's Restart game goes through the launcher, and the NVIDIA shader heap button works.
+- **MFG Unlocker for RTX 20 and 30** (Settings → Game): choose the unlocker DLL you checked (`winmm.dll` or `MFGUnlocker.dll`); the launcher keeps a copy, shows its name, size and SHA-256, and loads it at every start of a build on larp with NVIDIA's Streamline files. The launcher never downloads one. RTX 40 and 50 need none: the build has its own (F10 → MFG Unlocker).
+
+### Not checked yet
+- GitHub builds this version and runs its tests; it was not run on a PC before the release, and the build on larp was not started by us either.
+
 ## 0.4.4
 
 ### Fixed
