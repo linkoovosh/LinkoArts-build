@@ -414,40 +414,22 @@ pub(crate) const SUMMARY_LOOK_LINES: usize = 20_000;
 /// The most warning and error lines the key lines keep (the last ones).
 const SUMMARY_WARNINGS: usize = 12;
 
-/// A log line without the terminal's colour codes (`ESC [ ... m`).
-fn plain(line: &str) -> String {
-    let mut out = String::with_capacity(line.len());
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\u{1b}' && chars.peek() == Some(&'[') {
-            for c in chars.by_ref() {
-                if c.is_ascii_alphabetic() {
-                    break;
-                }
-            }
-            continue;
-        }
-        out.push(c);
-    }
-    out
-}
-
 /// What a report needs from a long log, which its last lines seldom show: the runner's last
 /// memory, speed and frame-time lines, and its last warnings and errors (each line once).
 fn key_lines(log: &[String]) -> Vec<String> {
     let last = |needle: &str| log.iter().rev().find(|l| l.contains(needle)).cloned();
     let mut out: Vec<String> = [" memory now: ", " fps, ", "frame times: "]
         .iter()
-        .filter_map(|n| last(n))
+        .filter_map(|&n| last(n))
         .collect();
     let warnings: Vec<&String> = log
         .iter()
         .filter(|l| l.contains(" WARN ") || l.contains(" ERROR "))
         .collect();
     let start = warnings.len().saturating_sub(SUMMARY_WARNINGS);
-    for w in &warnings[start..] {
+    for &w in &warnings[start..] {
         if !out.contains(w) {
-            out.push((*w).clone());
+            out.push(w.clone());
         }
     }
     out

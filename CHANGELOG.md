@@ -6,6 +6,18 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.4
+
+### Fixed
+- **The diagnostic summary named the wrong amount of RAM on some PCs.** It took the memory modules' total, and some PCs list only part of their modules (a player's showed 8 GB with 16 GB in use). Now it takes the larger of the modules' total and what Windows uses, which also puts right the memory saving the Mode tab suggests on such PCs.
+- **Frames a second were missing from every play since build 0.20** ("FPS unavailable" in the summary and in the play statistics): the launcher looked for the runner's speed line under its old name. Both names are read now.
+
+### Changed
+- **The diagnostic summary has key lines:** the runner's last memory, speed and frame-time lines and its last warnings and errors, taken from the last 20,000 lines of the log, so a long play no longer gives only the last 60 lines of shader messages. The terminal's colour codes are taken out of the log lines.
+
+### Not checked yet
+- GitHub builds this version and runs its tests; it was not run on a PC before the release.
+
 ## 0.4.3
 
 ### New
