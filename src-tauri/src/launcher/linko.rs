@@ -274,6 +274,81 @@ pub(crate) fn larp_settings_file() -> PathBuf {
     project_data(REPO).join("7952987A").join("settings.ini")
 }
 
+/// RTX 20 and 30: an external MFG Unlocker DLL (`winmm.dll` or `MFGUnlocker.dll`) the player
+/// chose in Settings. Never downloaded by the launcher: the player picks the file they checked,
+/// the launcher keeps a copy in its notes on the build and hands it to every start of a build
+/// on larp (`VICTORY_MFG_UNLOCKER_DLL`, read as `LARP_MFG_UNLOCKER_DLL`), which loads it with
+/// NVIDIA Streamline's files (the ones Settings gets from NVIDIA's GitHub).
+pub(crate) fn mfg_dir() -> PathBuf {
+    project_state(REPO).join("mfg")
+}
+
+/// The kept MFG Unlocker DLL, if one was chosen.
+pub(crate) fn mfg_unlocker() -> Option<PathBuf> {
+    std::fs::read_dir(mfg_dir())
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.is_file()
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
+        })
+}
+
+/// Keeps `from` as the MFG Unlocker DLL in place of any kept before; `None` removes it.
+pub(crate) fn set_mfg_unlocker(from: Option<&Path>) -> Result<(), String> {
+    let dir = mfg_dir();
+    let bytes = match from {
+        Some(from) => {
+            let name = from
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            if !name.to_ascii_lowercase().ends_with(".dll") {
+                return Err(msg_str!("Choose the unlocker's .dll file.").into());
+            }
+            let bytes = std::fs::read(from).map_err(|e| e.to_string())?;
+            if bytes.len() < 1024 || bytes.len() > 64 << 20 || !bytes.starts_with(b"MZ") {
+                return Err(msg_str!("That file is not a Windows library (.dll).").into());
+            }
+            Some((name.to_owned(), bytes))
+        }
+        None => None,
+    };
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    if let Some((name, bytes)) = bytes {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(dir.join(name), bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// What Settings shows of the kept DLL: its name, size and SHA-256 (to compare with the file
+/// the player checked), or nothing.
+pub(crate) fn mfg_status() -> serde_json::Value {
+    let Some(path) = mfg_unlocker() else {
+        return serde_json::json!({});
+    };
+    let bytes = std::fs::read(&path).unwrap_or_default();
+    let digest = ring::digest::digest(&ring::digest::SHA256, &bytes);
+    let sha256: String = digest
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    serde_json::json!({
+        "file": path.file_name().map(|name| name.to_string_lossy().into_owned()),
+        "size": bytes.len(),
+        "sha256": sha256,
+    })
+}
+
 /// What the F1 menu's file holds, told apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MenuChoices {
@@ -873,6 +948,26 @@ pub(crate) fn environment(
     // in it earlier, over the build's own.
     for (name, value) in menu_shown(mode, &settings) {
         command.env(name, value);
+    }
+    // RTX 20 and 30: the MFG Unlocker the player chose in Settings, with NVIDIA Streamline's
+    // files when Settings has got them (a build on larp loads it; others pass it by).
+    if let Some(dll) = mfg_unlocker() {
+        command.env("VICTORY_MFG_UNLOCKER", "1");
+        command.env("VICTORY_MFG_UNLOCKER_DLL", &dll);
+        if ready {
+            command.env("VICTORY_STREAMLINE_DIR", &nvidia);
+        }
+        notes.push(format!(
+            "MFG Unlocker: {} (chosen in Settings){}.",
+            dll.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            if ready {
+                ""
+            } else {
+                "; NVIDIA's Streamline files are not there yet: get them in Settings"
+            }
+        ));
     }
     let _ = std::fs::create_dir_all(project_state(REPO));
     command.env("VICTORY_MENU_FILE", menu_file());

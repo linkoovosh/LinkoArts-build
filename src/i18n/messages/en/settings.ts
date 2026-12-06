@@ -72,6 +72,16 @@ export default {
     title: "DLSS and frame generation",
     description: "DLSS and frame generation run on NVIDIA's own files, which are not part of the build. The launcher fetches them only when you press the button, and keeps only files signed by NVIDIA.",
   },
+  mfg: {
+    title: "MFG Unlocker (RTX 20 and 30)",
+    hint: "Multi frame generation on RTX 20 and 30 cards through an external unlocker library: choose the winmm.dll or MFGUnlocker.dll you checked. The launcher keeps a copy and loads it at every start of LinkoArts build 0.30 and newer, with NVIDIA's Streamline files (Get NVIDIA files, above); it never downloads one itself. RTX 40 and 50 need none: the build has its own.",
+    none: "None chosen.",
+    kept: "Kept: {file}, {size}, SHA-256 {sha}.",
+    choose: "Choose the DLL",
+    replace: "Replace",
+    remove: "Remove the DLL",
+    pickTitle: "The MFG Unlocker library you checked",
+  },
   nvidia: {
     title: "NVIDIA's files (DLSS, frame generation)",
     ready: "Ready: in the folder the build's own scripts use too.",

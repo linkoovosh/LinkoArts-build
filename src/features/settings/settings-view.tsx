@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch"
 import { GraphicsGroups } from "@/features/library/generic-graphics-tab"
 import { ControllerKeysGroup } from "@/features/settings/controller-keys"
 import { LinkoControls } from "@/features/settings/linko-controls"
+import { LinkoMfgUnlocker } from "@/features/settings/linko-mfg"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
 import { openUrl, pickFile, pickFolder } from "@/lib/api"
@@ -88,6 +89,7 @@ export function SettingsView() {
                       {s.nvidia.busy ? <Spinner /> : null} {t("settings.nvidia.get")}
                     </Button>
                   </Row>
+                  <LinkoMfgUnlocker />
                 </Group>
                 <Group title={t("settings.shaders.title")} description={t("settings.shaders.description")}>
                   <Row label={t("settings.shaders.warm")} hint={t("settings.shaders.warmHint")}>

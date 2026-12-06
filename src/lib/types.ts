@@ -79,6 +79,13 @@ export interface LinkoMenuView {
   values?: Record<string, LinkoMenuValue>
 }
 
+/** The MFG Unlocker DLL kept for RTX 20/30 (empty when none). */
+export interface LinkoMfgView {
+  file?: string
+  size?: number
+  sha256?: string
+}
+
 /** NVIDIA's shader heap for the build, as `nv-profile --status` says. */
 export interface LinkoNvView {
   state: "ready" | "busy" | "not_installed" | "old_build" | "failed"
@@ -537,6 +544,8 @@ export type Action =
   | { type: "reset_linko_menu" }
   | { type: "linko_nv_status"; again: boolean }
   | { type: "set_linko_nv_heap"; mb: number | null }
+  | { type: "set_linko_mfg_unlocker"; path: string | null }
+  | { type: "linko_mfg_status" }
   | { type: "set_linko_key"; control: string; key: number | null }
   | { type: "set_linko_keys"; keys: Record<string, number> }
   | { type: "set_linko_version"; tag: string | null }

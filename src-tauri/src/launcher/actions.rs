@@ -308,6 +308,12 @@ pub(crate) enum Action {
     },
     /// Takes every F1 setting back to the build's own.
     ResetLinkoMenu,
+    /// RTX 20/30: keeps the MFG Unlocker DLL the player chose (`path`), or (None) removes it.
+    SetLinkoMfgUnlocker {
+        path: Option<String>,
+    },
+    /// The kept MFG Unlocker DLL: name, size, SHA-256.
+    LinkoMfgStatus,
     /// NVIDIA's shader heap for the build (`again`: read it again).
     LinkoNvStatus {
         again: bool,
@@ -1174,6 +1180,11 @@ impl App {
                 super::linko_menu::set(&var, value.as_deref())?;
                 Value::Null
             }
+            Action::SetLinkoMfgUnlocker { path } => {
+                super::linko::set_mfg_unlocker(path.as_deref().map(Path::new))?;
+                super::linko::mfg_status()
+            }
+            Action::LinkoMfgStatus => super::linko::mfg_status(),
             Action::ResetLinkoMenu => {
                 super::linko_menu::reset()?;
                 Value::Null
