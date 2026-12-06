@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn every_catalog_is_sorted_unique_complete_and_keeps_english_placeholders() {
         let english = &CATALOGS[ENGLISH];
-        assert_eq!(CATALOGS.len(), 9, "expected 9 bundled languages");
+        assert_eq!(CATALOGS.len(), 10, "expected 10 bundled languages (LinkoArts adds ru)");
         let mut seen_names = Vec::<&str>::new();
         for locale in CATALOGS {
             for id in std::iter::once(locale.tag).chain(locale.aliases.iter().copied()) {
