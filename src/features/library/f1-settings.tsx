@@ -156,6 +156,31 @@ function F1Row({ row, now, onSet }: { row: LinkoMenuRow; now: LinkoMenuValue | u
   )
 }
 
+/** Whether the installed build is on larp (its runner lists F10's settings.ini rows). */
+export function useLarpBuild(): boolean {
+  const locale = useLocale()
+  const language = locale.startsWith("ru") ? "ru" : "en"
+  const [larp, setLarp] = useState(false)
+  useEffect(() => {
+    let live = true
+    const look = async () => {
+      try {
+        const view = await act<LinkoMenuView>({ type: "linko_menu", language })
+        if (!live) return
+        if (view.state === "loading") window.setTimeout(() => void look(), 700)
+        else setLarp(view.format === "larp-ini")
+      } catch {
+        // Not known: as a build of before.
+      }
+    }
+    void look()
+    return () => {
+      live = false
+    }
+  }, [language])
+  return larp
+}
+
 /**
  * NVIDIA's shader heap for the build: what the driver gives the runner now, and buttons that set
  * it to 1 or 2 GB or remove the launcher's profile (Windows asks for administrator rights).

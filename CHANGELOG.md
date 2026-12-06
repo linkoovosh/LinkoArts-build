@@ -6,6 +6,17 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.6
+
+### New
+- **Recommended for your PC on LinkoArts build 0.30 (larp): 6x frame generation on every RTX card.** "Apply the recommendation" on the Mode tab writes F10 settings into the build's settings.ini and sets DLSS and frame generation: larp's own frame generation (MVFG) at 6x, which works on every RTX card and takes about 21 MB of it, with the game's graphics set for the card's memory: below 8 GB a light set, 8-11 GB the set tested on an RTX 4060 8 GB (textures one level down, sun shadows, global illumination, soft shadows and volumetrics medium, grass 0.5, objects 0.75, DLSS performance; about 20-23 real frames a second there), 12 GB and more the game's own graphics. Only the 8 GB set was measured.
+
+### Changed
+- **On a build on larp, what you chose in F10 (or in the Mode tab's F10 list) wins over the build's table** for frame generation and its generator, DLSS and its mode, Reflex, texture detail, the frame cap and the language: before, the table's 2x overrode a 6x chosen in F10.
+
+### Not checked yet
+- GitHub builds this version and runs its tests; the window was not run on a PC before the release.
+
 ## 0.4.5
 
 ### New

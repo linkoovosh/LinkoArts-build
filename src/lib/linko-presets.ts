@@ -155,3 +155,53 @@ export function suggestedMemory(system: SystemInfo | null): LinkoMemory | null {
   if (ram == null || ram > 17) return null
   return vram != null && vram <= 8.5 ? "all" : "ram"
 }
+
+/**
+ * LinkoArts build on larp (0.30 and newer): F10 settings for RTX cards by their memory, all with larp's
+ * own frame generation (MVFG) at 6x, which works on every RTX card and takes about 21 MB of it. The 8 GB
+ * set was tested on an RTX 4060 8 GB with a Ryzen 5 7500F and 32 GB (7 Dec 2026): the card was the limit
+ * at every setting; this gave the most real frames with the picture close to the game's. The others are
+ * the same idea, lighter below 8 GB and the game's own above 11 GB: not measured. Written to the build's
+ * settings.ini, the file F10 keeps.
+ */
+const LARP_6X = { frame_generation: "6x", frame_generator: "mvfg" }
+
+export const LARP_SMALL: Record<string, string> = {
+  ...LARP_6X,
+  texture_detail: "2 levels down",
+  directional_shadow_quality: "low",
+  global_illumination_quality: "low",
+  shadow_soft_shadows: "low",
+  volumetrics_quality: "low",
+  grass_lod: "0.25",
+  lod_scale: "0.5",
+}
+
+export const LARP_8GB: Record<string, string> = {
+  ...LARP_6X,
+  texture_detail: "1 level down",
+  directional_shadow_quality: "medium",
+  global_illumination_quality: "medium",
+  shadow_soft_shadows: "medium",
+  volumetrics_quality: "medium",
+  grass_lod: "0.5",
+  lod_scale: "0.75",
+}
+
+export const LARP_BIG: Record<string, string> = { ...LARP_6X, texture_detail: "full" }
+
+/** The F10 settings recommended for an RTX card on a build on larp, or null (no RTX card found). */
+export function larpRecommended(system: SystemInfo | null): Record<string, string> | null {
+  const card = cardOf(system)
+  if (!card?.rtx) return null
+  const vram = card.vram_gb
+  if (vram != null && vram < 7.5) return LARP_SMALL
+  if (vram != null && vram >= 11.5) return LARP_BIG
+  return LARP_8GB
+}
+
+/** The Mode for a build on larp with the F10 recommendation: generation on, DLSS by the card's memory. */
+export function withLarpRecommended(mode: LinkoMode, system: SystemInfo | null): LinkoMode {
+  const vram = cardOf(system)?.vram_gb ?? null
+  return { ...mode, dlss: vram != null && vram >= 11.5 ? "balanced" : "performance", framegen: "on" }
+}

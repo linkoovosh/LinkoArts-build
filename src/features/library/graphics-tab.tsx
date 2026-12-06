@@ -9,10 +9,10 @@ import { useT } from "@/i18n"
 import { run, useStore } from "@/lib/store"
 import { withSpec } from "@/lib/compat"
 import { LAYOUTS, layoutOf } from "@/lib/linko-keys"
-import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, type PresetId, presetOf, recommendedFor, suggestedDetail, suggestedMemory, suggestedPreset, withPreset, withRecommended } from "@/lib/linko-presets"
+import { cardOf, DETAILS, framegenHere, larpRecommended, notesFor, PRESETS, type PresetId, presetOf, recommendedFor, suggestedDetail, suggestedMemory, suggestedPreset, withLarpRecommended, withPreset, withRecommended } from "@/lib/linko-presets"
 import type { LinkoMode, Project } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { F1Settings, NvHeap } from "./f1-settings"
+import { F1Settings, NvHeap, useLarpBuild } from "./f1-settings"
 
 /** The frame caps offered: none, the game's own 30, and 60. */
 const CAPS = [0, 30, 60] as const
@@ -209,7 +209,21 @@ function Presets({ mode, onPick }: { mode: LinkoMode; onPick(id: PresetId): void
   const current = presetOf(mode)
   const noFramegen = framegenHere(card) === false
   const recommended = recommendedFor(system)
-  const applied = recommended != null && current === recommended.preset && mode.detail === recommended.detail
+  // A build on larp: the recommendation is F10 settings (6x frame generation on every RTX card).
+  const larp = useLarpBuild()
+  const larpSet = larp ? larpRecommended(system) : null
+  const larpMode = larpSet ? withLarpRecommended(mode, system) : null
+  const applied = larpMode
+    ? mode.dlss === larpMode.dlss && mode.framegen === larpMode.framegen
+    : recommended != null && current === recommended.preset && mode.detail === recommended.detail
+  const apply = async () => {
+    if (larpSet && larpMode) {
+      for (const [key, value] of Object.entries(larpSet)) await run({ type: "set_linko_menu", var: key, value })
+      await run({ type: "set_linko_mode", mode: larpMode })
+    } else if (recommended) {
+      await run({ type: "set_linko_mode", mode: withRecommended(mode, recommended) })
+    }
+  }
   const maker = card ? ({ NVIDIA: "NVIDIA", AMD: "AMD", Intel: "Intel" } as Record<string, string>)[card.vendor] ?? t("linko.mode.presets.otherMaker") : null
   const note = (key: (typeof notes)[number]) =>
     ({
@@ -246,13 +260,15 @@ function Presets({ mode, onPick }: { mode: LinkoMode; onPick(id: PresetId): void
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1">
               <p className="min-w-0 flex-1 text-secondary text-fg-2">
                 <span className="font-medium text-fg">{t("linko.mode.presets.recommended")}: </span>
-                {t("linko.mode.presets.recommendedLine", {
-                  maker: maker ?? "",
-                  preset: texts(recommended.preset)[0],
-                  detail: t(`linko.mode.detail.names.${recommended.detail}`),
-                })}
+                {larpSet
+                  ? t("linko.mode.presets.recommendedLarp", { maker: maker ?? "" })
+                  : t("linko.mode.presets.recommendedLine", {
+                      maker: maker ?? "",
+                      preset: texts(recommended.preset)[0],
+                      detail: t(`linko.mode.detail.names.${recommended.detail}`),
+                    })}
               </p>
-              <Button size="sm" variant={applied ? "ghost" : "primary"} disabled={applied} onClick={() => void run({ type: "set_linko_mode", mode: withRecommended(mode, recommended) })}>
+              <Button size="sm" variant={applied ? "ghost" : "primary"} disabled={applied} onClick={() => void apply()}>
                 {applied ? t("linko.mode.presets.recommendedApplied") : t("linko.mode.presets.recommendedApply")}
               </Button>
             </div>

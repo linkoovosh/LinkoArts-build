@@ -941,8 +941,19 @@ pub(crate) fn environment(
             "DLSS is not on: NVIDIA's files are not in {nvidia_text}. Get them in Settings (from NVIDIA's GitHub); the game is 2-3 fps faster with DLSS."
         ));
     }
+    // A build on larp: what the player chose in F10 (its settings.ini) wins over the table.
+    let chosen = super::linko_menu::larp_ini_chosen();
     for (name, value) in &settings {
+        if chosen.contains(&name.as_str()) {
+            continue;
+        }
         command.env(name, value);
+    }
+    if !chosen.is_empty() {
+        notes.push(format!(
+            "Chosen in F10 and kept over the build's table: {}.",
+            chosen.join(", ")
+        ));
     }
     // The F1 menu: what it shows as chosen, where it saves a change, and the switches changed
     // in it earlier, over the build's own.

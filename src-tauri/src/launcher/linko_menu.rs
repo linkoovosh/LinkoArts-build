@@ -419,6 +419,37 @@ fn ini_set(rows: &[(String, String)], key: &str, value: Option<&str>) -> Result<
     write_ini(&file, &ini_with(&text, section, key, value))
 }
 
+/// The launch table's switches a build on larp takes from its `settings.ini` instead: a value
+/// chosen in F10 or on the Mode tab's list (not `default`) wins over the table's, as a player's
+/// own choice should (the frame generation they picked, 6x say, over the set's 2x).
+const LARP_INI_FIRST: [(&str, &str); 8] = [
+    ("VICTORY_FRAME_GENERATION", "frame_generation"),
+    ("VICTORY_FRAME_GENERATOR", "frame_generator"),
+    ("VICTORY_UPSCALER", "upscaler"),
+    ("VICTORY_UPSCALER_SCALE", "upscaler_mode"),
+    ("VICTORY_REFLEX", "reflex"),
+    ("VICTORY_TEXTURE_DETAIL", "texture_detail"),
+    ("VICTORY_FRAME_RATE", "frame_rate"),
+    ("VICTORY_LANGUAGE", "language"),
+];
+
+/// The table's switches to leave out of a start of a build on larp, as [`LARP_INI_FIRST`] says.
+pub(crate) fn larp_ini_chosen() -> Vec<&'static str> {
+    let Ok(text) = std::fs::read_to_string(linko::larp_settings_file()) else {
+        return Vec::new();
+    };
+    let values = ini_values(&text);
+    LARP_INI_FIRST
+        .iter()
+        .filter(|(_, key)| {
+            values
+                .get(*key)
+                .is_some_and(|value| !value.is_empty() && !value.eq_ignore_ascii_case("default"))
+        })
+        .map(|(name, _)| *name)
+        .collect()
+}
+
 /// The Mode tab's view of a build on larp: every row, its value from the player's own lines in
 /// Launch options (`options`, by the row's environment name), the launch table (`build`), the
 /// settings file (`f1`), else its default.
@@ -451,12 +482,15 @@ fn ini_view(mut list: Value, mode: &linko::Mode, card: &linko::Card, extra: &str
                 continue;
             };
             let env = row.get("env").and_then(Value::as_str);
+            let chosen = file
+                .get(key)
+                .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("default"));
             let (value, from) = if let Some(value) = env.and_then(|env| own.get(env)) {
                 (value.clone(), "options")
+            } else if let Some(value) = chosen {
+                (value.clone(), "f1")
             } else if let Some(value) = env.and_then(|env| table.get(env)) {
                 (value.clone(), "build")
-            } else if let Some(value) = file.get(key) {
-                (value.clone(), "f1")
             } else {
                 (String::new(), "default")
             };
