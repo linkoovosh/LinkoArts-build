@@ -2242,8 +2242,10 @@ pub(crate) fn log(frames: f64) {
             text.join(", ")
         );
     }
+    // Local: `DARNER_GPU_TIMING_LINES=<n>` prints more than the forty heaviest.
+    let lines = std::env::var("DARNER_GPU_TIMING_LINES").ok().and_then(|v| v.trim().parse::<usize>().ok()).unwrap_or(40);
     let mut sizes = COMMAND_SIZES.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
-    for (i, (what, (n, us, longest))) in by.into_iter().take(40).enumerate() {
+    for (i, (what, (n, us, longest))) in by.into_iter().take(lines).enumerate() {
         tracing::info!(
             "  the card's time by command (timing run): {:.2} ms a frame in {:.1} commands a frame, the longest {:.2} ms: {what}",
             us as f64 / 1e3 / frames,

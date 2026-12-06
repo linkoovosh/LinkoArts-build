@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 380" width="760" height="380" role="img" aria-labelledby="t d">
+<title id="t">LinkoArts build: frames a second by build, RTX 4060 8 GB</title>
+<desc id="d">Real frames without frame generation in the control scene at the dock: the usual view and the heaviest view. Build 0.4: 19.8 and 11.4; 0.5: 21.2 and 12.5; 0.8: 20.5 and 16.0; 0.9: 22.9 and 17.1; 0.10: 24.2 and 17.1.</desc>
+<style>.bg{fill:#fcfcfb;stroke:#e4e3de}.ink{fill:#0b0b0b}.sub{fill:#52514e}.grid{stroke:#e4e3de;stroke-width:1}.axis{stroke:#b9b8b1;stroke-width:1}.a{fill:#2a78d6}.b{fill:#eb6834}text{font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif}@media (prefers-color-scheme:dark){.bg{fill:#1a1a19;stroke:#383835}.ink{fill:#f0efec}.sub{fill:#c3c2b7}.grid{stroke:#2e2e2c}.axis{stroke:#5a5954}.a{fill:#3987e5}.b{fill:#d95926}}</style>
+<rect class="bg" x="0.5" y="0.5" width="759" height="379" rx="10"/>
+<text class="ink" x="24" y="32" font-size="16" font-weight="600">Real frames a second by build</text>
+<text class="sub" x="24" y="52" font-size="12">RTX 4060 8 GB + Ryzen 5 7500F, the dock, no frame generation</text>
+<rect class="a" x="500" y="22" width="12" height="12" rx="3"/><text class="sub" x="518" y="33" font-size="12">usual view (6k draw calls)</text>
+<rect class="b" x="500" y="42" width="12" height="12" rx="3"/><text class="sub" x="518" y="53" font-size="12">heavy view (12k draw calls)</text>
+<line class="grid" x1="60" x2="740" y1="254" y2="254"/><text class="sub" x="52" y="258" font-size="11" text-anchor="end">5</text>
+<line class="grid" x1="60" x2="740" y1="208" y2="208"/><text class="sub" x="52" y="212" font-size="11" text-anchor="end">10</text>
+<line class="grid" x1="60" x2="740" y1="162" y2="162"/><text class="sub" x="52" y="166" font-size="11" text-anchor="end">15</text>
+<line class="grid" x1="60" x2="740" y1="116" y2="116"/><text class="sub" x="52" y="120" font-size="11" text-anchor="end">20</text>
+<path class="a" d="M82,300 V121.8 Q82,117.8 86,117.8 H122 Q126,117.8 126,121.8 V300 Z"/>
+<path class="b" d="M130,300 V199.1 Q130,195.1 134,195.1 H170 Q174,195.1 174,199.1 V300 Z"/>
+<text class="ink" x="104" y="111.8" font-size="12" font-weight="600" text-anchor="middle">19.8</text>
+<text class="ink" x="152" y="189.1" font-size="12" font-weight="600" text-anchor="middle">11.4</text>
+<text class="sub" x="128" y="322" font-size="13" text-anchor="middle">build 0.4</text>
+<path class="a" d="M218,300 V109 Q218,105 222,105 H258 Q262,105 262,109 V300 Z"/>
+<path class="b" d="M266,300 V189 Q266,185 270,185 H306 Q310,185 310,189 V300 Z"/>
+<text class="ink" x="240" y="99" font-size="12" font-weight="600" text-anchor="middle">21.2</text>
+<text class="ink" x="288" y="179" font-size="12" font-weight="600" text-anchor="middle">12.5</text>
+<text class="sub" x="264" y="322" font-size="13" text-anchor="middle">build 0.5</text>
+<path class="a" d="M354,300 V115.4 Q354,111.4 358,111.4 H394 Q398,111.4 398,115.4 V300 Z"/>
+<path class="b" d="M402,300 V156.8 Q402,152.8 406,152.8 H442 Q446,152.8 446,156.8 V300 Z"/>
+<text class="ink" x="376" y="105.4" font-size="12" font-weight="600" text-anchor="middle">20.5</text>
+<text class="ink" x="424" y="146.8" font-size="12" font-weight="600" text-anchor="middle">16.0</text>
+<text class="sub" x="400" y="322" font-size="13" text-anchor="middle">build 0.8</text>
+<path class="a" d="M490,300 V93.3 Q490,89.3 494,89.3 H530 Q534,89.3 534,93.3 V300 Z"/>
+<path class="b" d="M538,300 V146.7 Q538,142.7 542,142.7 H578 Q582,142.7 582,146.7 V300 Z"/>
+<text class="ink" x="512" y="83.3" font-size="12" font-weight="600" text-anchor="middle">22.9</text>
+<text class="ink" x="560" y="136.7" font-size="12" font-weight="600" text-anchor="middle">17.1</text>
+<text class="sub" x="536" y="322" font-size="13" text-anchor="middle">build 0.9</text>
+<path class="a" d="M626,300 V81.4 Q626,77.4 630,77.4 H666 Q670,77.4 670,81.4 V300 Z"/>
+<path class="b" d="M674,300 V146.7 Q674,142.7 678,142.7 H714 Q718,142.7 718,146.7 V300 Z"/>
+<text class="ink" x="648" y="71.4" font-size="12" font-weight="600" text-anchor="middle">24.2</text>
+<text class="ink" x="696" y="136.7" font-size="12" font-weight="600" text-anchor="middle">17.1</text>
+<text class="sub" x="672" y="322" font-size="13" text-anchor="middle">build 0.10</text>
+<line class="axis" x1="60" x2="740" y1="300" y2="300"/>
+<text class="sub" x="24" y="348" font-size="11">Midpoints of the ranges from repeated runs of one scripted scene; 0.9 and 0.10: the package itself started.</text>
+<text class="sub" x="24" y="364" font-size="11">The table with the ranges is in the README.</text>
+</svg>

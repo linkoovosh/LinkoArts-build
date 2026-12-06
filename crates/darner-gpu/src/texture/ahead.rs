@@ -528,6 +528,9 @@ fn finish(jobs: Vec<Arc<Job>>) {
             }
         }
         job.copy.ahead.store(DONE, Relaxed);
+        if crate::descriptor::host::show_uploaded() {
+            job.copy.uploaded_in.store(0, std::sync::atomic::Ordering::Release);
+        }
         BYTES.fetch_sub(staging.read as u64, Relaxed);
     }
     for job in &jobs {

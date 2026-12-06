@@ -681,7 +681,7 @@ mod tests {
         use PadControl as C;
         let move_right_stick = [C::RightStickUp, C::RightStickLeft];
         assert_eq!(input_labels(&move_right_stick), Some(vec!["I", "J"]));
-        assert_eq!(input_labels(&[C::RightStick]), Some(vec!["H"]));
+        assert_eq!(input_labels(&[C::RightStick]), Some(vec!["C"]));
     }
 
     /// A square half an em wide on the baseline, clockwise with y up.
@@ -984,22 +984,11 @@ mod tests {
     }
 
     #[test]
-    fn the_enter_key_labels_the_a_button_and_backspace_the_b_button() {
-        let only = |wanted: char| {
-            move |character: char| {
-                if character == wanted {
-                    square(character)
-                } else {
-                    None
-                }
-            }
-        };
-
-        let enter = key_caps(&icon_movie(&known_icons()), &only('\u{21B5}')).unwrap();
-        let backspace = key_caps(&icon_movie(&known_icons()), &only('\u{232B}')).unwrap();
-
-        redrawn_only(&enter, |id| id / 100 == 30);
-        redrawn_only(&backspace, |id| id / 100 == 31);
+    fn shift_labels_the_a_button_and_r_the_b_button() {
+        // (LinkoArts: GTA V's layout. Enter and Backspace stay A and B in menus, by
+        // `gameinput`'s table; their labels are kept for bindings that name them.)
+        assert_eq!(key_label(fallback_key(PadControl::A)), Some("Shift"));
+        assert_eq!(key_label(fallback_key(PadControl::B)), Some("R"));
         assert_eq!(key_label(VK_RETURN), Some("\u{21B5}"));
         assert_eq!(key_label(VK_BACK), Some("\u{232B}"));
         assert_eq!(controls(30), Some(&[PadControl::A][..]));
@@ -1016,8 +1005,8 @@ mod tests {
 
         key_caps(&icon_movie(&known_icons()), &counting).unwrap();
 
-        // Arrows 4, letters 16, "Esc" and "Tab" 5 more, Enter and Backspace 2.
-        assert_eq!(asked.get(), 27);
+        // Arrows 4, the letter keys, and the letters of "Esc", "Tab", "Shift", "Space" and "Ctrl".
+        assert_eq!(asked.get(), 33);
     }
 
     #[test]
@@ -1045,7 +1034,7 @@ mod tests {
         // Not bound (the right stick is the mouse): the gamepad picture stays.
         assert_eq!(labels_for(Some(&bound), &[PadControl::RightStickUp]), None);
         // Without bindings, the stand-in pad's keys.
-        assert_eq!(labels_for(None, &[PadControl::A]), Some(vec!["\u{21B5}"]));
+        assert_eq!(labels_for(None, &[PadControl::A]), Some(vec!["Shift"]));
     }
 
     fn line(x: i32, y: i32) -> Edge {

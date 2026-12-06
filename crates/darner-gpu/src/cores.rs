@@ -32,6 +32,74 @@ fn cpu_sets() -> Vec<(u32, u8, u8, u8)> {
     sets
 }
 
+/// The system's processor sets of group 0 by physical core: each one's id and
+/// its core's number (the lowest logical processor of the core).
+fn cpu_cores() -> Vec<(u32, u8)> {
+    use windows_sys::Win32::System::SystemInformation::{GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION};
+    use windows_sys::Win32::System::Threading::GetCurrentProcess;
+    let mut bytes = 0u32;
+    // SAFETY: a size query, then the call into a buffer of that size.
+    unsafe { GetSystemCpuSetInformation(std::ptr::null_mut(), 0, &mut bytes, GetCurrentProcess(), 0) };
+    let mut buffer = vec![0u64; (bytes as usize).div_ceil(8).max(1)];
+    // SAFETY: as above; the buffer holds `bytes` bytes, aligned for the records.
+    let ok = unsafe { GetSystemCpuSetInformation(buffer.as_mut_ptr().cast(), bytes, &mut bytes, GetCurrentProcess(), 0) };
+    let mut sets = Vec::new();
+    let mut at = 0usize;
+    while ok != 0 && at + size_of::<SYSTEM_CPU_SET_INFORMATION>() <= bytes as usize {
+        // SAFETY: a record inside the buffer; each says its own size.
+        let info = unsafe { &*(buffer.as_ptr().cast::<u8>().add(at).cast::<SYSTEM_CPU_SET_INFORMATION>()) };
+        if info.Size == 0 {
+            break;
+        }
+        // SAFETY: the record's type is CpuSet (the only one there is).
+        let set = unsafe { &info.Anonymous.CpuSet };
+        if set.Group == 0 {
+            sets.push((set.Id, set.CoreIndex));
+        }
+        at += info.Size as usize;
+    }
+    sets
+}
+
+/// `DARNER_SUBMIT_CORE=<n>` (local experiment): the calling thread, which
+/// prepares and sends every submission, gets the `n`-th physical core (from
+/// 0) to itself: every other thread of the process, the title's too, is kept
+/// off both of that core's logical processors (the process's default
+/// processor sets), and this thread is kept on them.
+///
+/// Why: on six cores with twelve logical processors the title's threads (3.2
+/// processors busy), the threads that translate lists (3.1) and the rest
+/// (2.1) keep more threads running than there are cores (profile p8,
+/// 2026-11-28), so the submitting thread, which the frame waits for, shares
+/// its core with another thread most of the time.
+pub(crate) fn own_core(what: &str) {
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, SetProcessDefaultCpuSets, SetThreadSelectedCpuSets};
+    let Some(n) = std::env::var("DARNER_SUBMIT_CORE").ok().and_then(|v| v.trim().parse::<usize>().ok()) else {
+        return;
+    };
+    let sets = cpu_cores();
+    let mut cores: Vec<u8> = sets.iter().map(|s| s.1).collect();
+    cores.sort_unstable();
+    cores.dedup();
+    let Some(&core) = cores.get(n) else {
+        tracing::warn!(what, n, cores = cores.len(), "DARNER_SUBMIT_CORE names a core that is not there");
+        return;
+    };
+    let mine: Vec<u32> = sets.iter().filter(|s| s.1 == core).map(|s| s.0).collect();
+    let rest: Vec<u32> = sets.iter().filter(|s| s.1 != core).map(|s| s.0).collect();
+    if mine.is_empty() || rest.len() < 4 {
+        return;
+    }
+    // `DARNER_SUBMIT_CORE_ONE=1`: one logical processor of the core only.
+    let one = std::env::var_os("DARNER_SUBMIT_CORE_ONE").is_some_and(|v| v == "1");
+    let take = if one { 1 } else { mine.len() };
+    // SAFETY: our own process and thread, and lists of the system's own set ids.
+    let others = unsafe { SetProcessDefaultCpuSets(GetCurrentProcess(), rest.as_ptr(), rest.len() as u32) };
+    // SAFETY: as above.
+    let own = unsafe { SetThreadSelectedCpuSets(GetCurrentThread(), mine.as_ptr(), take as u32) };
+    tracing::info!(what, core = n, mine = ?&mine[..take], others = rest.len(), set_others = others != 0, set_own = own != 0, "the thread has a core of its own (DARNER_SUBMIT_CORE)");
+}
+
 /// The sets of the fastest class, if there are slower ones too.
 fn fast_of(sets: &[(u32, u8)]) -> Vec<u32> {
     let best = sets.iter().map(|c| c.1).max().unwrap_or(0);

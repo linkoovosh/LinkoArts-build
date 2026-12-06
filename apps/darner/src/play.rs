@@ -2274,6 +2274,14 @@ pub(crate) fn get_d3d12() -> Result<()> {
 /// D3D12Core.dll and takes those root signatures (and the fetcher needs a
 /// PowerShell that Proton does not have, so it asked at every start).
 fn check_shader_model() -> Result<()> {
+    check_shader_model_asking(std::io::stdin().is_terminal())
+}
+
+/// [`check_shader_model`], asking before the download only when `ask`. `darner run`
+/// passes false (LinkoArts): the LinkoArts launcher starts it with no console, and `play.ps1`
+/// sends its output to a log file, so a question there was never seen and the start waited
+/// for an answer.
+pub(crate) fn check_shader_model_asking(ask: bool) -> Result<()> {
     if crate::on_wine() {
         return Ok(());
     }
@@ -2308,7 +2316,7 @@ fn check_shader_model() -> Result<()> {
         }
         println!("It is Microsoft's own, under Microsoft's licence, from nuget.org (about 22 MB, once),");
         println!("and goes into {}.", to.display());
-        let yes = if can_ask() {
+        let yes = if ask && can_ask() {
             print!("{}", tr("play.download_single"));
             let _ = std::io::stdout().flush();
             let answer = answer(None).unwrap_or_default();

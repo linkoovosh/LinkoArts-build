@@ -1453,8 +1453,74 @@ pub(crate) fn host_wrote(resource: usize) -> bool {
         .is_some_and(|set| set.contains(&resource))
 }
 
+/// The title's textures in use (a staging made, not yet released), by where
+/// their memory starts: `(start, resource)`, and each resource's start. Kept
+/// only with `DARNER_STREAM_BOUND` (`crate::shadow::stream_bound`). Port of
+/// VIctory-SandBar e4142045 (SandBar-developer), GPL-3.0.
+/// (Read on every root view a mesh program streams through, by all recording
+/// threads: a read-write lock, written only when a texture comes or goes.)
+#[allow(clippy::type_complexity)]
+static LIVE: std::sync::RwLock<(std::collections::BTreeSet<(usize, usize)>, Option<HashMap<usize, usize>>)> =
+    std::sync::RwLock::new((std::collections::BTreeSet::new(), None));
+
+fn live_add(resource: usize, start: usize) {
+    if !crate::shadow::stream_bound() {
+        return;
+    }
+    let mut live = LIVE.write().unwrap_or_else(|e| e.into_inner());
+    let (set, starts) = &mut *live;
+    if let Some(old) = starts.get_or_insert_with(HashMap::new).insert(resource, start) {
+        set.remove(&(old, resource));
+    }
+    set.insert((start, resource));
+}
+
+fn live_remove(resource: usize) {
+    if !crate::shadow::stream_bound() {
+        return;
+    }
+    let mut live = LIVE.write().unwrap_or_else(|e| e.into_inner());
+    let (set, starts) = &mut *live;
+    if let Some(start) = starts.as_mut().and_then(|m| m.remove(&resource)) {
+        set.remove(&(start, resource));
+    }
+}
+
+/// The title freed, decommitted, remapped or unmapped `[at, at + len)`: textures whose memory
+/// starts there leave the index, though their resources may live on. A
+/// texture whose memory is gone ends no stream: one placed there later is
+/// added when its staging is made.
+pub(crate) fn live_freed(at: usize, len: usize) {
+    if !crate::shadow::stream_bound() || len == 0 {
+        return;
+    }
+    let end = at.saturating_add(len);
+    let mut live = LIVE.write().unwrap_or_else(|e| e.into_inner());
+    let (set, starts) = &mut *live;
+    let gone: Vec<(usize, usize)> = set.range((at, 0)..(end, 0)).copied().collect();
+    for (start, resource) in gone {
+        set.remove(&(start, resource));
+        if let Some(m) = starts.as_mut() {
+            m.remove(&resource);
+        }
+    }
+}
+
+/// Where the first texture in use whose memory starts above `address` and
+/// below `limit` starts: the end of a mesh's vertex stream at `address`, which
+/// the title streams in beside its textures (`crate::shadow::find_stream`).
+pub(crate) fn next_texture_after(address: usize, limit: usize) -> Option<usize> {
+    let live = LIVE.read().unwrap_or_else(|e| e.into_inner());
+    next_after(&live.0, address, limit)
+}
+
+fn next_after(set: &std::collections::BTreeSet<(usize, usize)>, address: usize, limit: usize) -> Option<usize> {
+    set.range((address.saturating_add(1), 0)..).next().map(|&(start, _)| start).filter(|&start| start < limit)
+}
+
 /// The title released a resource.
 pub(crate) fn forget(resource: usize) {
+    live_remove(resource);
     let mut map = STAGING.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(map) = map.as_mut() {
         map.remove(&resource);
@@ -1662,11 +1728,87 @@ pub(crate) fn fill_ahead_line(frames: f64) {
     );
 }
 
-/// A 128-bit digest of `bytes`, to tell a texture's memory changed: four
-/// lanes of folded multiplications over 64 bytes at a time. (Not a
+/// A 128-bit digest of `bytes`, to tell a texture's memory changed. (Not a
 /// cryptographic one, which took 0.27 ms a megabyte, four times the detiling
-/// it was to spare; nobody makes up textures to collide.)
+/// it was to spare; nobody makes up textures to collide.) With AES-NI, which
+/// every processor the title runs on has, [`digest_aes`]; without,
+/// [`digest_folded`]. The digests are only compared with one another inside
+/// one run, none is written out, and which of the two is used cannot change
+/// during it: they need not agree on a value.
 pub(crate) fn digest(bytes: &[u8]) -> Digest {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("aes") {
+        // SAFETY: the processor has AES-NI (and SSE2, which every x86-64 one has).
+        return unsafe { digest_aes(bytes) };
+    }
+    digest_folded(bytes)
+}
+
+/// [`digest`] of eight 128-bit lanes of AES rounds over 128 bytes at a time:
+/// lane `i` takes the block's `i`-th 16 bytes with `aesenc` (a round of AES
+/// with those bytes as its round key). They are eight independent chains,
+/// which hide the latency of the rounds. Before the lanes meet, each goes
+/// through two more rounds on its own, so that a change in one of the last
+/// blocks has spread over all 16 bytes of its lane: with the lanes met by
+/// one round, as in `aesenc(lane0, lane1)`, two single-bit changes in two
+/// lanes cancelled one time in about 2^7 (`no_two_changes_cancel_in_the_aes_digest`
+/// has that version as its negative control). The length is mixed in at the
+/// end. 117-143 GB/s from cache and 70 GB/s from memory on a Ryzen 7 7800X3D,
+/// where [`digest_folded`] is 23.5 GB/s at every size.
+///
+/// # Safety
+/// The processor has AES-NI and SSE2.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "aes,sse2")]
+unsafe fn digest_aes(bytes: &[u8]) -> Digest {
+    use std::arch::x86_64::{
+        __m128i, _mm_aesenc_si128, _mm_loadu_si128, _mm_set_epi64x, _mm_storeu_si128, _mm_xor_si128,
+    };
+    // SAFETY: the intrinsics need the features this function enables, and the loads
+    // and the store are of 16 bytes inside the block, the padded block and `out`.
+    unsafe {
+        // Round keys, a different one for every `i`: two multiplications of
+        // the splitmix constants by `i + 1`, folded.
+        let key = |i: u64| {
+            let x = (i + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            let lo = (x ^ x >> 29).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            let hi = (x ^ x >> 31).wrapping_mul(0x94d0_49bb_1331_11eb);
+            _mm_set_epi64x((hi ^ hi >> 32) as i64, (lo ^ lo >> 32) as i64)
+        };
+        let mut lane: [__m128i; 8] = std::array::from_fn(|i| key(i as u64));
+        let mut absorb = |block: &[u8; 128]| {
+            let at = block.as_ptr().cast::<__m128i>();
+            for (i, one) in lane.iter_mut().enumerate() {
+                *one = _mm_aesenc_si128(*one, _mm_loadu_si128(at.add(i)));
+            }
+        };
+        let mut blocks = bytes.chunks_exact(128);
+        for block in &mut blocks {
+            absorb(block.try_into().unwrap_or(&[0; 128]));
+        }
+        let rest = blocks.remainder();
+        let mut last = [0u8; 128];
+        last[..rest.len()].copy_from_slice(rest);
+        absorb(&last);
+        let mut met = _mm_set_epi64x(bytes.len() as i64, !(bytes.len() as i64));
+        for (i, one) in lane.iter().enumerate() {
+            let own = _mm_aesenc_si128(
+                _mm_aesenc_si128(*one, key(8 + i as u64)),
+                key(16 + i as u64),
+            );
+            met = _mm_xor_si128(met, own);
+        }
+        let met = _mm_aesenc_si128(_mm_aesenc_si128(met, key(24)), key(25));
+        let mut out = [0u8; 16];
+        _mm_storeu_si128(out.as_mut_ptr().cast(), met);
+        Digest(u128::from_le_bytes(out))
+    }
+}
+
+/// [`digest`] of four lanes of folded multiplications over 64 bytes at a
+/// time: 23.5 GB/s at every size on a Ryzen 7 7800X3D, the multiplications
+/// being the limit and not the memory.
+fn digest_folded(bytes: &[u8]) -> Digest {
     const K: [u64; 8] = [
         0xa076_1d64_78bd_642f,
         0xe703_7ed1_a0b4_28db,
@@ -2123,6 +2265,13 @@ fn record_upload(
 ) {
     use std::sync::atomic::Ordering::Relaxed;
     const COPY_DEST: u32 = 0x400;
+    if crate::descriptor::host::show_uploaded()
+        && let Some(copy) = crate::resource::made_copy(resource)
+    {
+        list.defer_host(move || {
+            copy.uploaded_in.fetch_min(crate::host::submissions().0, std::sync::atomic::Ordering::AcqRel);
+        });
+    }
     // A texture cut from a block may lie where another did: what the card
     // holds of that one is done with before the first upload into this one.
     if !staging.uploaded.load(Relaxed) && crate::pool::is_pooled(texture) {
@@ -2837,13 +2986,19 @@ impl Staging {
             && *GUARD.get_or_init(|| std::env::var_os("DARNER_TEXTURE_GUARD").is_none_or(|v| v != "0"))
             && let Some((now, changed)) = waited(1, || crate::watch::writes_since(start, start + size, true, last.asked))
         {
-            const HASH_EVERY: u64 = 64;
+            // (`DARNER_TEXTURE_HASH_EVERY=<frames>`, LinkoArts: the base's 64 unless given.
+            // At the dock 314 textures a frame are looked at and 30 MB of
+            // them hashed, none changed that the guards had not seen.)
+            static HASH_EVERY: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+            let hash_every = *HASH_EVERY.get_or_init(|| {
+                std::env::var("DARNER_TEXTURE_HASH_EVERY").ok().and_then(|v| v.trim().parse::<u64>().ok()).map_or(64, |n| n.clamp(1, 1024))
+            });
             let unwritten = last.asked != 0 && !changed;
             last.asked = now;
             let frame = crate::frame::current();
             let turn = frame
                 .wrapping_add(turn_phase(start))
-                .is_multiple_of(HASH_EVERY);
+                .is_multiple_of(hash_every);
             let hot = hot_textures() && frame < last.hot_until;
             if !exact && unwritten && !turn && !hot {
                 return 0;
@@ -3808,6 +3963,7 @@ fn staging(resource: This, copy: &crate::resource::HostTexture, first: u32) -> O
         gpu,
     });
     map.insert(resource as usize, s.clone());
+    live_add(resource as usize, memory as usize);
     Some(s)
 }
 
@@ -4247,10 +4403,19 @@ mod allocation_costs {
     }
 
     /// The digest tells every length and every changed byte apart, zeros
-    /// among them.
+    /// among them: the one `digest` takes, and each of its two versions.
     #[test]
     fn a_digest_tells_bytes_apart() {
-        use super::digest;
+        tells_bytes_apart(super::digest);
+        tells_bytes_apart(super::digest_folded);
+        #[cfg(target_arch = "x86_64")]
+        if std::arch::is_x86_feature_detected!("aes") {
+            // SAFETY: the processor has AES-NI.
+            tells_bytes_apart(|bytes| unsafe { super::digest_aes(bytes) });
+        }
+    }
+
+    fn tells_bytes_apart(digest: impl Fn(&[u8]) -> super::Digest) {
         let zeros = [0u8; 400];
         let mut seen: Vec<super::Digest> = (0..400).map(|n| digest(&zeros[..n])).collect();
         for at in 0..400 {
@@ -4274,6 +4439,231 @@ mod allocation_costs {
         seen.dedup();
         assert_eq!(seen.len(), n);
         assert_eq!(digest(&text), digest(&text.clone()));
+    }
+
+    /// The digests of `base` with each one bit of `bits` turned over, and each two of them: how
+    /// many of them are another's.
+    #[cfg(target_arch = "x86_64")]
+    fn collisions_among_flips(
+        digest: &dyn Fn(&[u8]) -> super::Digest,
+        base: &[u8],
+        bits: &[usize],
+    ) -> usize {
+        let mut all = vec![digest(base).0];
+        for (k, &a) in bits.iter().enumerate() {
+            let mut once = base.to_vec();
+            once[a / 8] ^= 1 << (a % 8);
+            all.push(digest(&once).0);
+            for &c in &bits[k + 1..] {
+                let mut twice = once.clone();
+                twice[c / 8] ^= 1 << (c % 8);
+                all.push(digest(&twice).0);
+            }
+        }
+        let n = all.len();
+        all.sort_unstable();
+        all.dedup();
+        n - all.len()
+    }
+
+    /// [`super::digest_aes`] with its lanes met by one round each, as it was first written: the
+    /// negative control of `no_two_changes_cancel_in_the_aes_digest`.
+    ///
+    /// # Safety
+    /// The processor has AES-NI and SSE2.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "aes,sse2")]
+    unsafe fn aes_digest_met_by_one_round(bytes: &[u8]) -> super::Digest {
+        use std::arch::x86_64::{
+            __m128i, _mm_aesenc_si128, _mm_loadu_si128, _mm_set_epi64x, _mm_storeu_si128,
+        };
+        // SAFETY: as in `digest_aes`.
+        unsafe {
+            let key = |i: u64| {
+                _mm_set_epi64x(
+                    (i.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x9e37) as i64,
+                    !i.wrapping_mul(0x9e37_79b9_7f4a_7c15) as i64,
+                )
+            };
+            let mut lane: [__m128i; 8] = std::array::from_fn(|i| key(i as u64 + 1));
+            let mut absorb = |block: &[u8; 128]| {
+                let at = block.as_ptr().cast::<__m128i>();
+                for (i, one) in lane.iter_mut().enumerate() {
+                    *one = _mm_aesenc_si128(*one, _mm_loadu_si128(at.add(i)));
+                }
+            };
+            let mut blocks = bytes.chunks_exact(128);
+            for block in &mut blocks {
+                absorb(block.try_into().unwrap_or(&[0; 128]));
+            }
+            let rest = blocks.remainder();
+            let mut last = [0u8; 128];
+            last[..rest.len()].copy_from_slice(rest);
+            absorb(&last);
+            let len = _mm_set_epi64x(bytes.len() as i64, !(bytes.len() as i64));
+            let a = _mm_aesenc_si128(_mm_aesenc_si128(lane[0], lane[1]), key(20));
+            let b = _mm_aesenc_si128(_mm_aesenc_si128(lane[2], lane[3]), len);
+            let c = _mm_aesenc_si128(_mm_aesenc_si128(lane[4], lane[5]), key(21));
+            let d = _mm_aesenc_si128(_mm_aesenc_si128(lane[6], lane[7]), key(22));
+            let e = _mm_aesenc_si128(_mm_aesenc_si128(a, b), key(23));
+            let f = _mm_aesenc_si128(_mm_aesenc_si128(c, d), key(24));
+            let met = _mm_aesenc_si128(_mm_aesenc_si128(e, f), key(25));
+            let mut out = [0u8; 16];
+            _mm_storeu_si128(out.as_mut_ptr().cast(), met);
+            super::Digest(u128::from_le_bytes(out))
+        }
+    }
+
+    /// Pairs of one-bit changes, in 520 bytes of noise and of zeros (four 128-byte blocks and a
+    /// tail, the places a lane's change meets another's) and in 4 KiB of both spread over its
+    /// blocks: no two have the same digest, as with the folded one; the version whose lanes meet
+    /// by one round has some (83 of them in this test; a first version with four lanes, 1,328 in a
+    /// million pairs).
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn no_two_changes_cancel_in_the_aes_digest() {
+        if !std::arch::is_x86_feature_detected!("aes") {
+            return;
+        }
+        let mut state = 0x1234_5678_9ABC_DEF1_u64;
+        let mut noise = |n: usize| -> Vec<u8> {
+            (0..n)
+                .map(|_| {
+                    state ^= state << 13;
+                    state ^= state >> 7;
+                    state ^= state << 17;
+                    state as u8
+                })
+                .collect()
+        };
+        // Every seventh bit of 520 bytes and the 64 of the last eight.
+        let mut near: Vec<usize> = (0..520 * 8)
+            .filter(|b| b % 7 == 0)
+            .chain(4096..4160)
+            .collect();
+        near.sort_unstable();
+        near.dedup();
+        // A bit in each of eleven places of each of 32 blocks, and the end of 4 KiB.
+        let mut spread: Vec<usize> = Vec::new();
+        for block in 0..32 {
+            for place in [0usize, 3, 4, 15, 16, 20, 31, 64, 67, 112, 127] {
+                spread.push((block * 128 + place) * 8 + (block + place) % 8);
+            }
+        }
+        spread.extend((4096 - 70..4096).map(|b| b * 8 + 1));
+        spread.sort_unstable();
+        spread.dedup();
+        let real = |bytes: &[u8]| {
+            // SAFETY: the processor has AES-NI.
+            unsafe { super::digest_aes(bytes) }
+        };
+        let control = |bytes: &[u8]| {
+            // SAFETY: the processor has AES-NI.
+            unsafe { aes_digest_met_by_one_round(bytes) }
+        };
+        let (mut thin, mut thick) = (0, 0);
+        for (base, bits) in [
+            (noise(520), &near),
+            (vec![0; 520], &near),
+            (noise(4096), &spread),
+            (vec![0; 4096], &spread),
+        ] {
+            assert_eq!(
+                collisions_among_flips(&real, &base, bits),
+                0,
+                "{} bytes",
+                base.len()
+            );
+            thin += collisions_among_flips(&control, &base, bits);
+            if base.len() == 520 {
+                thick += collisions_among_flips(&super::digest_folded, &base, bits);
+            }
+        }
+        println!(
+            "pairs of changes with one digest: folded {thick}, met by one round {thin}, real 0"
+        );
+        assert_eq!(thick, 0, "the folded digest");
+        assert!(
+            thin > 20,
+            "the control has {thin} of them: the test could not tell it from the real one"
+        );
+    }
+
+    /// The two versions of the digest, in GB/s over buffers of 16 KiB to 256 MiB (best of five):
+    /// `cargo test --release -p leonida-gpu --lib digest_speeds -- --ignored --nocapture`.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn digest_speeds() {
+        if !std::arch::is_x86_feature_detected!("aes") {
+            return;
+        }
+        let versions: [(&str, &dyn Fn(&[u8]) -> super::Digest); 2] = [
+            ("folded", &super::digest_folded),
+            // SAFETY: the processor has AES-NI.
+            ("aes", &|bytes| unsafe { super::digest_aes(bytes) }),
+        ];
+        for len in [16usize << 10, 256 << 10, 2 << 20, 32 << 20, 256 << 20] {
+            let bytes: Vec<u8> = (0..len)
+                .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+                .collect();
+            let runs = ((1usize << 30) / len).max(4);
+            for (name, digest) in versions {
+                std::hint::black_box(digest(&bytes));
+                let mut best = f64::MAX;
+                for _ in 0..5 {
+                    let began = std::time::Instant::now();
+                    for _ in 0..runs {
+                        std::hint::black_box(digest(std::hint::black_box(&bytes)));
+                    }
+                    best = best.min(began.elapsed().as_secs_f64() / runs as f64);
+                }
+                println!(
+                    "{name:>6} {:>7} KiB: {:6.1} GB/s",
+                    len >> 10,
+                    len as f64 / best / 1e9
+                );
+            }
+        }
+    }
+
+    /// A change of one bit turns over half the 128 bits of the digest, on average, in a
+    /// megabyte as in a short run, whichever lane it is in.
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn a_changed_bit_turns_half_the_aes_digest_over() {
+        if !std::arch::is_x86_feature_detected!("aes") {
+            return;
+        }
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let real = |bytes: &[u8]| {
+            // SAFETY: the processor has AES-NI.
+            unsafe { super::digest_aes(bytes) }
+        };
+        for len in [1usize, 15, 16, 127, 128, 129, 1000, 1 << 20] {
+            let bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+            let was = real(&bytes).0;
+            let flips = 300.min(len * 8);
+            let mut turned = 0u32;
+            let mut least = u32::MAX;
+            for _ in 0..flips {
+                let bit = (next() as usize) % (len * 8);
+                let mut once = bytes.clone();
+                once[bit / 8] ^= 1 << (bit % 8);
+                let now = (real(&once).0 ^ was).count_ones();
+                turned += now;
+                least = least.min(now);
+            }
+            let mean = f64::from(turned) / flips as f64;
+            assert!((60.0..68.0).contains(&mean), "{len} bytes: {mean}");
+            assert!(least > 30, "{len} bytes: a flip turned over {least} bits");
+        }
     }
 
     /// What a texture met for the first time costs, by step, in
@@ -4761,6 +5151,24 @@ mod spare_linear_tests {
         let all = SPARE_LINEAR.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(all.1, 0, "bytes stayed after the trim");
         assert!(all.0.values().all(Vec::is_empty), "buffers stayed after the trim");
+    }
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::next_after;
+
+    /// The next texture in use above an address, below a limit; one that starts at the address
+    /// itself (memory both read as a stream and sampled) does not end the stream.
+    #[test]
+    fn the_next_texture_above_an_address_ends_its_stream() {
+        let set: std::collections::BTreeSet<(usize, usize)> = [(0x1000, 1), (0x5000, 2), (0x5000, 3), (0x9000, 4)].into();
+        assert_eq!(next_after(&set, 0x2000, 0x10000), Some(0x5000));
+        assert_eq!(next_after(&set, 0x1000, 0x10000), Some(0x5000));
+        assert_eq!(next_after(&set, 0x5000, 0x10000), Some(0x9000));
+        assert_eq!(next_after(&set, 0x5000, 0x9000), None, "not at the limit");
+        assert_eq!(next_after(&set, 0x9000, usize::MAX), None);
+        assert_eq!(next_after(&set, usize::MAX, usize::MAX), None);
     }
 }
 

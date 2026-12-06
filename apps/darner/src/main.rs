@@ -457,6 +457,11 @@ enum Command {
     #[cfg(windows)]
     #[command(about = i18n::text("cli.command.get_mfg"))]
     GetMfg,
+    /// The F1 menu's settings as JSON (each row's variable, page, name, values, whether it
+    /// applies at once, and what it does), in the interface's language: for a launcher that
+    /// shows and sets them as the menu does (LinkoArts Launcher). Nothing is started.
+    #[cfg(windows)]
+    MenuItems,
     #[cfg(windows)]
     #[command(about = i18n::text("cli.command.nv_profile"))]
     NvProfile {
@@ -624,7 +629,11 @@ fn main() -> Result<()> {
     // Not for a look at the help or the version (codeberg #171): those moved the old folder.
     let only_looking = command_line.iter().skip(1).filter_map(|arg| arg.to_str())
         .any(|arg| matches!(arg, "-h" | "--help" | "-V" | "--version" | "help"));
-    darner_core::renamed::carry_over_with(!only_looking);
+    // LinkoArts: the old `VICTORY_` names are read, but `%LOCALAPPDATA%\victory` is never moved.
+    // On Windows it is the same folder as `%LOCALAPPDATA%\VIctory`, where the LinkoArts launcher
+    // and the build's scripts keep the saves, shader caches and NVIDIA's files of every build
+    // (0.10 to 0.20 among them); they name those folders to this program themselves.
+    darner_core::renamed::carry_over_with(false);
     // The folders picked in F1 (TOOLS), and the first start after a pick moves the old ones' files.
     if !only_looking {
         // SAFETY: no other thread is started yet.
@@ -855,6 +864,11 @@ fn main() -> Result<()> {
         #[cfg(windows)]
         Command::GetMfg => play::get_mfg(),
         #[cfg(windows)]
+        Command::MenuItems => {
+            println!("{}", darner_hle::menu_items_json());
+            Ok(())
+        }
+        #[cfg(windows)]
         Command::NvProfile { mb, remove, status, exes } => {
             let own = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
             let exes = nvprofile::exe_names(own.as_deref(), &exes);
@@ -917,6 +931,19 @@ fn main() -> Result<()> {
             console,
             title_args,
         } => {
+            // Windows 10: Microsoft's newer Direct3D 12 runtime beside this program, as `play`
+            // fetches it, before anything loads Direct3D 12. The LinkoArts launcher and
+            // play.ps1 start the game through `run`, and on Windows 10 every start ended
+            // with exit code 3 (shader model 6.5; 2026-12-02, an RTX 5060 on 22H2, which ran
+            // after `get-d3d12`). Asked for nothing: the player started the game.
+            // `DARNER_GET_D3D12=0` leaves it out; Windows 11 is not looked at.
+            #[cfg(windows)]
+            if execute
+                && windows_build().is_some_and(|build| build < 22000)
+                && std::env::var_os("DARNER_GET_D3D12").is_none_or(|v| v != "0")
+            {
+                play::check_shader_model_asking(false)?;
+            }
             darner_hle::runtime::set_title_args(title_args);
             // MFG Unlocker named by the script launcher (`build-darner.ps1 -ForceMfg` sets
             // DARNER_MFG_UNLOCKER_DLL), loaded as `play` loads it: before the device and Streamline.

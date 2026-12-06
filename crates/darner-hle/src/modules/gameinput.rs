@@ -146,7 +146,10 @@ const POLL: Duration = Duration::from_millis(8);
 /// Sticks: W/A/S/D left, I/J/K/L right; triggers Z and C. The letters are
 /// where a US keyboard has them ([`pad_key`]): the same keys under the
 /// fingers on every layout (Z/Q/S/D on AZERTY).
-/// Extra shooter bindings append Space (A), R (B), LShift/RShift (L3), LCtrl/RCtrl (R3).
+/// LinkoArts build (from 0.15): the layout of GTA V on a PC ([`fallback_key`]), and beside it
+/// Enter and Backspace for the title's menus (A, B), the right Shift and Ctrl as the left
+/// ones, E for the context action (right on the D-pad) and P for the pause menu. While the
+/// player drives two keys are GTA V's there instead ([`driving_button`]).
 const FALLBACK_BUTTONS: [(u8, u32); 20] = [
     (fallback_key(PadControl::Menu), MENU),
     (fallback_key(PadControl::View), VIEW),
@@ -162,13 +165,24 @@ const FALLBACK_BUTTONS: [(u8, u32); 20] = [
     (fallback_key(PadControl::RightShoulder), RIGHT_SHOULDER),
     (fallback_key(PadControl::LeftStick), LEFT_STICK),
     (fallback_key(PadControl::RightStick), RIGHT_STICK),
-    (0x20, A),           // Space
-    (b'R', B),           // Reload / Back
-    (0xA0, LEFT_STICK),  // LShift
-    (0xA1, LEFT_STICK),  // RShift
-    (0xA2, RIGHT_STICK), // LCtrl
-    (0xA3, RIGHT_STICK), // RCtrl
+    (0x0D, A),          // Enter: confirm in menus
+    (0x08, B),          // Backspace: back in menus
+    (0xA1, A),          // RShift, as the left one
+    (0xA3, LEFT_STICK), // RCtrl, as the left one
+    (b'E', RIGHT),      // the context action
+    (b'P', MENU),       // pause
 ];
+
+/// What a key of the table presses while its player drives: GTA V's keys there. Space is the
+/// handbrake (the right shoulder), not the jump, and E the horn (the left stick's click), not
+/// the context action.
+fn driving_button(vk: u8, bit: u32) -> u32 {
+    match vk {
+        0x20 => RIGHT_SHOULDER,
+        b'E' => LEFT_STICK,
+        _ => bit,
+    }
+}
 
 use darner_core::pad::{LETTER_POSITIONS, letter_in_layout, letter_position};
 
@@ -602,7 +616,7 @@ fn stand_in_pad(keys: &[KeyState], seat: VehicleSeat, bound: Option<&[(u8, u32)]
         .filter(|&&(vk, _)| {
             !(driving && matches!(vk, 0xA0..=0xA3)) && !rebound(vk) && on_key(vk) != 0.0
         })
-        .fold(0, |all, (_, bit)| all | bit);
+        .fold(0, |all, &(vk, bit)| all | if driving { driving_button(vk, bit) } else { bit });
     let buttons = bound.into_iter().flatten().fold(buttons, |all, &(vk, bit)| {
         // A bound letter counts by its place, as the table's do ([`pad_key`]); other keys
         // by their virtual key.
@@ -3944,7 +3958,12 @@ mod host {
     impl Source for Host {
         fn mouse(&mut self) -> Option<MouseState> {
             let menu_open = darner_gpu::SETTINGS_MENU_OPEN.load(std::sync::atomic::Ordering::Relaxed);
-            let delta = crate::modules::lifecycle::captured_mouse_delta(menu_open)?;
+            let look = look_delta();
+            let delta = match crate::modules::lifecycle::captured_mouse_delta(menu_open) {
+                Some((dx, dy)) => (dx + look.0, dy + look.1),
+                None if look != (0, 0) => look,
+                None => return None,
+            };
             let buttons = if menu_open {
                 0
             } else {
@@ -4306,6 +4325,10 @@ mod host {
             "Down" => 0x28,
             "Left" => 0x25,
             "Right" => 0x27,
+            "Space" => 0x20,
+            "Shift" => 0x10,
+            "LShift" => 0xA0,
+            "Ctrl" => 0x11,
             k if k.len() == 1 && k.as_bytes()[0].is_ascii_alphanumeric() => k.as_bytes()[0].to_ascii_uppercase(),
             _ => return None,
         })
@@ -4400,6 +4423,49 @@ mod host {
         vk: u8,
     }
 
+    /// A turn of the camera [`live`] makes: mouse motion at `rate` counts a
+    /// second from `from` to `until`, `done` of it given so far.
+    struct LiveLook {
+        from: Instant,
+        until: Instant,
+        rate: (f64, f64),
+        done: (i64, i64),
+    }
+
+    /// A `DARNER_KEYS_FILE` line `Look <dx a second> <dy a second> <seconds>
+    /// [<after s>]`: the mouse moved that way for that long, so that a route can
+    /// turn the camera as a player does.
+    fn live_look_line(line: &str, read: Instant) -> Option<LiveLook> {
+        let mut words = line.split_whitespace();
+        if !words.next()?.eq_ignore_ascii_case("look") {
+            return None;
+        }
+        let mut number = || words.next().and_then(|w| w.parse::<f64>().ok()).filter(|n| n.is_finite());
+        let (dx, dy) = (number()?, number()?);
+        let span = Duration::try_from_secs_f64(number()?.clamp(0.0, 60.0)).ok()?;
+        let after = number().and_then(|s| Duration::try_from_secs_f64(s.clamp(0.0, 600.0)).ok()).unwrap_or_default();
+        let from = read + after;
+        Some(LiveLook { from, until: from + span, rate: (dx, dy), done: (0, 0) })
+    }
+
+    static LOOKS: std::sync::Mutex<Vec<LiveLook>> = std::sync::Mutex::new(Vec::new());
+
+    /// The mouse motion the file's `Look` lines owe since the last ask.
+    fn look_delta() -> (i64, i64) {
+        let now = Instant::now();
+        let mut looks = LOOKS.lock().unwrap_or_else(|e| e.into_inner());
+        let mut delta = (0, 0);
+        for look in looks.iter_mut().filter(|l| l.from <= now) {
+            let t = (now.min(look.until) - look.from).as_secs_f64();
+            let owed = ((look.rate.0 * t) as i64, (look.rate.1 * t) as i64);
+            delta.0 += owed.0 - look.done.0;
+            delta.1 += owed.1 - look.done.1;
+            look.done = owed;
+        }
+        looks.retain(|l| now < l.until);
+        delta
+    }
+
     /// One line of `DARNER_KEYS_FILE`: `<key> [<hold s> [<after s>]]`, held
     /// 0.2 s by default, starting `after` seconds after it is read (0 by
     /// default). `None` for a line that says nothing of the kind.
@@ -4455,9 +4521,10 @@ mod host {
                     let lines: String = rest.drain(..=end).collect();
                     let mut keys = KEYS.lock().unwrap_or_else(|e| e.into_inner());
                     for line in lines.lines().filter(|l| !l.trim().is_empty()) {
-                        match live_line(line, read) {
-                            Some(key) => keys.push(key),
-                            None => tracing::warn!(line, "DARNER_KEYS_FILE: not a key line"),
+                        match (live_line(line, read), live_look_line(line, read)) {
+                            (Some(key), _) => keys.push(key),
+                            (None, Some(look)) => LOOKS.lock().unwrap_or_else(|e| e.into_inner()).push(look),
+                            (None, None) => tracing::warn!(line, "DARNER_KEYS_FILE: not a key line"),
                         }
                     }
                 }
@@ -4481,7 +4548,12 @@ mod host {
         // Holds are kept to a minute; unknown keys and bad numbers say nothing or fall back.
         assert_eq!(live_line("S 999", t).unwrap().hold, Duration::from_secs(60));
         assert_eq!(live_line("D x", t).unwrap().hold, Duration::from_millis(200));
-        assert!(live_line("Shift", t).is_none());
+        assert_eq!(live_line("Shift 2", t).unwrap().vk, 0x10);
+        assert_eq!(live_line("Space", t).unwrap().vk, 0x20);
+        assert!(live_line("Look 300 0 2", t).is_none());
+        let look = live_look_line("look 300 -50 2 1", t).unwrap();
+        assert_eq!((look.from, look.until, look.rate), (t + Duration::from_secs(1), t + Duration::from_secs(3), (300.0, -50.0)));
+        assert!(live_look_line("Look 300", t).is_none());
         assert!(live_line("", t).is_none());
     }
 
@@ -5213,11 +5285,11 @@ mod tests {
         let r = current(hub, GAMEPAD_KIND, FALLBACK).unwrap();
         assert_eq!(
             pad(r),
+            // (GTA V's layout: Enter is still A, and C is the right stick's click, look behind.)
             PadState {
-                buttons: A,
+                buttons: A | RIGHT_STICK,
                 left_y: 1.0,
                 right_x: 1.0,
-                right_trigger: 1.0,
                 ..Default::default()
             }
         );
@@ -5266,10 +5338,10 @@ mod tests {
         let pad = fallback(&[at(0x11, b'Z'), at(0x1E, b'Q')]);
         assert_eq!((pad.left_x, pad.left_y, pad.left_trigger), (-1.0, 1.0, 0.0));
         // Its key marked W is in the bottom row, where the left trigger is; the one marked A is
-        // the left shoulder's.
+        // the right shoulder's (Q's place: cover in GTA V's layout).
         let pad = fallback(&[at(0x2C, b'W'), at(0x10, b'A')]);
         assert_eq!((pad.left_x, pad.left_y, pad.left_trigger), (0.0, 0.0, 1.0));
-        assert_eq!(pad.buttons, LEFT_SHOULDER);
+        assert_eq!(pad.buttons, RIGHT_SHOULDER);
         // A letter in none of the pad's places presses nothing (Dvorak's S, right of L).
         assert_eq!(fallback(&[at(0x27, b'S')]), PadState::default());
         // Keys that are no letters are the same on every layout.
@@ -5465,7 +5537,7 @@ mod tests {
         assert_eq!(
             pad(r),
             PadState {
-                buttons: A | B | LEFT_STICK | RIGHT_STICK,
+                buttons: A | B | X | LEFT_STICK | RIGHT_STICK,
                 left_trigger: 1.0,
                 right_trigger: 1.0,
                 ..Default::default()
@@ -5686,43 +5758,49 @@ mod tests {
 
     #[test]
     fn a_key_bound_to_a_button_does_not_also_drive_its_trigger_or_stick() {
-        let keys = vec![key(b'C'), key(b'Z'), key(b'W'), key(b'I')];
+        // LinkoArts: the right trigger is X in GTA V's layout (C looks back), so X stands where
+        // Darner's test has C.
+        let keys = vec![key(b'X'), key(b'Z'), key(b'W'), key(b'I')];
         let stock = stand_in_pad(&keys, VehicleSeat::None, None);
         assert_eq!((stock.left_trigger, stock.right_trigger), (1.0, 1.0));
         assert_eq!((stock.left_y, stock.right_y), (1.0, 1.0));
-        // C and I bound to buttons: their trigger and stick are let go, Z and W stay.
-        let bound = [(b'C', B), (b'I', X)];
+        // X and I bound to buttons: their trigger and stick are let go, Z and W stay.
+        let bound = [(b'X', B), (b'I', X)];
         for seat in [VehicleSeat::None, VehicleSeat::Passenger] {
             let pad = stand_in_pad(&keys, seat, Some(&bound));
             assert_eq!(pad.buttons & (B | X), B | X);
             assert_eq!((pad.left_trigger, pad.right_trigger), (1.0, 0.0));
             assert_eq!((pad.left_y, pad.right_y), (1.0, 0.0));
         }
-        // At the wheel W is the gas, whatever C is bound to.
-        let pad = stand_in_pad(&[key(b'C'), key(b'W')], VehicleSeat::Driver, Some(&bound));
+        // At the wheel W is the gas, whatever X is bound to.
+        let pad = stand_in_pad(&[key(b'X'), key(b'W')], VehicleSeat::Driver, Some(&bound));
         assert_eq!(pad.right_trigger, 1.0);
-        let pad = stand_in_pad(&[key(b'C')], VehicleSeat::Driver, Some(&bound));
+        let pad = stand_in_pad(&[key(b'X')], VehicleSeat::Driver, Some(&bound));
         assert_eq!((pad.right_trigger, pad.buttons), (0.0, B));
     }
 
     #[test]
     fn driver_vs_passenger_seat_remaps_throttle_pitch_and_mouse_buttons() {
         let keys = vec![key(b'W'), key(b'F'), key(0x20), key(0xA0), key(0xA2)];
-        // On foot / passenger: W drives left_y, LShift/LCtrl press L3/R3.
+        // On foot / passenger: W drives left_y; GTA V's keys: F gets in (Y), Space jumps (X),
+        // LShift sprints (A), LCtrl is stealth (L3).
         let on_foot = fallback_for_seat(&keys, VehicleSeat::None);
         assert_eq!(on_foot.left_y, 1.0);
         assert_eq!(on_foot.right_trigger, 0.0);
-        assert_eq!(on_foot.buttons, A | LEFT_STICK | RIGHT_STICK);
+        assert_eq!(on_foot.buttons, A | X | Y | LEFT_STICK);
 
         let passenger = fallback_for_seat(&keys, VehicleSeat::Passenger);
         assert_eq!(passenger, on_foot);
 
-        // Driver: W/S -> RT/LT, disconnected from left_y; LShift/LCtrl -> left_y (+1/-1) with L3/R3 suppressed; F -> L3 horn kept.
+        // Driver: W/S -> RT/LT, disconnected from left_y; LShift/LCtrl -> left_y (+1/-1) with their
+        // buttons suppressed; F gets out (Y), Space is the handbrake (RB), E the horn (L3).
         let driver = fallback_for_seat(&[key(b'W'), key(b'F'), key(0x20)], VehicleSeat::Driver);
         assert_eq!(driver.right_trigger, 1.0);
         assert_eq!(driver.left_trigger, 0.0);
         assert_eq!(driver.left_y, 0.0);
-        assert_eq!(driver.buttons, A | LEFT_STICK);
+        assert_eq!(driver.buttons, Y | RIGHT_SHOULDER);
+        assert_eq!(fallback_for_seat(&[key(b'E')], VehicleSeat::Driver).buttons, LEFT_STICK);
+        assert_eq!(fallback_for_seat(&[key(b'E')], VehicleSeat::None).buttons, RIGHT);
 
         let driver_brake = fallback_for_seat(&[key(b'S'), key(0xA2)], VehicleSeat::Driver);
         assert_eq!(driver_brake.left_trigger, 1.0);
@@ -5774,11 +5852,11 @@ mod tests {
             (RIGHT_STICK, 1.0, 1.0)
         );
 
-        // AircraftPilot keeps stock VIctory flight mapping: W/S -> left_y pitch, Z/C -> LT/RT, Shift/Ctrl -> L3/R3.
+        // AircraftPilot keeps the on-foot mapping: W/S -> left_y pitch, Z/X -> LT/RT.
         let pilot = fallback_for_seat(&keys, VehicleSeat::AircraftPilot);
         assert_eq!(pilot, on_foot);
         let pilot_pitch_down = fallback_for_seat(
-            &[key(b'S'), key(b'Z'), key(b'C')],
+            &[key(b'S'), key(b'Z'), key(b'X')],
             VehicleSeat::AircraftPilot,
         );
         assert_eq!(pilot_pitch_down.left_y, -1.0);

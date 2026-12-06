@@ -552,8 +552,19 @@ const BEHIND_PLACED: &str = "a copy at its place in a list writes what it reads,
 /// may do this way (each place read once, however many fills take it).
 const BETWEEN: u64 = 4 << 20;
 
-/// The most steps of a submission done this way.
-const MOST: usize = 12288;
+/// The most steps of a submission done this way (local: 65,536, `DARNER_CARD_STEPS_MOST`; it was 12,288).
+/// Past it the whole submission is refused and stands until the flights have landed: in a
+/// view of 11,000 draw calls that was one submission of every frame, 34 ms of a 76 ms frame
+/// (2026-11-28, the walk from the dock; "too many steps depend on it").
+/// With 32,768 the wait there fell to 8-10 ms and the view gave 13.7-13.8 fps against 12.7-13.0; with
+/// 131,072 it ran as well (14.4 fps at 10,600 draw calls).
+fn most() -> usize {
+    static MOST: OnceLock<usize> = OnceLock::new();
+    *MOST.get_or_init(|| std::env::var("DARNER_CARD_STEPS_MOST").ok().and_then(|v| v.trim().parse::<usize>().ok()).map_or(65536, |n| n.clamp(64, 1 << 20)))
+}
+
+/// Local: the most steps a refused submission wanted, since the start.
+static WANTED_MOST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// The most bytes between two places of one host copy read by one copy into
 /// the buffer between (`DARNER_CARD_STEPS_JOIN`, off when unset or zero).
@@ -978,7 +989,11 @@ fn plan_with(
         if writes.iter().any(|w| w.0 < w.1) {
             join_ranges(&mut written, writes);
         }
-        if taken.iter().filter(|t| **t).count() > MOST {
+        let count = taken.iter().filter(|t| **t).count();
+        if count > most() {
+            if (count as u64) > WANTED_MOST.fetch_max(count as u64, Ordering::Relaxed) {
+                tracing::info!(count, of = does.len(), most = most(), "a submission wants more steps on the card than are done at once (DARNER_CARD_STEPS_MOST)");
+            }
             return Err("too many steps depend on it");
         }
         for (i, d) in does.iter().enumerate() {
@@ -1015,6 +1030,29 @@ fn plan_with(
             let found = (p + 1..does.len()).find(|&i| taken[i] && in_the_way(i));
             *behind = found.map(|i| (p, i));
             if !by_order || found.is_some() {
+                // Local: what stands in the way, said a few times (in the heavy views this
+                // refusal comes once a frame in some runs, and the wait behind it is 30 ms).
+                static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let n = SAID.fetch_add(1, Ordering::Relaxed) + 1;
+                if n <= 6 || n.is_power_of_two() {
+                    let ahead = (0..p).filter(|&i| taken[i] && in_the_way(i)).count();
+                    let behind_all: Vec<usize> = (p + 1..does.len()).filter(|&i| taken[i] && in_the_way(i)).collect();
+                    tracing::info!(
+                        n,
+                        by_order,
+                        place = p,
+                        of = does.len(),
+                        placed = ?d,
+                        reads_its_destination = touched(&read, (dst, dst + len)),
+                        writes_its_destination = touched(&written, (dst, dst + len)),
+                        writes_its_source = touched(&written, (src, src + len)),
+                        taken_in_its_way_ahead = ahead,
+                        taken_in_its_way_behind = behind_all.len(),
+                        first_behind = ?behind_all.first().map(|&i| (i, does[i])),
+                        last_behind = ?behind_all.last().map(|&i| (i, does[i])),
+                        "a copy at its place in a list stands in the way of the steps on the card (local note)"
+                    );
+                }
                 return Err(BEHIND_PLACED);
             }
         }
@@ -1233,7 +1271,15 @@ pub(super) fn cut_for(runs: &[&HostList]) -> Option<usize> {
     let (placed, reader) = behind?;
     let place = |i: usize| runs.iter().position(|l| std::ptr::from_ref::<HostList>(l) as usize == steps[i].0);
     let cut = place(placed)? + 1;
-    (place(reader)? >= cut).then_some(cut)
+    let reader_list = place(reader)?;
+    {
+        static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SAID.fetch_add(1, Ordering::Relaxed) + 1;
+        if n <= 6 || n.is_power_of_two() {
+            tracing::info!(n, lists = runs.len(), placed_in_list = cut - 1, reader_in_list = reader_list, cut_made = reader_list >= cut, "a submission with a copy at its place: where it could be cut (local note)");
+        }
+    }
+    (reader_list >= cut).then_some(cut)
 }
 
 /// Whether every page of `[from, to)` can be read (through the kernel:
@@ -1439,6 +1485,8 @@ fn pool_kept() -> usize {
 /// copy at its place ahead of them takes its bytes from ([`read_behind_placed`]).
 static DONE: [std::sync::atomic::AtomicU64; 5] = [const { std::sync::atomic::AtomicU64::new(0) }; 5];
 
+/// Local: why submissions were refused since the last frame-rate line, and how often.
+static WHY: Mutex<std::collections::BTreeMap<&'static str, u64>> = Mutex::new(std::collections::BTreeMap::new());
 /// Since the last frame-rate line: copies into the buffer between (the spans
 /// of [`lay_out`]).
 static READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1975,7 +2023,9 @@ impl Host {
                 count_refusal(why);
                 #[cfg(feature = "diagnostics")]
                 refused(seen.map_or(why, |seen| seen.named()));
-                let _ = why;
+                // Local: why, in every build (once a frame in heavy views, where the wait that
+                // follows is 30 to 40 ms of a 76 ms frame).
+                *WHY.lock().unwrap_or_else(|e| e.into_inner()).entry(why).or_insert(0) += 1;
                 None
             }
         }
@@ -2510,6 +2560,11 @@ pub(super) fn log(frames: f64) {
         d[3],
         d[4],
     );
+    let why = std::mem::take(&mut *WHY.lock().unwrap_or_else(|e| e.into_inner()));
+    if !why.is_empty() {
+        let text: Vec<String> = why.iter().map(|(why, n)| format!("{:.2} a frame: {why}", *n as f64 / frames)).collect();
+        tracing::info!("submissions refused and waited, by reason (local count): {}", text.join("; "));
+    }
     let c: Vec<f64> = COPIED.iter().map(|c| c.swap(0, Ordering::Relaxed) as f64 / frames).collect();
     if stage() >= 2 {
         tracing::info!(

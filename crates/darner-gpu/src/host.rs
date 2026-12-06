@@ -1324,6 +1324,31 @@ fn bury_shards(shards: &[Mutex<RetirementQueue<Retired>>], finished: u64) {
         }
     }
     let count = done.len();
+    // Local, 2026-11-29: as in `draw::heap_buffer_pass` - a resource whose pointer no object can
+    // have is forgotten and said, with the entries around it. Run kd6b ended in the release
+    // of a resource at 0xb9fcc78a74ab8f4c, and a player's session of build 0.10 the same way on
+    // 2026-11-30: the line's memory had been written by something else.
+    for i in 0..done.len() {
+        let Retired::Resource(resource) = &done[i].1 else { continue };
+        let pointer = resource.as_raw() as usize;
+        if (0x1_0000..0x7FFF_FFFF_0000).contains(&pointer) && pointer.is_multiple_of(8) {
+            continue;
+        }
+        static SAID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        if SAID.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 16 {
+            let (lo, hi) = (i.saturating_sub(3), (i + 4).min(done.len()));
+            // SAFETY: the vector's own memory, read as words (an entry is three).
+            let around: Vec<[u64; 3]> = (lo..hi).map(|k| unsafe { std::ptr::read(done.as_ptr().add(k).cast::<[u64; 3]>()) }).collect();
+            tracing::error!(
+                entry = i,
+                entries = done.len(),
+                at = format_args!("{:#x}", done.as_ptr() as usize + i * std::mem::size_of::<(u64, Retired)>()),
+                around = format_args!("{around:x?}"),
+                "a retired resource is no object's pointer: memory written by something else; it is left out"
+            );
+        }
+        std::mem::forget(std::mem::replace(&mut done[i].1, Retired::Any(Box::new(()))));
+    }
     let drained = timing.map(|_| Instant::now());
     drop(done);
     if let (Some(start), Some(lock_time), Some(drained)) = (timing, lock_time, drained) {
@@ -2363,6 +2388,8 @@ fn create() -> anyhow::Result<Host> {
             let amd = crate::indirect::amd(&device);
             let forced = std::env::var_os("DARNER_HOST_RDNA").is_some_and(|v| v == "1");
             darner_shader::emit::set_host_rdna(forced || amd && o1.WaveLaneCountMin == 32 && o1.WaveLaneCountMax == 64);
+            // (Not with `DARNER_HOST_RDNA=1`: one set of forms at a time.)
+            darner_shader::emit::set_host_nvidia(!forced && crate::indirect::vendor(&device) == Some(0x10DE));
         }
         // Every translated shader is SM 6.6: below it each pipeline is refused (E_INVALIDARG),
         // and the title falls over within seconds (Windows 10's own D3D12, 2026-11-27).
@@ -5547,6 +5574,10 @@ fn rehash_runs() -> bool {
 /// hashed, and compare passes after the lists.
 static CARD_PASSES: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
 
+/// Local count, since the last frame-rate line: the 64 KiB pieces the compare
+/// passes after the lists read on the card.
+static COMPARED_PIECES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Whether what shaders wrote to copies in the card's memory is merged
 /// into title memory on several threads (`DARNER_WIDE_MERGE=1`; off by
 /// default). The pieces the card's compare found differing come down in
@@ -7360,7 +7391,43 @@ fn fill_is_titles(src: usize, len: usize) -> bool {
     const SMALL: usize = 64 << 10;
     static ON: OnceLock<bool> = OnceLock::new();
     let on = *ON.get_or_init(|| std::env::var_os("DARNER_FILL_TITLE").is_some_and(|v| v == "1"));
-    on && len <= SMALL && (crate::watch::written_since_taken(src, len) || !crate::watch::landed_lately(src, len, 600))
+    // (Local: the same two questions the other way round. The second takes the guards' lock, which
+    // the title's write faults and the refreshing threads hold; the first takes none, and answers
+    // for nearly every one of some 11,000 fills a frame. The submitting thread stood 11 % of its
+    // time waiting for that lock: profile p8, 2026-11-28.)
+    on && len <= SMALL && (!crate::watch::landed_lately(src, len, 600) || crate::watch::written_since_taken(src, len))
+}
+
+/// Whether a copy at its place in a list ([`place`]) into bytes that flights in the air have
+/// declared written, but that no shader's write went into lately, is taken for the title's own:
+/// title memory takes it at submission, as with nothing in the air, and the steps of the
+/// submission that read its destination on the CPU do not wait for the flights
+/// (`DARNER_PLACED_TITLE=1`; off by default).
+///
+/// From mandy (ProjectLeonida/mandy 888a0819b and 37426fd9f, GPL-3.0, by NotRexed), where the
+/// title's ring of constants in the heap that skinning passes declare written as a whole made one
+/// fill a frame wait for every flight: 44-48 ms of a 100 ms frame at their save. Measured there
+/// (RTX 4060 Ti, Series X, switch turned every 20 s): median 73.9 ms a frame with it, 88.5
+/// without. Not measured in this build yet, hence off.
+///
+/// `declared`: whether a flight in the air declares the destination at all. Where none does,
+/// nothing in the air can write it, whatever landed there before (`DARNER_PLACED_UNDECLARED=0`:
+/// asked of every destination by what landed there lately).
+///
+/// The destination's reference is left as it is ([`place::Placed::prepare`]): it takes the
+/// bytes when this submission lands, so a flight ahead of it, whose snapshot holds the bytes
+/// from before the copy, finds them equal and puts nothing over the copy in title memory.
+///
+/// What can go wrong: a flight in the air whose shader does write those bytes, for the first
+/// time in 600 frames, lands after the copy was taken: title memory holds its bytes, not the
+/// copy's, until this submission lands (the card has them in the right order all along).
+fn placed_is_titles(dst: usize, len: usize, declared: bool) -> bool {
+    const SMALL: usize = 64 << 10;
+    static ON: OnceLock<bool> = OnceLock::new();
+    static UNDECLARED: OnceLock<bool> = OnceLock::new();
+    let on = *ON.get_or_init(|| std::env::var_os("DARNER_PLACED_TITLE").is_some_and(|v| v == "1"));
+    let undeclared = *UNDECLARED.get_or_init(|| std::env::var_os("DARNER_PLACED_UNDECLARED").is_none_or(|v| v != "0"));
+    on && len <= SMALL && ((!declared && undeclared) || !crate::watch::landed_lately(dst, len, 600))
 }
 
 /// Diagnostics: the waits for flights, by what waited, why it was not done
@@ -8021,6 +8088,41 @@ pub(crate) fn settle_for_fence() {
     settle_now(WHY_FENCE);
 }
 
+/// Local: landings of flights so far ([`slots_after_landings`]).
+static LANDINGS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Local, 2026-11-28 (`DARNER_SLOTS_SHORT_WAIT=0`: as before). For a draw that found no run
+/// of free dynamic descriptor slots: `ask` again each time a flight has landed (its lists give
+/// their slots back then), and only if that does not help, or the relay's second stage is
+/// off, after every flight has (`settle_for_fence`, as before, which holds the submission
+/// lock while it waits). The heavy views of the walk from the dock fill the 262,144 slots a
+/// host heap of 1,000,000 views leaves for them (2,500 to 31,000 free in a thousand short
+/// runs when a table of 8 to 258 was refused), and in the slow runs there the wait for
+/// everything in the air came 1.6 times a frame, 37 ms of an 84 ms frame.
+pub(crate) fn slots_after_landings<T>(mut ask: impl FnMut() -> Option<T>) -> Option<T> {
+    static SHORT: OnceLock<bool> = OnceLock::new();
+    if late() && relay_exact() && *SHORT.get_or_init(|| std::env::var_os("DARNER_SLOTS_SHORT_WAIT").is_none_or(|v| v != "0")) {
+        for _ in 0..48 {
+            let before = LANDINGS.load(Ordering::Acquire);
+            if line().line.is_empty() {
+                break;
+            }
+            relay_wait(WHY_FENCE, |line| LANDINGS.load(Ordering::Acquire) != before || line.line.is_empty());
+            if let Some(found) = ask() {
+                SLOT_WAITS[0].fetch_add(1, Ordering::Relaxed);
+                return Some(found);
+            }
+        }
+    }
+    SLOT_WAITS[1].fetch_add(1, Ordering::Relaxed);
+    settle_for_fence();
+    ask()
+}
+
+/// Local: draws that got their slots after a landing or a few, and those that waited for every
+/// flight, since the last frame-rate line.
+static SLOT_WAITS: [std::sync::atomic::AtomicU64; 2] = [const { std::sync::atomic::AtomicU64::new(0) }; 2];
+
 /// Resets the host lists of settled flights and keeps them for reuse, as
 /// a queue does for the lists it ran (`crate::list::recycle`).
 fn land() {
@@ -8029,6 +8131,33 @@ fn land() {
         let n = line.landed.len().saturating_sub(bury_lag() as usize);
         line.landed.drain(..n).collect()
     };
+    if landed.is_empty() {
+        return;
+    }
+    let mut landed = landed;
+    if recycle_aside() {
+        static ASIDE: OnceLock<Option<std::sync::mpsc::Sender<Landed>>> = OnceLock::new();
+        let sender = ASIDE.get_or_init(|| {
+            let (sender, taken) = std::sync::mpsc::channel::<Landed>();
+            std::thread::Builder::new()
+                .name("darner-recycle".into())
+                .spawn(move || {
+                    for Landed(landed) in taken {
+                        for (lists, order) in landed {
+                            crate::list::recycle(lists, &order);
+                        }
+                    }
+                })
+                .ok()
+                .map(|_| sender)
+        });
+        if let Some(sender) = sender {
+            match sender.send(Landed(landed)) {
+                Ok(()) => return,
+                Err(back) => landed = back.0.0,
+            }
+        }
+    }
     for (lists, order) in landed {
         crate::list::recycle(lists, &order);
     }
@@ -8097,6 +8226,22 @@ unsafe fn wait_host_fence(fence: &ID3D12Fence, target: u64, event: HANDLE, conte
         fail(format_args!("{}", fence_short(context, completed, target)));
     }
 }
+
+/// Local, 2026-11-28, an experiment (`DARNER_RECYCLE_ASIDE=1`; off unless set): the host
+/// lists of landed flights are reset and given back by a thread of their own instead of the
+/// submitting thread, which spent 2.3 to 2.7 ms a frame at it ("after the sending" in the
+/// preparing line; the allocators' resets are the driver's time) and is what a frame waits
+/// for. The lists have run and landed and waited the bury lag: nothing names them.
+fn recycle_aside() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DARNER_RECYCLE_ASIDE").is_some_and(|v| v == "1"))
+}
+
+/// Landed flights' host lists on their way to the thread that resets them.
+struct Landed(Vec<(Vec<crate::list::Detached>, Vec<usize>)>);
+// SAFETY: host lists that have run and landed, named by nothing else; D3D12 objects are
+// free-threaded.
+unsafe impl Send for Landed {}
 
 /// True once `darner-late-wait` ([`late_helper`]) has entered its wait loop
 /// and will drain `line.landed` and call [`bury`] on every landing poke.
@@ -8814,6 +8959,15 @@ fn late_line(frames: f64) {
         }
     }
     crate::land::log(frames);
+    let slot_waits = [SLOT_WAITS[0].swap(0, Ordering::Relaxed), SLOT_WAITS[1].swap(0, Ordering::Relaxed)];
+    if slot_waits != [0, 0] {
+        tracing::info!(
+            "draws that waited for dynamic descriptor slots, per frame (local count): {:.2} got them after a landing or a few \
+             (DARNER_SLOTS_SHORT_WAIT), {:.2} waited for every flight",
+            slot_waits[0] as f64 / frames,
+            slot_waits[1] as f64 / frames,
+        );
+    }
     crate::readwatch::log(frames);
     if place::on() {
         let t: Vec<f64> = place::STATS.iter().map(|r| r.swap(0, Ordering::Relaxed) as f64 / frames).collect();
@@ -8873,7 +9027,7 @@ mod hdr;
 pub use hdr::hdr_display_info;
 pub(crate) use hdr::{hdr_active, paper_white, set_plane_color_space};
 mod menu;
-pub use menu::{settings_pad_capture, settings_pad_key};
+pub use menu::{items_json as menu_items_json, settings_pad_capture, settings_pad_key};
 pub(crate) use menu::{followed as followed_link, merged_settings, presets as menu_presets, rows as menu_rows, settings_file, write_whole};
 mod pace;
 mod low_commit;
@@ -11131,6 +11285,7 @@ impl Host {
             // by the helper thread (they take locks a waiter may hold).
             *poke = true;
         }
+        LANDINGS.fetch_add(1, Ordering::Release);
         LINE_MOVED.notify_all();
         LINE_LANDED.notify_all();
         if let (Some(copy_back_time), Some(retire_time), Some(line_started)) =
@@ -12286,6 +12441,9 @@ impl Host {
         batch.fill();
         next("submit: the last refreshes");
         batch.flush();
+        if crate::descriptor::host::show_uploaded() {
+            crate::descriptor::host::check_shown_early(this_submission);
+        }
         crate::watch::ask_once_end();
         split.part(2);
         next("submit: snapshots");
@@ -12531,6 +12689,7 @@ impl Host {
             slots.write();
         }
         split.part(15);
+
         let prepared = std::time::Instant::now();
         next("submit: sending");
         // When it runs on the card, for the timeline.
@@ -14344,6 +14503,9 @@ impl HostList {
             // with (back to its real state if the list does not use it).
             for (upload, first_upload) in &uploads {
                 let copy = &upload.copy;
+                if crate::descriptor::host::show_uploaded() {
+                    copy.uploaded_in.fetch_min(submission, Ordering::AcqRel);
+                }
                 let key = std::sync::Arc::as_ptr(copy) as usize;
                 // A texture cut from a block may lie where another did: what the
                 // card holds of that one is done with before the first upload
@@ -15593,12 +15755,27 @@ impl HostList {
                         crate::heap_marks::prep_wrote();
                     }
                     let free = !touches(air, p.src, p.src + p.len) && !touches(air, p.dst, p.dst + p.len);
+                    // Declared by flights, but the title's own by what has landed there
+                    // (`placed_is_titles`, `DARNER_PLACED_TITLE`).
+                    let titles = !free && p.titles(air);
                     batch.fill();
-                    if free {
+                    if free || titles {
                         batch.title_wrote(p.dst, p.len);
                     }
+                    if titles {
+                        static TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                        let taken = TAKEN.fetch_add(1, Ordering::Relaxed) + 1;
+                        if taken.is_power_of_two() {
+                            tracing::info!(
+                                n = taken,
+                                dst = format_args!("{:#x}", p.dst),
+                                len = p.len,
+                                "a copy at its place taken for the title's own under flights' declared writes (DARNER_PLACED_TITLE)"
+                            );
+                        }
+                    }
                     let kept = batch.forwards.iter().any(|f| f.copy == (n, i));
-                    match p.prepare(free, kept) {
+                    match p.prepare(free, titles, kept) {
                         Some((bytes, true)) => {
                             if kept {
                                 batch.kept.push(((n, i), bytes.clone()));
@@ -15968,6 +16145,27 @@ impl Split {
 /// line, in every build: what its submissions spent where (the parts add up
 /// to the first number; refreshes and copies are inside the lists' steps),
 /// and its time after each sending.
+/// Local count, every build, since the frame line took it: in the refreshes in
+/// front of a submission's steps, the submitting thread's nanoseconds before
+/// the work is spread (what is known to copy nothing left out, the askings)
+/// and while it is spread over the threads; and the textures among it.
+static FRONT_NS: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
+/// Adds the time since it was made to [`FRONT_NS`]'s second number when it
+/// goes.
+struct Spread(std::time::Instant);
+
+impl Drop for Spread {
+    fn drop(&mut self) {
+        FRONT_NS[1].fetch_add(self.0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    }
+}
+
+/// With `DARNER_GUARD_AHEAD` (local), since the last line of it: nanoseconds
+/// the flushing thread asked the guards ahead of the copying threads, the
+/// answers it got, and the refreshes it looked at for them.
+static GUARDS_AHEAD: [std::sync::atomic::AtomicU64; 3] = [const { std::sync::atomic::AtomicU64::new(0) }; 3];
+
 fn submit_split_line(frames: f64) {
     crate::askline::line(frames);
     crate::memcalls::line(frames);
@@ -15980,6 +16178,43 @@ fn submit_split_line(frames: f64) {
     let all: f64 = [0, 1, 2, 3, 4, 5, 11, 12, 13, 14, 15].iter().map(|&i| ms[i]).sum();
     if all + after <= 0.0 {
         return;
+    }
+    let r: [f64; 5] = std::array::from_fn(|i| crate::shadow::REFRESH_NS[i].swap(0, Ordering::Relaxed) as f64 / frames);
+    let front: [f64; 3] = std::array::from_fn(|i| FRONT_NS[i].swap(0, Ordering::Relaxed) as f64 / frames);
+    tracing::info!(
+        "refreshes of copies per frame (local count): on all threads {:.2} ms asking what was written and {:.2} ms copying it, in \
+         {:.0} refreshes ({:.0} of guarded view memory), {:.1} MB; in front of the steps the submitting thread took {:.2} ms \
+         before the work was spread and {:.2} ms while it was, {:.1} textures among it",
+        r[0] / 1e6,
+        r[1] / 1e6,
+        r[2],
+        r[3],
+        r[4] / 1048576.0,
+        front[0] / 1e6,
+        front[1] / 1e6,
+        front[2]
+    );
+    let told = crate::watch::beside_told();
+    tracing::info!(
+        "blocks of view memory the guards told as written, since the start (local count): {}, of them {} made read-only again by \
+         that asking, {} left open (resting after a write, or not ours), {} read-only by another view and not clean; {} by the \
+         parts bytes were put in beside the guard, {} parts of 4 KiB (DARNER_BESIDE_PARTS)",
+        told[2],
+        told[3],
+        told[4],
+        told[5],
+        told[0],
+        told[1]
+    );
+    let g: [f64; 3] = std::array::from_fn(|i| GUARDS_AHEAD[i].swap(0, Ordering::Relaxed) as f64 / frames);
+    if g[2] > 0.0 {
+        tracing::info!(
+            "the guards asked ahead of the copying threads, per frame (DARNER_GUARD_AHEAD, local): {:.2} ms for {:.0} answers \
+             of {:.0} refreshes not known to copy nothing",
+            g[0] / 1e6,
+            g[1],
+            g[2]
+        );
     }
     tracing::info!(
         "preparing per frame, the submitting thread: {all:.1} ms in its submissions: {:.1} asking the write watch ({:.1} of them \
@@ -16802,6 +17037,106 @@ impl Batch {
         SPLIT[10].fetch_add(1, Ordering::Relaxed);
     }
 
+    /// Whether what a flush refreshes of guarded view memory is asked about
+    /// by the flushing thread alone, ahead of the threads that copy
+    /// (`DARNER_GUARD_AHEAD=1`, a local experiment; off unless asked for).
+    ///
+    /// Each copy's refresh asked the guards for itself (`watch::writes`), on
+    /// five threads at a time, and the guards have one lock, held while
+    /// protections are changed: of 3,289 looks at a refresh on those threads
+    /// 1,804 were waits for that lock and 218 copying (profile p8,
+    /// 2026-11-28, the dock). Asked one after another by one thread, none of
+    /// ours waits for another; the threads copy what the answers name.
+    fn guards_ahead() -> bool {
+        Self::guards_asked() == 1
+    }
+
+    /// `DARNER_GUARD_AHEAD`: 0 (not given), 1 ([`Batch::guards_ahead`]), or
+    /// 2: in the refreshes in front of a submission's steps one thread asks
+    /// the guards for all its guarded copies, one after another, while the
+    /// others refresh the textures and the copies the kernel watches; the
+    /// guarded copies are copied last, each from its answer.
+    ///
+    /// Why 2: asked ahead by the submitting thread (1) the askings took 2.5 ms
+    /// a frame where they had taken 8 of all threads' time, but the submitting
+    /// thread stood for them, and the frame was no shorter (runs g1, g3).
+    fn guards_asked() -> u8 {
+        static ASKED: OnceLock<u8> = OnceLock::new();
+        *ASKED.get_or_init(|| {
+            if !crate::watch::light() {
+                return 0;
+            }
+            match std::env::var("DARNER_GUARD_AHEAD").as_deref().map(str::trim) {
+                Ok("1") => 1,
+                Ok("2") => 2,
+                _ => 0,
+            }
+        })
+    }
+
+    /// Of `spans`, those not known to copy nothing, in their order: looked
+    /// at on several threads if they are many.
+    fn not_known(
+        spans: Vec<(std::sync::Arc<crate::shadow::Shadow>, usize, usize)>,
+    ) -> Vec<(std::sync::Arc<crate::shadow::Shadow>, usize, usize)> {
+        const FEW: usize = 256;
+        let all = spans.len();
+        let spans = if all > FEW {
+            let spans = std::sync::Arc::new(spans);
+            let keep = std::sync::Arc::new(Mutex::new(Vec::new()));
+            {
+                let (spans, keep) = (spans.clone(), keep.clone());
+                crate::shadow::wide_each(all, move |i| {
+                    let (shadow, from, to) = &spans[i];
+                    if !shadow.nothing_new(*from, *to - *from) {
+                        keep.lock().unwrap_or_else(|e| e.into_inner()).push(i);
+                    }
+                });
+            }
+            let mut keep = std::mem::take(&mut *keep.lock().unwrap_or_else(|e| e.into_inner()));
+            keep.sort_unstable();
+            keep.into_iter().map(|i| spans[i].clone()).collect()
+        } else {
+            let mut spans = spans;
+            spans.retain(|(shadow, from, to)| !shadow.nothing_new(*from, *to - *from));
+            spans
+        };
+        FLUSHES[2].fetch_add((all - spans.len()) as u64, Ordering::Relaxed);
+        spans
+    }
+
+    /// With [`Batch::guards_ahead`]: of `spans`, those not known to copy
+    /// nothing, in their order (looked at on several threads if they are
+    /// many), and for each the guards' answer where it is theirs to give
+    /// ([`crate::shadow::Shadow::ask_ahead`]), asked here one by one.
+    #[allow(clippy::type_complexity)]
+    fn asked_ahead(
+        spans: Vec<(std::sync::Arc<crate::shadow::Shadow>, usize, usize)>,
+    ) -> (Vec<(std::sync::Arc<crate::shadow::Shadow>, usize, usize)>, Vec<Option<(u64, Vec<(usize, u64)>)>>) {
+        let spans = Self::not_known(spans);
+        let started = std::time::Instant::now();
+        let answers: Vec<_> = spans.iter().map(|(shadow, from, to)| shadow.ask_ahead(*from, *to - *from)).collect();
+        GUARDS_AHEAD[0].fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        GUARDS_AHEAD[1].fetch_add(answers.iter().filter(|a| a.is_some()).count() as u64, Ordering::Relaxed);
+        GUARDS_AHEAD[2].fetch_add(spans.len() as u64, Ordering::Relaxed);
+        (spans, answers)
+    }
+
+    /// [`Batch::update`] with the guards' answer asked ahead, if there is one.
+    fn update_asked(shadow: &crate::shadow::Shadow, from: usize, to: usize, answer: &Option<(u64, Vec<(usize, u64)>)>) {
+        let Some((now, written)) = answer else {
+            return Self::update(shadow, from, to);
+        };
+        let started = std::time::Instant::now();
+        let _one = crate::timeline::span("a copy's refresh");
+        let copied = shadow.update_asked(from, to - from, *now, written);
+        let us = started.elapsed().as_micros() as u64;
+        #[cfg(feature = "diagnostics")]
+        crate::copystat::range(from, to - from, us, 0);
+        PREPARING[0].fetch_add(us, Ordering::Relaxed);
+        PREPARING[1].fetch_add(copied as u64, Ordering::Relaxed);
+    }
+
     /// Brings `[from, to)` of a copy up to date, timed.
     fn update(shadow: &crate::shadow::Shadow, from: usize, to: usize) {
         let started = std::time::Instant::now();
@@ -17007,6 +17342,10 @@ impl Batch {
             largest_first(&mut self.front_dirty, |&(_, from, to)| to - from);
         }
         FLUSHES[3].fetch_add(self.front_dirty.len() as u64, Ordering::Relaxed);
+        FRONT_NS[0].fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        FRONT_NS[2].fetch_add(due.len() as u64, Ordering::Relaxed);
+        let spreading = std::time::Instant::now();
+        let _spread = Spread(spreading);
         // (The textures one to a thread; the copies as `DARNER_WIDE_CHUNK` says.)
         let chunk = crate::shadow::wide_chunk();
         let dirty = &self.front_dirty;
@@ -19389,6 +19728,9 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         self.each.add(&self.intervals);
         frame_times_line(&mut self.intervals);
+        if crate::descriptor::host::show_uploaded() {
+            crate::descriptor::host::log_shown_early();
+        }
         {
             // The placement ledger, every 5 seconds (see docs/memory-separation.md).
             static LAST_PLACEMENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -19982,15 +20324,22 @@ impl Meter {
             buffer.truncate(n.max(0) as usize);
             self.caption = Some(buffer);
         }
-        let Some(caption) = &self.caption else { return };
-        // With frame generation showing more frames than are rendered, both rates.
-        // (With the build's name, so a player can tell which exe runs: #306, #307.)
-        let build = crate::start_notice::BUILD;
+        if self.caption.is_none() {
+            return;
+        }
+        // LinkoArts: the window is named after this build and its number, not after the
+        // title's own caption and the base (asked for on 2026-12-01). The number is the
+        // build's, as in `linkoarts/linkoarts.json`: both change together at a release.
+        const BUILD_CAPTION: &str = "LinkoArts | v0.21";
+        // With frame generation showing more frames than are rendered, both rates. (The base's
+        // own number, `start_notice::BUILD`, is in the log's first line: the caption names ours.)
         let text = match crate::streamline::shown_per_frame() {
-            1 => format!(" | Darner {build} {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"),
-            per => format!(" | Darner {build} {fps:.0} fps (frame gen {:.0} fps) {ms:.1} ms/frame {draws:.0} draws/frame", fps * f64::from(per)),
+            1 => format!("{BUILD_CAPTION} | {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame"),
+            per => {
+                format!("{BUILD_CAPTION} | {fps:.0} fps (frame gen {:.0} fps) {ms:.1} ms/frame {draws:.0} draws/frame", fps * f64::from(per))
+            }
         };
-        let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+        let mut text: Vec<u16> = text.encode_utf16().collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,
         // which may not pump for a while), so a thread of ours does it and

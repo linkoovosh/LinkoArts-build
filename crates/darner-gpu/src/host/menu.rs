@@ -43,7 +43,8 @@ use windows::Win32::Graphics::Dxgi::Common::*;
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, GetCursorPos, GetForegroundWindow, GetWindowThreadProcessId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_DOWN, VK_ESCAPE, VK_F1, VK_LBUTTON, VK_LEFT, VK_RBUTTON, VK_RETURN, VK_RIGHT, VK_UP,
+    GetAsyncKeyState, VK_DOWN, VK_ESCAPE, VK_F1, VK_F5, VK_F6, VK_LBUTTON, VK_LEFT, VK_RBUTTON, VK_RETURN, VK_RIGHT,
+    VK_UP,
 };
 
 use super::font::{Canvas, Face, Rgb, border, bpp, glyph, layout_scale, s, shadow, text_px, theme, ui_scale};
@@ -742,6 +743,74 @@ fn about_hdr(display: super::hdr::DisplayHdr) -> Option<([&'static str; 3], Rgb)
     })
 }
 
+/// A string in JSON's quotes.
+fn json_text(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// The menu's settings for a launcher to show and set them as this menu does (`darner
+/// menu-items`, LinkoArts Launcher's Mode tab): each row's variable, its page and the page's
+/// name, its name, its values with their names (`""`: not set, the build's own default),
+/// whether a change applies at once, and the lines that say what it does; in the interface's
+/// language (`DARNER_MENU_LANGUAGE`, `--language`, else Windows'). The page row is left out.
+pub fn items_json() -> String {
+    let mut out = String::from("{\"items\":[");
+    let mut first = true;
+    for item in ITEMS.iter().filter(|item| item.var != PAGE) {
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        let page = page_of(item.var);
+        out.push_str("{\"var\":");
+        out.push_str(&json_text(item.var));
+        out.push_str(",\"page\":");
+        out.push_str(&json_text(page));
+        out.push_str(",\"page_label\":");
+        out.push_str(&json_text(tr(&format!("menu.page.{page}"))));
+        out.push_str(",\"label\":");
+        out.push_str(&json_text(tr(item.label)));
+        out.push_str(",\"live\":");
+        out.push_str(if item.live { "true" } else { "false" });
+        out.push_str(",\"values\":[");
+        for (i, (value, label)) in item.values().iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str("{\"value\":");
+            out.push_str(&json_text(value));
+            out.push_str(",\"label\":");
+            out.push_str(&json_text(tr(label)));
+            out.push('}');
+        }
+        out.push_str("],\"help\":[");
+        let help: Vec<&str> = about_item(item.var).into_iter().filter(|key| !key.is_empty()).collect();
+        for (i, key) in help.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&json_text(tr(key)));
+        }
+        out.push_str("]}");
+    }
+    out.push_str("]}");
+    out
+}
+
 /// What the highlighted line does, in the three lines under the list (the more particular
 /// notes, such as [`ABOUT_NO_DLSS`], go first). Every setting has one
 /// (`every_line_says_what_it_does`).
@@ -1409,6 +1478,15 @@ enum Then {
 }
 
 impl Then {
+    /// The word a launcher that restarts the game itself reads ([`restart_file`]).
+    fn word(self) -> &'static str {
+        match self {
+            Then::Play => "play",
+            Then::Preload => "preload",
+            Then::ClearShaders => "clear",
+        }
+    }
+
     /// The PowerShell that sets the start's variable, before the launcher's command.
     fn switch(self) -> &'static str {
         match self {
@@ -1421,6 +1499,12 @@ impl Then {
 
 fn get(var: &str) -> String {
     std::env::var(var).unwrap_or_default()
+}
+
+/// `DARNER_MENU_RESTART_FILE`: the file a launcher that restarts the game itself reads once the
+/// game has ended (`play`, `preload` or `clear`, [`Then::word`]); set by LinkoArts Launcher.
+fn restart_file() -> Option<PathBuf> {
+    std::env::var_os("DARNER_MENU_RESTART_FILE").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
 /// Where the menu saves: the file `DARNER_MENU_FILE` names (`darner play` sets it); else,
@@ -1815,9 +1899,10 @@ fn watch_keys() {
         let _ = std::thread::Builder::new()
             .name("settings menu keys".into())
             .spawn(|| {
-                const WATCHED: [u16; 11] = [
-                    VK_F1, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_ESCAPE, VK_LBUTTON,
-                    VK_RBUTTON, VK_Q, VK_E,
+                // LinkoArts: F5 and F6 turn frame generation off and on.
+                const WATCHED: [u16; 13] = [
+                    VK_F1, VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_ESCAPE, VK_F5, VK_F6,
+                    VK_LBUTTON, VK_RBUTTON, VK_Q, VK_E,
                 ];
 
                 let now = Instant::now();
@@ -3418,6 +3503,29 @@ impl Menu {
     /// hand), with the command this process was started with (a save import, which must not
     /// leave the game running; the settings' restarts keep asking for the launcher).
     fn restart_as(&mut self, then: Then, own_command: bool) {
+        // A launcher that starts the game again itself once this process has ended (LinkoArts
+        // Launcher, with build 0.22): it is told what to do first by a file, and no console is
+        // opened. (The launcher waits on this process; a start of its own from a console beside
+        // it would be a second game.)
+        if let Some(file) = restart_file() {
+            match std::fs::write(&file, then.word()) {
+                Ok(()) => {
+                    tracing::info!(?then, file = %file.display(), "settings menu: restart asked of the launcher");
+                    crate::pipeline::save_library_now();
+                    // SAFETY: this process, with nothing of its own left to save (as below).
+                    unsafe {
+                        use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
+                        TerminateProcess(GetCurrentProcess(), 0);
+                    }
+                    std::process::exit(0);
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e, file = %file.display(), "settings menu: the launcher's restart file not written");
+                    self.note = "menu.notice.restart_failed".to_owned();
+                    return;
+                }
+            }
+        }
         let quoted = |s: &std::ffi::OsStr| format!("'{}'", s.to_string_lossy().replace('\'', "''"));
         let (play, args) = match std::env::var_os("DARNER_MENU_PLAY") {
             // By its variable, not its text: PowerShell also reads typographic quotes as quotes,
@@ -4159,6 +4267,25 @@ impl Menu {
                 } else {
                     self.close_menu();
                 }
+                continue;
+            }
+            // Local, 2026-11-28 (the user asked for it, "in every build"): frame generation
+            // from the keyboard, with the menu open or not. F5: off; F6: on, two frames shown
+            // for each one rendered. (F7 asked for three until build 0.12: on this base F7 is
+            // the base's own key, a hard flush of what the host keeps, so more than two is
+            // asked in the F1 menu.) Only where it was made ready at the start
+            // (`DARNER_FRAMEGEN=1`, `DARNER_FRAMEGEN_X=0` for "ready, off"): the swap chain
+            // has to be Streamline's from the first present.
+            if matches!(vk, VK_F5 | VK_F6) {
+                let times = if vk == VK_F5 { 0 } else { 2 };
+                if crate::streamline::framegen_live() {
+                    crate::streamline::set_framegen(times);
+                    self.note = if times == 0 { "FRAME GENERATION OFF (F5)".to_owned() } else { "FRAME GENERATION ON 2X (F6)".to_owned() };
+                } else {
+                    tracing::warn!(times, "frame generation asked by a key, but it was not made ready at the start (DARNER_FRAMEGEN=1 with DLSS and NVIDIA's files)");
+                    self.note = "FRAME GENERATION IS NOT READY IN THIS RUN".to_owned();
+                }
+                self.changed = true;
                 continue;
             }
             if !open {

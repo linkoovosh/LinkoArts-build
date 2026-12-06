@@ -569,6 +569,7 @@ pub extern "system" fn CreateWindowExW(
     let (orig_w, orig_h) = (width, height);
     let (x, y, width, height) = fit(parent, x, y, width, height);
     let (ex_style, x, y) = offscreen_at_creation(parent, ex_style, x, y);
+    let (style, shown) = behind_style(parent, style);
     // SAFETY: the title's own arguments, forwarded (the size fitted).
     let hwnd = unsafe {
         wm::CreateWindowExW(
@@ -576,7 +577,69 @@ pub extern "system" fn CreateWindowExW(
         )
     };
     hook(hwnd, orig_w, orig_h);
+    if shown {
+        show_behind(hwnd);
+    }
     hwnd
+}
+
+/// Whether the title's window opens under every other window and without
+/// taking the keyboard (`DARNER_WINDOW_BEHIND=1`; off by default). For
+/// runs that measure while the user works in other windows: each new run's
+/// window otherwise came up over theirs and took what they typed.
+fn behind() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DARNER_WINDOW_BEHIND").is_some_and(|v| v == "1"))
+}
+
+/// The style a window is made with, and whether it is then to be shown by
+/// [`show_behind`]: a top-level window asked for visible is made hidden
+/// first when windows open behind the others.
+fn behind_style(parent: HWND, style: u32) -> (u32, bool) {
+    if behind() && parent.is_null() && style & wm::WS_VISIBLE != 0 {
+        (style & !wm::WS_VISIBLE, true)
+    } else {
+        (style, false)
+    }
+}
+
+/// Shows a hidden window at the bottom of the stack, not activated.
+fn show_behind(hwnd: HWND) {
+    if hwnd.is_null() {
+        return;
+    }
+    // SAFETY: a window of this process.
+    unsafe {
+        wm::SetWindowPos(
+            hwnd,
+            wm::HWND_BOTTOM,
+            0,
+            0,
+            0,
+            0,
+            wm::SWP_NOMOVE | wm::SWP_NOSIZE | wm::SWP_NOACTIVATE | wm::SWP_SHOWWINDOW,
+        );
+    }
+}
+
+/// The title shows its window (it makes it hidden and then calls this).
+/// When windows open behind the others, a top-level window that is not
+/// visible yet is shown there instead; everything else is the system's.
+pub extern "system" fn ShowWindow(hwnd: HWND, command: i32) -> i32 {
+    // SAFETY: the title's own arguments, forwarded.
+    unsafe {
+        let hides = matches!(
+            command,
+            wm::SW_HIDE | wm::SW_MINIMIZE | wm::SW_SHOWMINIMIZED | wm::SW_SHOWMINNOACTIVE | wm::SW_FORCEMINIMIZE
+        );
+        if behind() && !hides && wm::IsWindowVisible(hwnd) == 0 && wm::GetParent(hwnd).is_null() {
+            tracing::info!(command, "the title's window is shown behind the others (DARNER_WINDOW_BEHIND=1)");
+            show_behind(hwnd);
+            // What `ShowWindow` answers for a window that was hidden.
+            return 0;
+        }
+        wm::ShowWindow(hwnd, command)
+    }
 }
 
 /// See [`CreateWindowExW`].
@@ -597,6 +660,7 @@ pub extern "system" fn CreateWindowExA(
     let (orig_w, orig_h) = (width, height);
     let (x, y, width, height) = fit(parent, x, y, width, height);
     let (ex_style, x, y) = offscreen_at_creation(parent, ex_style, x, y);
+    let (style, shown) = behind_style(parent, style);
     // SAFETY: the title's own arguments, forwarded (the size fitted).
     let hwnd = unsafe {
         wm::CreateWindowExA(
@@ -604,6 +668,9 @@ pub extern "system" fn CreateWindowExA(
         )
     };
     hook(hwnd, orig_w, orig_h);
+    if shown {
+        show_behind(hwnd);
+    }
     hwnd
 }
 
@@ -1147,6 +1214,22 @@ extern "system" fn window_proc(
         // SAFETY: the system's default handling of a message of this window.
         return unsafe { wm::DefWindowProcW(hwnd, message, wparam, lparam) };
     }
+    // While the mouse steers the keyboard's stand-in pad (`gameinput`) the
+    // pointer is held at the window's middle; it is not shown there. Once
+    // let go it is the arrow again, unless the title then sets its own.
+    if message == wm::WM_SETCURSOR && (lparam & 0xFFFF) as u32 == wm::HTCLIENT {
+        static HIDDEN: AtomicBool = AtomicBool::new(false);
+        if super::gameinput::mouse_captured() {
+            HIDDEN.store(true, Ordering::Relaxed);
+            // SAFETY: no pointer is a valid one to set.
+            unsafe { wm::SetCursor(std::ptr::null_mut()) };
+            return 1;
+        }
+        if HIDDEN.swap(false, Ordering::Relaxed) {
+            // SAFETY: the system's arrow.
+            unsafe { wm::SetCursor(wm::LoadCursorW(std::ptr::null_mut(), wm::IDC_ARROW)) };
+        }
+    }
     // SAFETY: the procedure `hook` stored, called the way the system would.
     unsafe {
         let title = wm::GetPropW(hwnd, TITLE_PROC);
@@ -1304,6 +1387,7 @@ pub(crate) fn module() -> HleModule {
             hle_export!(UnregisterAppConstrainedChangeNotification),
             hle_export!(CreateWindowExW),
             hle_export!(CreateWindowExA),
+            hle_export!(ShowWindow),
         ],
     }
 }

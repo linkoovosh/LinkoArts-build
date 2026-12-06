@@ -2714,6 +2714,30 @@ fn card_piece_runs_of(start: usize, len: usize, ranges: &[(usize, usize)]) -> Ve
 }
 
 #[cfg(test)]
+mod stream_tests {
+    use super::{WINDOW, stream_len};
+
+    /// A stream reaches to the next texture, 64 KiB at least and never past its cell; with no
+    /// texture there it is an ask without a length.
+    #[test]
+    fn a_stream_reaches_to_the_next_texture() {
+        let at = 5 * WINDOW + 0x3000;
+        let limit = 6 * WINDOW;
+        let next = |n: Option<u64>| {
+            move |a: u64, l: u64| {
+                assert_eq!((a, l), (at, limit));
+                n
+            }
+        };
+        assert_eq!(stream_len(at, next(Some(at + 0x2_0000))), Some(0x2_0000));
+        assert_eq!(stream_len(at, next(Some(at + 0x100))), Some(64 << 10), "64 KiB at least");
+        assert_eq!(stream_len(at, next(None)), None);
+        let near = 6 * WINDOW - 0x1000;
+        assert_eq!(stream_len(near, |_, l| Some(l - 0x800)), Some(0x1000), "not past the cell");
+    }
+}
+
+#[cfg(test)]
 mod card_tests {
     use super::{CardSpan, PIECE, card_hashed_of, card_piece_of, card_piece_runs_of, card_span_of, joined, joined_piece_runs};
 
@@ -3411,6 +3435,11 @@ fn give_back(v: Vec<u8>) {
     drop(gone);
 }
 
+/// Local count, every build, since the frame line took it: in the refreshes
+/// of copies that ask for themselves, on all threads, nanoseconds asking
+/// what was written and nanoseconds copying it; those refreshes, those of
+/// them of guarded view memory, and the bytes they copied.
+pub(crate) static REFRESH_NS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 /// Reclaim idle snapshots under ordinary pressure while keeping recently used
 /// buffers warm. Critical commit drains the pool and stops caching returns
 /// until a later sweep clears the critical state.
@@ -3890,13 +3919,17 @@ pub(crate) fn wait_spin() -> u64 {
 /// streams in 38.9 ms a frame in place of 41.6 (runs v5q, v6q; gameplay not measured, the
 /// title's own threads want processors there, hence 6 of 16).
 fn wide_threads() -> usize {
-    static ASKED: std::sync::OnceLock<Option<usize>> = std::sync::OnceLock::new();
-    let asked = *ASKED.get_or_init(|| {
-        let n = std::env::var("DARNER_WIDE_THREADS").ok()?.trim().parse::<usize>().ok()?.clamp(1, 32);
-        tracing::info!(n, "threads kept for refreshes on several threads (DARNER_WIDE_THREADS)");
-        Some(n)
-    });
-    asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get() * 3 / 8).clamp(2, 8))
+    // Worked out once: `available_parallelism` asks Windows each time (the process's affinity), and
+    // this is asked several times a batch of refreshes, thousands a frame: 0.6 % of the submitting
+    // thread's time (RTX 4070, Ryzen 5 5600X, 2026-11-30).
+    static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *THREADS.get_or_init(|| {
+        let asked = std::env::var("DARNER_WIDE_THREADS").ok().and_then(|v| v.trim().parse::<usize>().ok()).map(|n| n.clamp(1, 32));
+        if let Some(n) = asked {
+            tracing::info!(n, "threads kept for refreshes on several threads (DARNER_WIDE_THREADS)");
+        }
+        asked.unwrap_or_else(|| std::thread::available_parallelism().map_or(4, |n| n.get() * 3 / 8).clamp(2, 8))
+    })
 }
 
 /// Picks the deepest runnable scoped slot under `workers.queue`, incrementing
@@ -5960,6 +5993,10 @@ pub(crate) fn write_combined_freed(at: usize, len: usize) {
             to <= at || from >= end
         }
     });
+}
+
+pub(crate) fn write_combined_ranges() -> Vec<(u64, u64)> {
+    WRITE_COMBINED.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Whether all of `[start, start + len)` lies in write-combined title memory
@@ -9627,6 +9664,57 @@ impl Shadow {
         self.update_free(from, to)
     }
 
+    /// Whether its refreshes ask the guards (view memory, when last asked).
+    pub(crate) fn asks_guards(&self) -> bool {
+        self.place.is_none() && self.watched.load(Ordering::Relaxed) == GUARDED
+    }
+
+    /// What [`Shadow::update`] of `[address, address + len)` would ask the
+    /// guards, asked now by the calling thread (`DARNER_GUARD_AHEAD`, local
+    /// experiment): the answer of `crate::watch::writes` for the range, for
+    /// [`Shadow::update_asked`]. `None`: the update asks for itself (not
+    /// guarded view memory, in place, or shaders are writing in the range).
+    pub(crate) fn ask_ahead(&self, address: usize, len: usize) -> Option<(u64, Vec<(usize, u64)>)> {
+        if self.place.is_some() || self.watched.load(Ordering::Relaxed) != GUARDED {
+            return None;
+        }
+        let (start, end) = (self.start as usize, (self.start + self.len) as usize);
+        let (from, to) = (address.max(start), (address + len).min(end));
+        if from >= to {
+            return None;
+        }
+        if self.pending.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(a, e)| a < to && e > from) {
+            return None;
+        }
+        crate::watch::writes(from, to, true)
+    }
+
+    /// [`Shadow::update`] of `[address, address + len)` with the answer
+    /// [`Shadow::ask_ahead`] got for the same range a moment ago: what it
+    /// names is copied, and nothing is asked. A write of the title's after
+    /// that asking is told by the next, as one after an update's own asking.
+    pub(crate) fn update_asked(&self, address: usize, len: usize, now: u64, written: &[(usize, u64)]) -> usize {
+        let (start, end) = (self.start as usize, (self.start + self.len) as usize);
+        let (from, to) = (address.max(start), (address + len).min(end));
+        if from >= to {
+            return 0;
+        }
+        // Shaders were given a range of it since: around what they write, as
+        // without the answer.
+        if self.pending.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|&(a, e)| a < to && e > from) {
+            return self.update(address, len);
+        }
+        let copied = self.copy_stale(from, to, now, written);
+        self.refresh_check(from, to);
+        #[cfg(feature = "diagnostics")]
+        {
+            use crate::copystat::{C, add};
+            add(C::Checked, (to - from) as u64);
+            add(C::Unchanged, (to - from).saturating_sub(copied) as u64);
+        }
+        copied
+    }
+
     /// Whether [`Shadow::update`] of `[address, address + len)` would copy
     /// nothing, and knows it without asking anything
     /// (`crate::watch::nothing_new`). `false` if it would have to ask.
@@ -9842,13 +9930,20 @@ impl Shadow {
     fn update_free(&self, from: usize, to: usize) -> usize {
         let prev = self.watched.load(Ordering::Relaxed);
         if prev != NOT_WATCHED {
+            let asking = std::time::Instant::now();
             if let Some((now, written)) = crate::watch::writes(from, to, true) {
+                let copying = std::time::Instant::now();
                 // (A range whose blocks rest after a write has no guard now.)
                 let next = if prev == GUARDED || crate::watch::guarded(from, to) { GUARDED } else { 1 };
                 if next != prev {
                     self.watched.store(next, Ordering::Relaxed);
                 }
                 let copied = self.copy_stale(from, to, now, &written);
+                REFRESH_NS[0].fetch_add((copying - asking).as_nanos() as u64, Ordering::Relaxed);
+                REFRESH_NS[1].fetch_add(copying.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                REFRESH_NS[2].fetch_add(1, Ordering::Relaxed);
+                REFRESH_NS[3].fetch_add(u64::from(next == GUARDED), Ordering::Relaxed);
+                REFRESH_NS[4].fetch_add(copied as u64, Ordering::Relaxed);
                 self.refresh_check(from, to);
                 #[cfg(feature = "diagnostics")]
                 {
@@ -12175,6 +12270,53 @@ pub(crate) fn spans() -> Vec<(u64, u64, bool)> {
 /// The copy of the innermost title buffer holding `[address, address +
 /// len)`, made on first use. A `len` of 0 or 1 is an ask without a length
 /// (a root view: the caller reads on to the copy's end).
+/// `DARNER_STREAM_BOUND=1` (off): a root view a mesh program reads its
+/// vertex stream through ([`find_stream`]) is taken as reaching up to the next
+/// texture in use, not to the end of its 4 MiB cell. The title streams a
+/// model's vertices in beside its textures, one after the other: in
+/// SandBar's measurement half of 8,107 stream addresses lay 85 KB or less
+/// below the next texture, all of them together 692 MB against 2.8 GB of
+/// whole windows. Pays only with a grid finer than the cell
+/// (`DARNER_WINDOW_KB`): on the 4 MiB grid a sized ask names its whole cell
+/// all the same. The texture index behind it ([`crate::texture::next_texture_after`])
+/// is kept only with the switch; a texture leaves it when the title releases
+/// it, or frees, decommits, remaps or unmaps its memory.
+///
+/// The risk: a stream that really reaches past a texture's start (memory the
+/// title reuses for vertices while the texture resource lives on, a texture
+/// placed over a buffer, a change the index does not hear of) gets a window
+/// that ends early, and a shader reading past it reads zeros: collapsed or
+/// exploded geometry. A drive with the switch on watches characters and
+/// vehicles for broken meshes. Port of VIctory-SandBar e4142045
+/// (SandBar-developer), GPL-3.0. Read once.
+pub(crate) fn stream_bound() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DARNER_STREAM_BOUND").is_some_and(|v| v == "1"))
+}
+
+/// [`find`] for a root shader resource view at `address`, which gives no
+/// length: with [`stream_bound`], up to the next texture in use when one
+/// starts within the ask's 4 MiB cell (64 KiB at least); else an ask without
+/// a length, as before.
+pub(crate) fn find_stream(address: u64) -> Option<Arc<Shadow>> {
+    if !stream_bound() {
+        return find(address, 1);
+    }
+    match stream_len(address, |a, limit| crate::texture::next_texture_after(a as usize, limit as usize).map(|n| n as u64)) {
+        Some(len) => find(address, len),
+        None => find(address, 1),
+    }
+}
+
+/// The length [`find_stream`] takes at `address`: to the next texture
+/// `next(address, limit)` finds below the end of the ask's cell, 64 KiB at
+/// least and not past that end; `None` with none there.
+fn stream_len(address: u64, next: impl Fn(u64, u64) -> Option<u64>) -> Option<u64> {
+    let limit = (address & !(WINDOW - 1)).checked_add(WINDOW)?;
+    let next = next(address, limit)?;
+    Some((next - address).max(64 << 10).min(limit - address))
+}
+
 pub(crate) fn find(address: u64, len: u64) -> Option<Arc<Shadow>> {
     lookup(address, len, false)
 }
@@ -12965,6 +13107,19 @@ pub(crate) fn heap_used(shadow: &Shadow) {
     }
 }
 
+/// `DARNER_LOOSE_READ=1` (off): with `DARNER_WINDOW_TAILS` or a grid finer
+/// than the cell, every ask of a root view, and every sized ask, took the
+/// windows' table for writing to choose its window, and the recording
+/// threads queued behind each other there (SandBar: about 66 ms a frame of
+/// waits with the camera turning, 5 ms with the look under the read lock).
+/// With it the choice is looked up under the read lock first; only a window
+/// not there yet takes the write lock. Port of the lookup half of
+/// VIctory-SandBar d0132b24 (SandBar-developer), GPL-3.0. Read once.
+fn loose_read() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DARNER_LOOSE_READ").is_some_and(|v| v == "1"))
+}
+
 fn loose(address: u64, end: u64, unsized_ask: bool, any: bool) -> Option<Arc<Shadow>> {
     let (cell, _) = window_of(address, end, WINDOW);
     let named = named_window(address, end, unsized_ask, window(), reach());
@@ -12999,6 +13154,21 @@ fn loose(address: u64, end: u64, unsized_ask: bool, any: bool) -> Option<Arc<Sha
     if !(unsized_ask && tails()) && !(any && fine() && !unsized_ask) {
         let map = LOOSE.read().unwrap_or_else(|e| e.into_inner());
         if let Some(shadow) = map.get(&named) {
+            note(shadow);
+            return Some(shadow.clone());
+        }
+    } else if loose_read() {
+        // (`DARNER_LOOSE_READ`: a tail or a fine-grid ask looks for the window
+        // it would take under the read lock too; only a new window takes the
+        // write lock, below, where the same choice is made again.)
+        let map = LOOSE.read().unwrap_or_else(|e| e.into_inner());
+        let there = map.range((cell, 0)..=(address, u64::MAX)).map(|(key, _)| *key);
+        let key = if unsized_ask && tails() {
+            longest_tail(there, address, end, reach()).unwrap_or_else(|| tail_of(address, end, reach()))
+        } else {
+            holder(there, address, end).unwrap_or(named)
+        };
+        if let Some(shadow) = map.get(&key) {
             note(shadow);
             return Some(shadow.clone());
         }
@@ -15098,6 +15268,41 @@ mod buffer_lookup_tests {
         }
         // Both kinds of answer were asked for, thousands of times each.
         assert!(held > 8_000 && 40 * 2000 - held > 2_000, "{held}");
+    }
+
+    #[test]
+    fn tiered_find_answers_as_the_full_scan() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let base = 0x7d00_0000_0000_u64;
+        let sizes = [256, 4096, 4097, 60 << 10, 1 << 20, (1 << 20) + 1, 20 << 20, 174 << 20];
+        let mut state = Buffers::new();
+        let mut live = Vec::new();
+        for round in 0..4000usize {
+            if live.len() > 300 && next() % 3 == 0 {
+                let (res, start) = live.swap_remove((next() as usize) % live.len());
+                assert!(state.remove(res, start).is_some());
+            } else {
+                let start = base + (next() % (512 << 20)) / 256 * 256;
+                let len = sizes[(next() as usize) % sizes.len()];
+                state.insert(round, start, len);
+                live.push((round, start));
+            }
+            for _ in 0..8 {
+                let address = base + next() % (700 << 20);
+                let end = address + 1 + next() % 8192;
+                assert_eq!(
+                    state.find(address, end),
+                    find_buffer(&state.map, state.max_size(), address, end),
+                    "round {round} at {address:#x}..{end:#x}"
+                );
+            }
+        }
     }
 
     #[test]

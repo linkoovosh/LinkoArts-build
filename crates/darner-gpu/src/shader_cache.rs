@@ -110,13 +110,15 @@ pub(crate) fn counts() -> (u64, u64) {
 /// `DARNER_HDR_CLAMP=0`, `DARNER_SAMPLED_MARKS=1` or `DARNER_DEFRAG=0` still
 /// were. The other switches the translator reads are in the key another way or
 /// change no translation: the tests check each of them.
-const KEYED: [&str; 62] = [
+const KEYED: [&str; 64] = [
     "DARNER_QUAD_HELPERS",
     "DARNER_EXACT64",
     "DARNER_HWRT_MIN_T",
     "DARNER_VIEW_START_REMAINDER",
     "DARNER_WAVE_WIDE",
     "DARNER_WATER_VOLUME_PORTALS",
+    "DARNER_WATER_LOCAL_PLAIN",
+    "DARNER_WATER_ALL_WRITE",
     "DARNER_WAVE_DEEP_SKIPS",
     "DARNER_WAVE_OWN_BITS",
     "DARNER_WAVE_LOCAL",
@@ -1203,6 +1205,8 @@ mod tests {
             "DARNER_BVH_NO_HIT",
             "DARNER_BVH_BUILDER",
             "DARNER_RDNA_FLOAT",
+            // (`host_rdna` gives its bits on an NVIDIA host.)
+            "DARNER_HOST_FLOAT",
             // #404: keyed only when on, beside DARNER_BVH_NO_HIT.
             "DARNER_PORT_CBV",
             // Keyed only when set, as above (program_loop_limit: the named programs' own key).

@@ -210,7 +210,7 @@ fn in_pieces(to: usize, n: usize, same: impl Fn(usize, usize, usize) -> bool, pu
                 offset += len;
                 continue;
             }
-            match crate::watch::put_beside(at / BLOCK, 1, |delta| put(at.wrapping_add(delta), offset, len)) {
+            match crate::watch::put_beside(at / BLOCK, 1, crate::watch::parts_of(at, len), |delta| put(at.wrapping_add(delta), offset, len)) {
                 Beside::Done => {
                     add(1);
                     offset += len;
@@ -364,7 +364,7 @@ pub(crate) fn store(context: &mut windows_sys::Win32::System::Diagnostics::Debug
         return false;
     }
     let mut done = false;
-    let put = crate::watch::put_beside(store.at / BLOCK, A_STORE, |delta| {
+    let put = crate::watch::put_beside(store.at / BLOCK, A_STORE, crate::watch::parts_of(store.at, store.size), |delta| {
         // SAFETY: the bytes the title is storing to, at our view of them.
         done = unsafe { store.run(context, store.at.wrapping_add(delta)) };
     });

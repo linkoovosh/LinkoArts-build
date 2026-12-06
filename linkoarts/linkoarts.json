@@ -1,0 +1,401 @@
+{
+  "format": 1,
+  "build": "0.22",
+  "runner": "runner/LinkoArts-VI.exe",
+  "args": [
+    "run",
+    "{game}",
+    "--console",
+    "series-s",
+    "--execute"
+  ],
+  "cache": "cache-victory-nvidia-b7",
+  "data": "data-coolfox",
+  "nvidia": "nvidia-sdk/Streamline/bin/x64",
+  "leave_out": {
+    "always": [
+      "02384a60fda6f2d0",
+      "731a39171b568298"
+    ],
+    "skinning": [
+      "81dc252c4d183e30",
+      "6b39336022e5e663",
+      "ced45910ad577dcb",
+      "207bf7d2f14a87e6",
+      "2cb480030989538a",
+      "c7aef9c89f12051f",
+      "3cf39f4495b908d0",
+      "9db486cee396e315",
+      "96d1ef386a0ddcfb",
+      "cb90a66c7fe122aa",
+      "d28b4922384831fe",
+      "822e62ded676ef45",
+      "ca2c77616107b128",
+      "c7213dc64c67638b",
+      "cd34b8dd52ee5c0c",
+      "60b09004fef7f2f1",
+      "9ffcaff533995118",
+      "827b309e779552d7",
+      "82a2ad6d07417d36",
+      "90a0692af4320129",
+      "b8e420aac4197681",
+      "904e7a51e3fab26c",
+      "dd24ff46af3ae6ee",
+      "71ab19b0a4669299",
+      "8f9eb68d0c6dd5cf",
+      "c968414adaaeb93d",
+      "77edaab306206e9a",
+      "d3022ba8427bc72c",
+      "4518151afe8c6c09",
+      "e06a21f3cea46973",
+      "b5a672a450b321e2",
+      "878933b499cfa14d",
+      "f16876929fa64f9f",
+      "023439f44041b689",
+      "75bd00da58a1615c",
+      "a567b9ef845fb680",
+      "aff8936db59182b7",
+      "409e2cddc90b6d0d",
+      "1a77e876755eff12",
+      "952fd529dd779b27",
+      "64fe9fa3cb71d57f"
+    ],
+    "rays": [
+      "6d7fe7745ab9c6d8",
+      "f22a76fcb967ee59",
+      "dd411d22d78b3625",
+      "cb6adcc6da2613ff",
+      "ffdb43445541c981"
+    ]
+  },
+  "steps": [
+    {
+      "set": {
+        "VICTORY_THIN": "1",
+        "VICTORY_JOIN_PARTS": "8",
+        "VICTORY_RELAY": "2",
+        "VICTORY_RELAY_COPY": "1",
+        "VICTORY_WIDE_BACK": "1",
+        "VICTORY_CARD_REHASH_RUNS": "1",
+        "VICTORY_JOIN_COPIES": "1",
+        "VICTORY_CARD_STEPS": "2",
+        "VICTORY_CARD_BUFFERS_MIN_KB": "64",
+        "VICTORY_INDIRECT_WINDOW": "1",
+        "VICTORY_INDIRECT_BATCH": "2",
+        "VICTORY_UPLOAD_AHEAD": "1",
+        "VICTORY_SHOW_AFTER": "1",
+        "VICTORY_KEEP_SHOWN": "2",
+        "VICTORY_TEX_PARK": "1",
+        "VICTORY_PAGE_BUFFERS": "3",
+        "VICTORY_ASK_JOIN_COST": "1",
+        "VICTORY_MAP_THREADS": "1",
+        "VICTORY_TEXSPK_PASS_MS": "8",
+        "VICTORY_PASSES_HOT": "1",
+        "VICTORY_HELPER_PRIORITY": "1",
+        "VICTORY_TITLE_PRIORITY_MAX": "0",
+        "VICTORY_WC_NO_BACK": "1",
+        "VICTORY_WC_NO_BACK_MIN_KB": "1024",
+        "VICTORY_SOFT_VIEWS": "copies",
+        "VICTORY_TEXTURE_POOL": "1",
+        "VICTORY_RIPE_BLOCKS": "0",
+        "VICTORY_TEXTURE_NO_WAIT": "1",
+        "VICTORY_TEXTURE_CATCHUP": "1",
+        "VICTORY_TEXTURE_STAGE_MS": "16",
+        "VICTORY_LEVELS_ON_DEMAND": "0",
+        "VICTORY_PRELUDE_UPLOADS": "1",
+        "VICTORY_SHOW_NEW_LATER": "1",
+        "VICTORY_POOL_SMALL": "auto",
+        "VICTORY_TABLED_REREAD": "1",
+        "VICTORY_QUEUE_HOST_TEXTURES": "0",
+        "VICTORY_HEAP_SYNC_FIRST": "1",
+        "VICTORY_SYNC_IN_PLACE": "1",
+        "VICTORY_SPANS_QUICK": "1",
+        "VICTORY_SYNC_FINE": "1",
+        "VICTORY_HEAP_SYNC_AT_SUBMIT": "1",
+        "VICTORY_AMBIENT": "0.8",
+        "VICTORY_AMBIENT_AIR": "1.5",
+        "VICTORY_BVH_MISS": "1",
+        "VICTORY_NAN_SCRUB": "1",
+        "VICTORY_EARLY_DEPTH": "1",
+        "VICTORY_LEAVE_OUT": "{leave_out}",
+        "VICTORY_PIPELINE_BOOK": "1",
+        "VICTORY_SLOT_EVICT": "1",
+        "VICTORY_SAMPLED_MARKS": "0",
+        "VICTORY_SAMPLED_EVICT": "0",
+        "VICTORY_ALLOCATOR_TRIM": "1",
+        "VICTORY_BUDGET_PACK": "1",
+        "VICTORY_CARD_ALL": "1",
+        "VICTORY_WAIT_SHARE": "1",
+        "VICTORY_QUIET_WAITS": "1",
+        "VICTORY_TEXTURE_SOFT_MB": "3000",
+        "VICTORY_LAZY_COMPARE_MB": "64",
+        "VICTORY_LAZY_NARROW": "1",
+        "VICTORY_TABLE_SAME": "1",
+        "VICTORY_CARD_CPU_FILE": "1",
+        "VICTORY_HEAP_TWIN": "1",
+        "VICTORY_CBV_ALIGN": "1",
+        "VICTORY_WRITE_SITES": "auto",
+        "VICTORY_TITLE_AFFINITY": "free",
+        "VICTORY_NONCOHERENT_NO_BACK": "1",
+        "VICTORY_EXACT64": "71883e40620a567a+7168dd781ca7efb9",
+        "VICTORY_DLSS_WINDOW_HOLD": "1",
+        "VICTORY_CARD_AWAKE": "0",
+        "VICTORY_TRIM_BELOW_MB": "4096",
+        "VICTORY_MOUSE_WARP": "1",
+        "VICTORY_MOUSE_CAPTURE": "1",
+        "VICTORY_PRESSURE_RELATIVE": "1",
+        "VICTORY_STREAM_BOUND": "1",
+        "VICTORY_LOOSE_READ": "1",
+        "VICTORY_WINDOW_TAILS": "1",
+        "VICTORY_MENU_CONSOLE": "series-s",
+        "VICTORY_FRAME_INTERVAL_US": "{frame_interval_us}",
+        "VICTORY_CARD_WINDOWS_MB": "1024",
+        "VICTORY_CARD_ROOM_FOR_TARGETS_MB": "1536",
+        "VICTORY_TEXTURE_ROOM_PERCENT": "84",
+        "VICTORY_PLACED_CONSTANTS": "1",
+        "VICTORY_PLACED_ORDER": "1",
+        "VICTORY_FILL_TITLE": "1",
+        "VICTORY_PLACED_READS": "1",
+        "VICTORY_COPY_BESIDE": "1",
+        "VICTORY_STORE_BESIDE": "1"
+      }
+    },
+    {
+      "when": {
+        "panel": true
+      },
+      "set": {
+        "VICTORY_PANEL": "1"
+      }
+    },
+    {
+      "when": {
+        "mouse": true
+      },
+      "set": {
+        "VICTORY_MOUSE_CAPTURE": "1"
+      }
+    },
+    {
+      "when": {
+        "less_shadows": true
+      },
+      "set": {
+        "VICTORY_NO_CASCADES": "1,2"
+      }
+    },
+    {
+      "when": {
+        "dlss": [
+          "quality",
+          "balanced",
+          "performance"
+        ]
+      },
+      "set": {
+        "VICTORY_DLSS": "1",
+        "VICTORY_DLSS_MODE": "{dlss}",
+        "VICTORY_STREAMLINE_DIR": "{nvidia_dir}",
+        "VICTORY_TEXTURE_ROOM_PERCENT": "80"
+      }
+    },
+    {
+      "when": {
+        "dlss": [
+          "quality",
+          "balanced",
+          "performance"
+        ],
+        "framegen": "on"
+      },
+      "set": {
+        "VICTORY_FRAMEGEN": "1",
+        "VICTORY_FRAMEGEN_X": "2",
+        "VICTORY_TEXTURE_ROOM_PERCENT": "80",
+        "VICTORY_FRAMEGEN_ROOM_RESERVE": "1",
+        "VICTORY_TEX_PARK_LESS_MB": "2300",
+        "VICTORY_TEX_PARK_LESS_SETTLE": "1"
+      },
+      "unset": [
+        "VICTORY_CARD_WINDOWS_MB",
+        "VICTORY_CARD_ROOM_FOR_TARGETS_MB"
+      ]
+    },
+    {
+      "when": {
+        "dlss": [
+          "quality",
+          "balanced",
+          "performance"
+        ],
+        "framegen": "keys"
+      },
+      "set": {
+        "VICTORY_FRAMEGEN": "1",
+        "VICTORY_FRAMEGEN_X": "0",
+        "VICTORY_REFLEX_ALWAYS": "0",
+        "VICTORY_FRAMEGEN_ROOM_RESERVE": "1"
+      }
+    },
+    {
+      "when": {
+        "start_key": true
+      },
+      "set": {
+        "VICTORY_KEYS": "12:Enter,15:Enter,18:Enter,21:Enter,24:Enter,27:Enter,30:Enter"
+      }
+    },
+    {
+      "when": {
+        "detail": "high"
+      },
+      "set": {
+        "VICTORY_LOD_SCALE": "0.5",
+        "VICTORY_SMALL_CULL": "2.5",
+        "VICTORY_VEHICLE_LOD_BIAS": "0.5",
+        "VICTORY_LOW_SHADOWS": "1024",
+        "VICTORY_SHADOW_CASCADES": "2",
+        "VICTORY_VOLUMETRIC_QUALITY": "3",
+        "VICTORY_TREE_QUALITY": "3",
+        "VICTORY_WORLD_DIST_SCALE": "0.8"
+      }
+    },
+    {
+      "when": {
+        "detail": "medium"
+      },
+      "set": {
+        "VICTORY_LOD_SCALE": "0.35",
+        "VICTORY_SMALL_CULL": "5.0",
+        "VICTORY_VEHICLE_LOD_BIAS": "1.5",
+        "VICTORY_LOW_SHADOWS": "1024",
+        "VICTORY_SHADOW_CASCADES": "2",
+        "VICTORY_LOW_VOLUMETRIC": "1",
+        "VICTORY_VOLUMETRIC_QUALITY": "2",
+        "VICTORY_TREE_QUALITY": "2",
+        "VICTORY_WORLD_DIST_SCALE": "0.45"
+      }
+    },
+    {
+      "when": {
+        "detail": "low"
+      },
+      "set": {
+        "VICTORY_LOD_SCALE": "0.10",
+        "VICTORY_SMALL_CULL": "12.0",
+        "VICTORY_VEHICLE_LOD_BIAS": "2.5",
+        "VICTORY_LOW_SHADOWS": "768",
+        "VICTORY_SHADOW_CASCADES": "1",
+        "VICTORY_SHADOW_DIST": "low",
+        "VICTORY_GRASS_SHADOWS": "0",
+        "VICTORY_SHADOW_EXTRAS": "0",
+        "VICTORY_LOW_VOLUMETRIC": "1",
+        "VICTORY_VOLUMETRIC_QUALITY": "1",
+        "VICTORY_TREE_QUALITY": "1",
+        "VICTORY_TREE_TESS": "0",
+        "VICTORY_FOLIAGE_TIER": "0",
+        "VICTORY_TESS_LOW": "1",
+        "VICTORY_ITER_TIER": "0",
+        "VICTORY_WORLD_DIST_SCALE": "0.35"
+      }
+    },
+    {
+      "when": {
+        "detail": "potato"
+      },
+      "set": {
+        "VICTORY_LOD_SCALE": "0.05",
+        "VICTORY_SMALL_CULL": "16.0",
+        "VICTORY_VEHICLE_LOD_BIAS": "4.0",
+        "VICTORY_LOW_SHADOWS": "512",
+        "VICTORY_SHADOW_CASCADES": "1",
+        "VICTORY_SHADOW_DIST": "low",
+        "VICTORY_GRASS_SHADOWS": "0",
+        "VICTORY_SHADOW_EXTRAS": "0",
+        "VICTORY_LOW_VOLUMETRIC": "1",
+        "VICTORY_VOLUMETRIC_QUALITY": "0",
+        "VICTORY_TREE_QUALITY": "0",
+        "VICTORY_TREE_TESS": "0",
+        "VICTORY_FOLIAGE_TIER": "0",
+        "VICTORY_TESS_LOW": "1",
+        "VICTORY_ITER_TIER": "0",
+        "VICTORY_WORLD_DIST_SCALE": "0.25"
+      }
+    },
+    {
+      "when": {
+        "vram": "big"
+      },
+      "unset": [
+        "VICTORY_CARD_ROOM_FOR_TARGETS_MB",
+        "VICTORY_TEXTURE_ROOM_PERCENT"
+      ]
+    },
+    {
+      "when": {
+        "vram": "big",
+        "dlss": [
+          "quality",
+          "balanced",
+          "performance"
+        ],
+        "framegen": "on"
+      },
+      "set": {
+        "VICTORY_TEXTURE_ROOM_PERCENT": "80"
+      }
+    },
+    {
+      "when": {
+        "vram": "big",
+        "dlss": [
+          "quality",
+          "balanced",
+          "performance"
+        ],
+        "framegen": "keys"
+      },
+      "set": {
+        "VICTORY_TEXTURE_ROOM_PERCENT": "86"
+      }
+    },
+    {
+      "when": {
+        "vendor": [
+          "amd",
+          "intel"
+        ]
+      },
+      "unset": [
+        "VICTORY_CARD_WINDOWS_MB",
+        "VICTORY_CARD_ROOM_FOR_TARGETS_MB",
+        "VICTORY_TEXTURE_SOFT_MB",
+        "VICTORY_CARD_ALL"
+      ],
+      "set": {
+        "VICTORY_TEXTURE_ROOM_PERCENT": "75",
+        "VICTORY_POOL_SMALL": "1"
+      }
+    },
+    {
+      "when": {
+        "memory": [
+          "ram",
+          "all"
+        ]
+      },
+      "set": {
+        "VICTORY_PIPELINE_RELEASE_UNASKED": "1"
+      }
+    },
+    {
+      "when": {
+        "memory": "all"
+      },
+      "set": {
+        "VICTORY_TEXTURE_ROOM_PERCENT": "70",
+        "VICTORY_TEXTURE_QUALITY": "high"
+      }
+    }
+  ]
+}

@@ -917,6 +917,42 @@ fn scissor_test() -> bool {
     *ON.get_or_init(|| std::env::var("DARNER_SCISSOR_TEST").as_deref() == Ok("full"))
 }
 
+/// The cascades of the sun's shadow atlas that are not drawn into
+/// (`DARNER_NO_CASCADES=2`: counted from the top of the atlas, 0 to 3; `1h,2h`:
+/// every other frame, the two by turns): a bit each, the "every other frame"
+/// ones eight bits up. What is not drawn stays as the title's clear left it (no
+/// shadow from there). Local, 2026-11-28, carried over from my cool_fox tree:
+/// at the dock of the user's save 39 % of a frame's draw calls go into the
+/// atlas (640x2560, four 640x640 squares), 17 % into the third square alone,
+/// and here the card is the limit.
+fn cascades_out() -> u32 {
+    static OUT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *OUT.get_or_init(|| {
+        let Ok(value) = std::env::var("DARNER_NO_CASCADES") else {
+            return 0;
+        };
+        let mut out = 0u32;
+        for part in value.split([',', ';', ' ']).map(str::trim).filter(|p| !p.is_empty()) {
+            let (digits, half) = match part.strip_suffix(['h', 'H']) {
+                Some(d) => (d, true),
+                None => (part, false),
+            };
+            match digits.parse::<u32>() {
+                Ok(n) if n < 8 => out |= 1 << (n + if half { 8 } else { 0 }),
+                _ => tracing::warn!(part, "DARNER_NO_CASCADES: not a cascade number (0 to 7, an h behind it for every other frame)"),
+            }
+        }
+        if out != 0 {
+            tracing::info!(
+                "the sun's shadow atlas: cascades left out {:#04x}, drawn every other frame {:#04x} (DARNER_NO_CASCADES)",
+                out & 0xff,
+                out >> 8
+            );
+        }
+        out
+    })
+}
+
 /// An experiment on mesh draws (`DARNER_MESH_TEST`): 1 for `skip` (none
 /// is issued), 2 for `scissor` (each runs its shaders but rasterises one
 /// pixel), 0 otherwise. It tells a card hung by a mesh shader from one hung
@@ -1935,8 +1971,9 @@ fn root_view_len(list: &HostList, address: u64, srv: bool) -> Option<(u64, Optio
             .and_then(|v| v.parse::<u64>().ok())
             .map_or(u64::MAX, |mb| mb << 20)
     });
+    // (`DARNER_STREAM_BOUND`: a shader resource view up to the next texture.)
     let (shadow, len) = if srv {
-        let shadow = crate::shadow::find(address, 1)?;
+        let shadow = crate::shadow::find_stream(address)?;
         let len = shadow.left(address).min(limit);
         (Some(shadow), len)
     } else {
@@ -2141,6 +2178,47 @@ fn heap_buffer_pass(heap: &crate::descriptor::Heap, host: &crate::descriptor::ho
     let mut spans: crate::host::ByCopy<(std::sync::Arc<crate::shadow::Shadow>, u64, u64)> =
         std::collections::HashMap::with_capacity_and_hasher(*last_spans, Default::default());
     let mut views = 0u32;
+    // Local, 2026-11-29: a slot's entry that holds no pointer a copy can have is left out and
+    // said, with what lies around it. Twice (runs w3 on the merged base and L4 on the older
+    // one, about one run in fifty) the process ended right below, in `shadow.clone()`, on an
+    // entry whose pointer was 0x2795bc46d2848a5e: nothing in this file can write such a thing,
+    // so something else wrote into the vector's memory. The entry is forgotten, not dropped.
+    let mut at = ranges.dense.len();
+    while at > 0 {
+        at -= 1;
+        let (slot, (shadow, from, to)) = &ranges.dense[at];
+        let pointer = std::sync::Arc::as_ptr(shadow) as usize;
+        if (0x1_0000..0x7FFF_FFFF_0000).contains(&pointer) && pointer.is_multiple_of(8) && from <= to {
+            continue;
+        }
+        let slot = *slot as usize;
+        static SAID: AtomicU64 = AtomicU64::new(0);
+        if SAID.fetch_add(1, Ordering::Relaxed) < 16 {
+            let (lo, hi) = (at.saturating_sub(3), (at + 4).min(ranges.dense.len()));
+            let around: Vec<(u32, usize, u64, u64)> =
+                ranges.dense[lo..hi].iter().map(|(slot, (shadow, from, to))| (*slot, std::sync::Arc::as_ptr(shadow) as usize, *from, *to)).collect();
+            tracing::error!(
+                entry = at,
+                entries = ranges.dense.len(),
+                at = format_args!("{:#x}", ranges.dense.as_ptr() as usize + at * std::mem::size_of::<(u32, (std::sync::Arc<crate::shadow::Shadow>, u64, u64))>()),
+                around = format_args!("{around:x?}"),
+                frame,
+                "an entry of the heap's buffer slots holds no copy's pointer: memory written by something else; the entry is left out"
+            );
+        }
+        std::mem::forget(ranges.dense.swap_remove(at));
+        // (Its slot number may be as wrong as its pointer: only a slot that names it.)
+        if let Some(index) = ranges.index.get_mut(slot)
+            && *index == at as u32
+        {
+            *index = u32::MAX;
+        }
+        if let Some(moved) = ranges.dense.get(at).map(|entry| entry.0 as usize)
+            && let Some(index) = ranges.index.get_mut(moved)
+        {
+            *index = at as u32;
+        }
+    }
     let measured = crate::winreads::on();
     for (shadow, from, to) in ranges.ranges() {
         views += 1;
@@ -2885,10 +2963,54 @@ impl State {
         self.prepare_for(list, indexed, false)
     }
 
+    /// Whether what is drawn now goes into a cascade of the sun's shadow
+    /// atlas that is left out ([`cascades_out`]). The atlas is known by its
+    /// shape: a depth texture four squares high, drawn into without colour
+    /// targets through a viewport that is one of the squares.
+    fn cascade_left_out(&self) -> bool {
+        let out = cascades_out();
+        if out == 0 || self.depth == 0 || !self.targets.is_empty() {
+            return false;
+        }
+        let Some(v) = self.viewports.first() else {
+            return false;
+        };
+        let side = v.Width as u32;
+        if side == 0 || v.Height as u32 != side || v.TopLeftX != 0.0 || v.TopLeftY < 0.0 {
+            return false;
+        }
+        thread_local! {
+            /// The depth texture last asked about, its width and height.
+            static ATLAS: std::cell::Cell<(usize, u32, u32)> = const { std::cell::Cell::new((0, 0, 0)) };
+        }
+        let (of, width, height) = ATLAS.get();
+        let (width, height) = if of == self.depth {
+            (width, height)
+        } else {
+            let Some(texture) = crate::resource::host_resource(self.depth as This) else {
+                return false;
+            };
+            // SAFETY: a live host texture.
+            let d = unsafe { texture.GetDesc() };
+            ATLAS.set((self.depth, d.Width as u32, d.Height));
+            (d.Width as u32, d.Height)
+        };
+        if width != side || height != 4 * side {
+            return false;
+        }
+        let cascade = (v.TopLeftY as u32 / side).min(31);
+        out & 1 << cascade != 0 || (out >> 8 & 1 << cascade != 0 && (crate::frame::current() as u32 + cascade) & 1 != 0)
+    }
+
     /// As [`State::prepare`], for draws (`mesh` false) or mesh dispatches.
     fn prepare_for(&mut self, list: &HostList, indexed: bool, mesh: bool) -> bool {
         #[cfg(feature = "diagnostics")]
         if crate::pipeline::is_skipped(self.pipeline as This) {
+            return false;
+        }
+        if self.cascade_left_out() {
+            #[cfg(feature = "diagnostics")]
+            crate::pipeline::note_why("a cascade of the sun's shadow atlas left out (DARNER_NO_CASCADES)".to_owned());
             return false;
         }
         // Under a sample mask: the pipeline whose pixel shader discards the
@@ -3602,7 +3724,7 @@ impl State {
             }
             index
         } else {
-            let shadow = address.and_then(|a| crate::shadow::find(a, 1).map(|s| (a, s)));
+            let shadow = address.and_then(|a| crate::shadow::find_stream(a).map(|s| (a, s)));
             let Some(index) = host.dynamic(1).or_else(|| unparked_room(key.0, host, 1)).or_else(|| {
                 crate::host::settle_for_fence();
                 host.dynamic(1)
@@ -7658,6 +7780,12 @@ impl State {
         const INDEXED: u32 = 1;
         const DISPATCH: u32 = 2;
         const MESH: u32 = 10;
+        // (A dispatch draws nothing, whatever targets the list has.)
+        if kind != DISPATCH && self.cascade_left_out() {
+            #[cfg(feature = "diagnostics")]
+            crate::pipeline::note_why("a cascade of the sun's shadow atlas left out (DARNER_NO_CASCADES)".to_owned());
+            return false;
+        }
         #[cfg(feature = "diagnostics")]
         let why = |what: &str| crate::pipeline::note_why(format!("indirect kind {kind}: {what}"));
         #[cfg(not(feature = "diagnostics"))]

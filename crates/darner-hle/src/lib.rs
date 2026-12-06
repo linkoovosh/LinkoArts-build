@@ -65,6 +65,9 @@ pub use darner_gpu::rig;
 /// The F1 menu's rows, presets and settings file, for a launcher.
 #[cfg(windows)]
 pub use darner_gpu::settings;
+/// The F1 menu's rows with their texts as JSON, for a launcher (`darner menu-items`).
+#[cfg(windows)]
+pub use darner_gpu::menu_items_json;
 pub use darner_gpu::save_share;
 /// The logs for a report in one zip (`darner zip-logs`).
 pub use darner_gpu::log_zip;

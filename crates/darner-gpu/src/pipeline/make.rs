@@ -45,6 +45,10 @@ pub(crate) struct Pending {
     /// [`Queue::slow`] while [`compute_kept`] is on.
     was_early_compute: AtomicBool,
     made: OnceLock<Option<HostPipeline>>,
+    /// Made ahead and let go again before a draw asked for it
+    /// ([`release_unasked`]): not started ahead again, a draw's ask loads it
+    /// back from the library.
+    released: AtomicBool,
     /// What identifies it across runs (shader containers and state), and
     /// whether a draw or dispatch has requested it yet.
     key: String,
@@ -393,6 +397,7 @@ impl Pending {
             ran_out: AtomicBool::new(false),
             waited_ms: AtomicU64::new(0),
             made: OnceLock::new(),
+            released: AtomicBool::new(false),
             key: key.finalize().to_hex()[..32].to_owned(),
             used: AtomicBool::new(false),
             maker: AtomicU64::new(0),
@@ -419,7 +424,17 @@ impl Pending {
     }
 
     fn make(&self) {
-        self.make_with(|driver_oom| {
+        self.make_as(false);
+    }
+
+    /// As [`Pending::make`], by a worker: a graphics pipeline no draw asked
+    /// for yet may be let go at once ([`release_unasked`]).
+    fn make_by_worker(&self) {
+        self.make_as(release_unasked());
+    }
+
+    fn make_as(&self, release: bool) {
+        self.make_with_release(release, |driver_oom| {
             let began = Instant::now();
             let made = HostPipeline::build(&self.shaders, self.graphics.as_deref(), Some(driver_oom));
             super::library::note_time(&self.key, began.elapsed().as_millis() as u64);
@@ -427,7 +442,28 @@ impl Pending {
         });
     }
 
+    /// Whether `made`, just made, is let go again ([`release_unasked`]): a
+    /// graphics pipeline no draw has asked for or waits for, not one of the
+    /// passes and scenes waited for first, and held by the library (it is
+    /// taken out of the run's live list there).
+    fn lets_go(&self, made: &HostPipeline) -> bool {
+        !made.compute
+            && self.graphics.is_some()
+            && !self.screen
+            && !self.character
+            && !self.scene_input
+            && !self.used.load(Ordering::SeqCst)
+            && self.waiters.load(Ordering::SeqCst) == 0
+            && !self.kept_up.load(Ordering::SeqCst)
+            && super::library::forget_last(&made.pso)
+    }
+
+    #[cfg(test)]
     fn make_with(&self, build: impl FnOnce(&mut bool) -> Option<HostPipeline>) {
+        self.make_with_release(false, build);
+    }
+
+    fn make_with_release(&self, release: bool, build: impl FnOnce(&mut bool) -> Option<HostPipeline>) {
         {
             let _one = self.building.lock().unwrap_or_else(|e| e.into_inner());
             if self.made.get().is_none() && self.retry_blocked() {
@@ -453,7 +489,14 @@ impl Pending {
                         (None, false)
                     }
                 };
-                if !settle(&self.made, built, deferred) && self.made.get().is_none() {
+                if release && built.as_ref().is_some_and(|made| self.lets_go(made)) {
+                    // Dropped here: the library holds it, and a draw's ask
+                    // loads it back (a few ms) instead of a compile.
+                    drop(built);
+                    RELEASED.fetch_add(1, Ordering::Relaxed);
+                    self.released.store(true, Ordering::Relaxed);
+                    self.queue_state.store(NOT_QUEUED, Ordering::Relaxed);
+                } else if !settle(&self.made, built, deferred) && self.made.get().is_none() {
                     self.defer(driver_oom);
                 }
             }
@@ -1615,6 +1658,25 @@ fn screen_drawn(p: &Pending) {
     }
 }
 
+/// `DARNER_PIPELINE_RELEASE_UNASKED=1` (off by default): a graphics
+/// pipeline a worker made ahead (the early list, siblings) that no draw has
+/// asked for yet is let go as soon as the library holds it, and loaded back
+/// from the library when a draw asks. Each made pipeline holds driver memory
+/// in the PC's RAM; the early list grows with every run to all the
+/// pipelines ever drawn with, most of them not in this run's scenes. Idea
+/// from the larp fork (95,000 pipelines held 11.7 GB there, measured on
+/// Proton; on Windows unmeasured). Not with no library: nothing to load from.
+/// Cost: a draw that asks for one later waits for its load (some ms) or is
+/// dropped for a frame. Passes over the screen, people and first-scene
+/// pipelines are kept.
+fn release_unasked() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("DARNER_PIPELINE_RELEASE_UNASKED").is_some_and(|v| v == "1"))
+}
+
+/// Pipelines let go by [`release_unasked`].
+static RELEASED: AtomicU64 = AtomicU64::new(0);
+
 const NOT_QUEUED: u8 = 0;
 const EARLY: u8 = 1;
 const REQUESTED: u8 = 2;
@@ -2083,6 +2145,9 @@ static AVAILABLE: Condvar = Condvar::new();
 /// Start or promote work for a draw without waiting behind the entire early
 /// list. Queue changes and worker claims happen under the same lock.
 fn start(p: &Arc<Pending>, priority: u8) {
+    if priority < REQUESTED && p.released.load(Ordering::Relaxed) {
+        return;
+    }
     if p.queue_state.load(Ordering::Relaxed) >= priority || p.retry_waits() {
         return;
     }
@@ -2253,7 +2318,7 @@ fn workers() -> bool {
                         if !screens_only && !asked_only {
                             GENERAL_BUSY.fetch_add(1, Ordering::Relaxed);
                         }
-                        p.make();
+                        p.make_by_worker();
                         p.maker.store(0, Ordering::SeqCst);
                         let_down(&p);
                         if !screens_only && !asked_only {
@@ -2339,6 +2404,7 @@ fn drained() {
             siblings_asked_for = SIBLINGS_ASKED.load(Ordering::Relaxed),
             siblings_found_made = SIBLINGS_READY.load(Ordering::Relaxed),
             waited_out = WAITED_OUT.load(Ordering::Relaxed),
+            released_unasked = RELEASED.load(Ordering::Relaxed),
             "host pipelines all made"
         );
     }
@@ -2537,6 +2603,18 @@ mod tests {
             assert!(!finished.recv_timeout(Duration::from_secs(2)).expect("waiter left on deferral"));
             assert!(p.made.get().is_none());
         });
+    }
+
+    /// A pipeline let go before any draw asked for it ([`release_unasked`])
+    /// is not started ahead again (the title's create, the book, siblings):
+    /// only a draw's ask loads it back.
+    #[test]
+    fn a_pipeline_let_go_unasked_is_not_started_ahead_again() {
+        let p = Arc::new(Pending::new(Vec::new(), None));
+        p.released.store(true, Ordering::Relaxed);
+        start(&p, EARLY);
+        assert_eq!(p.queue_state.load(Ordering::Relaxed), NOT_QUEUED);
+        assert!(p.made.get().is_none());
     }
 
     /// The same through [`Pending::make_with`]: the first build is put off for

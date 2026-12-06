@@ -1,0 +1,190 @@
+﻿LinkoArts build 0.22 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
+=======================================================================
+Лицензия: GPL-3.0-or-later (файл LICENSE в корне пакета). Игры и файлов NVIDIA здесь нет.
+
+Откуда:   https://git.gtahub.st/TrustNo1/Darner  (Darner - новое имя VIctory-NVIDIA trustno1-coder)
+Основа:   Darner, коммит c8258f955 (main от 06.12.2026); в 0.21 - f3840d73d; в 0.20 - 4a92569fb; до билда 0.18 - VIctory-NVIDIA
+          v2026.11.30.03, коммит e1251c3199465565147711887351d80359162bb0
+Здесь:    https://github.com/linkoovosh/LinkoArts-build, тег v0.22 - основа вместе со всеми местными правками
+Снимок:   LinkoArts-build-<коммит>.zip  - весь исходный код этого тега (git archive), из него собран раннер
+Правки отдельно от основы: в репозитории, git diff c8258f955 v0.22 -- crates apps
+
+БИЛД 0.22 - это билд 0.21 со слиянием Darner c8258f955 (214 коммитов от 5-6.12.2026) и с правками для
+лаунчера и памяти: меню F1, панель, советчик и окно подготовки шейдеров на русском (locales/ru.json, язык
+системы или DARNER_MENU_LANGUAGE); команда menu-items - строки меню F1 с пояснениями в JSON для лаунчера;
+DARNER_MENU_RESTART_FILE - перезапуски из F1 (сохранить и перезапустить, подготовить шейдеры, очистить кэш)
+просят лаунчер, который сам запускает игру снова; DARNER_PIPELINE_RELEASE_UNASKED=1 (выключен по
+умолчанию, мысль из ветки larp) - заранее собранный графический конвейер, который игра ещё не просила,
+отпускается, как только он в библиотеке, и при первой просьбе загружается из неё. Таблица: шаги memory
+ram (этот выключатель) и all (ещё текстурам 70 %, VICTORY_TEXTURE_QUALITY=high); play.ps1 -Memory ram|all.
+Свои правки слияния: в host_rdna и legacy_mul оставлен наш путь NVIDIA рядом с новым кодом Darner,
+ключевые настройки кэша - список Darner и две наши (64).
+БИЛД 0.21 - это билд 0.20 со слиянием Darner f3840d73d (172 коммита от 3-4.12.2026: оптимизации перевода
+шейдеров MOVREL_WATERFALL, LICM_CBUF, SHADER_OPT=511, NVIDIA Reflex, пропуск чужой библиотеки конвейеров,
+меню F1 со вкладками) и с настройками графики игры: crates/darner-loader/src/detail.rs - коммит hingeowl
+c3d1a3c83 (перенос lobomfz/VIctory-xmem df5e8089 + 95966c7d; места - ToLIManl/VIctory-Hydra ecbd78be7)
+с исправлениями VIctory-xmem 62bb91e6 и 933f7adab; таблица: шаги detail high/medium/low/potato по
+presets/*.conf VIctory-xmem, VICTORY_POOL_SMALL=auto, шаг vendor amd/intel (без жёстких настроек памяти под
+NVIDIA и VICTORY_CARD_ALL, текстурам 75 %, POOL_SMALL=1), кэш b7. Свои правки слияния: ключевые настройки
+кэша шейдеров - список Darner и две наши (61), F5/F6 рядом с Q/E меню F1, тест клавиш Darner под раскладку GTA V.
+БИЛД 0.20 - это LinkoArts build на Darner: ветка darner этого репозитория, слияние Darner 4a92569f (его
+история начинается одним коммитом «as of 2026-12-01», совпадающим с историей GitHub после e1251c31 до 39
+строк) со всеми местными правками. Где основа решила то же иначе, взята её правка: индекс буферов
+(DARNER_FIND_INDEX) вместо местных ступеней размера, ответ игре о её памяти (DARNER_TITLE_MEMORY) вместо
+VICTORY_XMEM_USED, хеш текстур раз в 64 кадра. %LOCALAPPDATA%\victory не переносится (там папки лаунчера).
+Из ProjectLeonida/mandy (GPL-3.0): 4959d6b63 (bobcatchris, хеш текстур на AES) и 888a0819b с 37426fd9f
+(NotRexed, DARNER_PLACED_TITLE, выключен). Таблица запуска - настройки play.rs Darner и местные под 8 ГБ;
+без UAV_FOLD и AMBIENT_SPECULAR. Два теста переводчика, которые падают и на чистом Darner, пропускаются.
+БИЛД 0.18 - это билд 0.17 с шестью коммитами из foxhound 0.8.3 (readmet3xt-lab/foxhound; авторы в
+коммитах, "cherry picked from foxhound commit ..."): VICTORY_PRESSURE_RELATIVE (residency.rs),
+VICTORY_STREAM_BOUND (shadow.rs, draw.rs, watch.rs), VICTORY_LOOSE_READ (shadow.rs). В таблице запуска
+они включены, с ними VICTORY_WINDOW_TAILS=1, VICTORY_KEEP_SHOWN=2 и VICTORY_MOUSE_WARP=1 (курсор
+возвращается в центр окна, lifecycle.rs).
+БИЛД 0.17 - это билд 0.16, который запускается на Windows 10: команда run --execute (её зовут лаунчер и
+play.ps1) на Windows 10 до загрузки Direct3D 12 делает ту же проверку, что play, и без вопроса скачивает
+D3D12Core.dll от Microsoft (nuget.org) в runner\D3D12 (apps\victory\src\main.rs, play.rs;
+VICTORY_GET_D3D12=0 - без этого). Настройки и кэш шейдеров те же, что у 0.16.
+БИЛД 0.16 - это билд 0.15 и шесть правок AirKyzzZ/VIctory-Turing (GPL-3.0), взятых как коммиты его авторов
+(7b253686, ed0dac29, 4c4cd2bb, 005ec0ff, 562ed379, ec214a2f): шейдеры читают данные игры по четыре слова
+за раз (по умолчанию; VICTORY_SHADER_OPT=447 - без этого); title-буферы ищутся по ступеням размера;
+VICTORY_TRIM_BELOW_MB (возврат памяти Windows при нехватке, из tshadofr/Leila, с исправлением потери
+устройства) - запуск ставит 4096; VICTORY_SHOW_UPLOADED (выключен); пробел, Shift, Ctrl и поворот камеры в
+VICTORY_KEYS_FILE. Замер 02.12.2026, причал, RTX 4060: 24,2-24,4 кадра/с против 24,1-24,6 у 0.15. Переводчик
+шейдеров изменился: папка кэша новая, cache-victory-nvidia-b5.
+БИЛД 0.15 - это билд 0.14 с раскладкой клавиатуры как в GTA V по умолчанию; основа, настройки запуска и
+папка кэша шейдеров те же. Перед выпуском этот билд один раз запущен на том же ПК: он вошёл в мир на 22 кадрах в секунду, стартовые экраны прошли по Enter, как раньше. Сами новые клавиши проверены тестами раннера на GitHub, игрой — ещё нет.
+ВАЖНО: билд 0.14 стоит на основе v2026.11.30.03 (билд 0.12 стоял на v2026.11.29.05, коммит 41adb551; между
+ними три выпуска авторов основы за 30.11.2026, 194 принятые правки). Раннер скомпилирован GitHub Actions. До
+выпуска он запускался на одном ПК (RTX 4060 8 ГБ, Ryzen 5 7500F, 32 ГБ) 01.12.2026: у причала 24,2–24,8 кадра в
+секунду с настройками на скорость. Полная таблица этого билда (обе группы настроек вместе) скриптовым прогоном не замерена: в её тестовых окнах играли. За двенадцать минут такой игры вылетов не было, в лёгких сценах 22–24 кадра в секунду, карта большую часть времени была выше бюджета памяти.
+
+Что из местных правок прежних билдов основа теперь делает сама (местных правок на эти темы больше нет):
+  запас буферов обратного чтения текстур, очередь освобождаемых ресурсов по потокам, запас рабочих буферов
+  списков, Reflex только вместе с генерацией кадров (переменная VICTORY_REFLEX_ALWAYS больше не читается),
+  место под «окна» памяти игры на карте, панель, предупреждение Streamline «out of VRAM».
+  Управление целиком основы: crates\victory-hle\src\modules\gameinput.rs местных правок не несёт
+  (прежняя раскладка «мышь как правый стик» из билдов 0.2-0.11 сюда НЕ перенесена).
+
+Что изменено местно (поверх основы e1251c31):
+  crates\victory-core\src\pad.rs, crates\victory-hle\src\modules\gameinput.rs, bindings.ini
+                                            с билда 0.15 раскладка клавиатуры (её «заместитель геймпада») как в
+                                            GTA V на ПК: Shift - A, пробел - X, R - B, F - Y, Tab - левый бампер,
+                                            Q - правый, Ctrl - нажатие левого стика, C - правого, V - вид,
+                                            E - крестовина вправо, P - меню; Enter и Backspace остаются A и B;
+                                            за рулём пробел - правый бампер (ручной тормоз), E - нажатие левого
+                                            стика (гудок). Подсказки клавиш в игре берутся из той же таблицы.
+                                            Тесты, закреплявшие прежние клавиши, изменены вместе с ней
+  crates\victory-gpu\src\host.rs           заголовок окна: «LinkoArts | v0.14 | <кадры/с> ...» вместо названия,
+                                            которое даёт игра, и имени основы (с билда 0.14)
+  crates\victory-hle\src\modules\xmem.rs   VICTORY_XMEM_USED=title (по образцу crbns/victory-tapin, GPL-3.0):
+                                            игре сообщается её собственный расход памяти, а не всего
+                                            процесса. ВЫКЛЮЧЕНО: в замере 01.12.2026 игра спросила один раз,
+                                            на старте, когда оба ответа равны. Строка журнала об этом вопросе
+                                            теперь пишется и раз в 10 секунд, с обеими цифрами
+  crates\victory-gpu\src\watch.rs          короткий путь основы через guard_parts отдаёт блоки с их частями,
+                                            как длинный (стык местного счёта частей с кодом основы)
+  crates\victory-shader\src\emit\*, crates\victory-gpu\src\host.rs, indirect.rs, shader_cache.rs
+                                            из readmet3xt-lab/foxhound v0.8.2 (GPL-3.0; коммиты 03ab7396,
+                                            e659ba8c, часть 85b56b99 и 4ec928a6): VICTORY_HOST_FLOAT - на
+                                            NVIDIA max / min / med3 и старое умножение родными командами карты
+                                            (включено; =0 выключает; входит в ключ кэша шейдеров);
+                                            VICTORY_WATER_LOCAL_PLAIN и VICTORY_WATER_ALL_WRITE (выключены);
+                                            четвёртый излучатель частиц на карте переводится
+  (и две правки самих авторов основы, вышедшие сразу после её выпуска: 6060bc47 и 343bf99f, тесты)
+  crates\victory-gpu\src\host\menu.rs       клавиши F5 / F6: генерация кадров выключить / x2, с открытым меню
+                                            или без (F7 «больше» убрана: на этой основе F7 - её собственная
+                                            клавиша сброса памяти; больше двух кадров - в меню F1)
+  crates\victory-gpu\src\host\card_steps.rs  потолок шагов одной подачи, выполняемых на карте, 65 536 вместо 12 288
+                                            (VICTORY_CARD_STEPS_MOST); причины отказов пишутся в журнал
+  crates\victory-gpu\src\texture.rs        VICTORY_TEXTURE_HASH_EVERY=<кадры> (у основы жёстко 8); запуск ставит 24
+  crates\victory-gpu\src\draw.rs           VICTORY_NO_CASCADES=<номера>: не рисовать названные квадраты (каскады)
+                                            карты теней солнца (запуск «макс. скорость»: 1,2)
+  crates\victory-gpu\src\host.rs, draw.rs  запись, в которой на месте указателя на ресурс видеокарты лежит
+                                            то, чего указателем быть не может (вне адресов процесса или не
+                                            кратно 8), не используется: она пропускается, а в журнал идёт строка
+                                            ERROR с соседними значениями (<a retired resource is no object's
+                                            pointer>, <an entry of the heap's buffer slots holds no copy's
+                                            pointer>). Защита билда 0.11, написанная заново под устройство этих
+                                            списков в новой основе
+  crates\victory-gpu\src\host.rs, shadow.rs, watch.rs, titlewrite.rs, copystat.rs
+                                            счётчики в журнале в любой сборке; опыты, ВЫКЛЮЧЕННЫЕ по умолчанию:
+                                            VICTORY_GUARD_AHEAD=1|2, VICTORY_BESIDE_PARTS=1, VICTORY_RECYCLE_ASIDE;
+                                            при нехватке ячеек дескрипторов отрисовка ждёт одной завершённой
+                                            подачи, а не всех (VICTORY_SLOTS_SHORT_WAIT=0 возвращает прежнее)
+  crates\victory-gpu\src\cores.rs, queue\behind.rs      опыт, выключенный по умолчанию: VICTORY_SUBMIT_CORE=<ядро>
+  crates\victory-gpu\src\streamline.rs      признак «генерация кадров запрошена» для потока показа кадра
+  crates\victory-hle\src\modules\lifecycle.rs   окно может открываться позади других (VICTORY_WINDOW_BEHIND=1)
+
+  НЕ перенесено из билда 0.11: опыт VICTORY_CARD_COMPARE_EVERY (host\lean.rs; был выключен по умолчанию).
+
+  НЕ правки кода, а настройки запуска (scripts\play.ps1). Прежние, из билдов 0.10-0.12 (найдены 28.11.2026 на
+  RTX 4060 на прежней основе):
+    - VICTORY_COPY_BESIDE=1 и VICTORY_STORE_BESIDE=1, VICTORY_TEXTURE_HASH_EVERY=24, VICTORY_CARD_AWAKE=0,
+      VICTORY_FILL_TITLE=1 и VICTORY_PLACED_READS=1, без VICTORY_STREAMLINE_PRESENT и без готовой генерации
+      кадров в обычном запуске;
+    - имя файла раннера: у драйвера NVIDIA есть готовый профиль чужой игры для имени victory.exe;
+    - папка кэша шейдеров новая, cache-victory-nvidia-b4: переводчик шейдеров основы другой, кэши билда
+      0.12 (cache-victory-nvidia-b3) и билдов 0.9-0.11 (-b2) этому раннеру не подходят и им не трогаются.
+  Новые в 0.14 - пятнадцать настроек, которые авторы основы включили у себя в выпусках 30.11.2026; замерены
+  здесь 01.12.2026 (причал, одна сессия Windows, обычный вид):
+    - на скорость: VICTORY_CARD_ALL, VICTORY_UAV_FOLD, VICTORY_LAZY_COMPARE_MB=64, VICTORY_LAZY_NARROW,
+      VICTORY_TABLE_SAME, VICTORY_QUIET_WAITS, VICTORY_WAIT_SHARE, VICTORY_HELPER_PRIORITY: 24,2-24,8 кадра/с
+      в трёх прогонах против 22,7-24,0 в четырёх без них;
+    - на память: VICTORY_ALLOCATOR_TRIM, VICTORY_BUDGET_PACK, VICTORY_SLOT_EVICT, VICTORY_TEXTURE_SOFT_MB=3000,
+      VICTORY_CARD_CPU_FILE, VICTORY_PASSES_HOT, VICTORY_TEXSPK_PASS_MS=8: кадров столько же, выделенной памяти
+      меньше примерно на 1 ГБ, общей памяти видеокарты - на 0,9 ГБ.
+  Пробовали и НЕ включили: VICTORY_LEVELS_ON_DEMAND=1 (текстуры не прогружаются), VICTORY_XMEM_USED=title (см.
+  выше), VICTORY_INPLACE=3 + VICTORY_INPLACE_VIEW=2 + VICTORY_WINDOW_KB=256 (минус 2 кадра/с на ПК с 32 ГБ),
+  VICTORY_RESIDENCY_PRIORITY=1 (разницы у причала нет: 23,6).
+  linkoarts.json в корне пакета - та же таблица настроек для LinkoArts Launcher (номер билда и папка кэша).
+
+Изменённые файлы против основы (git diff --stat e1251c31 -- crates apps):
+  apps/darner/src/main.rs                              |  19 ++++++-
+  apps/darner/src/play.rs                              |  10 +++-
+  apps/darner/src/replay.rs                            |   7 ++-
+  crates/darner-core/src/pad.rs                        |  38 +++++++++----
+  crates/darner-game/src/prompts.rs                    |  29 +++-------
+  crates/darner-gpu/src/copystat.rs                    |   4 +-
+  crates/darner-gpu/src/cores.rs                       |  68 +++++++++++++++++++++++
+  crates/darner-gpu/src/descriptor/host.rs             | 225 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+  crates/darner-gpu/src/draw.rs                        | 132 +++++++++++++++++++++++++++++++++++++++++++-
+  crates/darner-gpu/src/host.rs                        | 369 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++----
+  crates/darner-gpu/src/host/card_steps.rs             |  65 ++++++++++++++++++++--
+  crates/darner-gpu/src/host/menu.rs                   |  25 ++++++++-
+  crates/darner-gpu/src/host/place.rs                  |  30 ++++++++--
+  crates/darner-gpu/src/indirect.rs                    |   4 +-
+  crates/darner-gpu/src/inplace.rs                     |   7 ++-
+  crates/darner-gpu/src/lib.rs                         |   2 +
+  crates/darner-gpu/src/queue/behind.rs                |   1 +
+  crates/darner-gpu/src/residency.rs                   |  80 ++++++++++++++++++++++++++-
+  crates/darner-gpu/src/resource.rs                    |  25 ++++++++-
+  crates/darner-gpu/src/shader_cache.rs                |   6 +-
+  crates/darner-gpu/src/shadow.rs                      | 219 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+  crates/darner-gpu/src/texture.rs                     | 422 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++---
+  crates/darner-gpu/src/texture/ahead.rs               |   3 +
+  crates/darner-gpu/src/titlewrite.rs                  |   4 +-
+  crates/darner-gpu/src/trim.rs                        | 370 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+  crates/darner-gpu/src/watch.rs                       | 158 ++++++++++++++++++++++++++++++++++++++++++++++++----
+  crates/darner-hle/src/modules/gameinput.rs           | 124 +++++++++++++++++++++++++++++++++--------
+  crates/darner-hle/src/modules/lifecycle.rs           |  84 ++++++++++++++++++++++++++++
+  crates/darner-shader/src/emit/bitcode/opt.rs         |   9 +--
+  crates/darner-shader/src/emit/lower.rs               |  39 ++++++++++---
+  crates/darner-shader/src/emit/mod.rs                 |  72 ++++++++++++++++++++++--
+  crates/darner-shader/src/emit/valu_tests.rs          |  75 +++++++++++++++++++++++++
+  crates/darner-shader/src/emit/water_light_writers.rs |  57 +++++++++++++++++++
+  crates/darner-shader/src/emit/water_tile_append.rs   |  30 ++++++++++
+  crates/darner-shader/src/emit/waterfall_tests.rs     |   1 +
+  crates/darner-shader/src/emit/wave64_tests.rs        |   1 +
+
+Сборка этого exe: GitHub Actions, сценарий .github\workflows\runner.yml этого репозитория, из тега v0.21,
+release, Rust как в rust-toolchain.toml:
+  cargo build --release --locked -p darner
+Коммит, ссылка на сборку и SHA-256 exe дописаны в конец этого файла в архиве (sources\SOURCES.txt)
+и стоят в описании релиза.
+Файл раннера назван не darner.exe и не victory.exe: под этим именем драйвер NVIDIA применяет готовый профиль чужой игры
+и придерживает показ кадров. Это тот же exe, что собирает cargo (target\release\darner.exe), переименованный.
+
+Настройки запуска (переменные VICTORY_...) - в scripts\play.ps1 этого пакета; они не часть раннера.
+scripts\get-nvidia-sdks.ps1 - сценарий авторов основы, без изменений (GPL-3.0-or-later).
+runner\vcruntime140.dll - распространяемая библиотека Microsoft Visual C++ (с машины сборки GitHub,
+                          подпись Microsoft проверена сценарием сборки), не часть раннера.

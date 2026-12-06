@@ -1130,6 +1130,14 @@ pub fn set_host_rdna(on: bool) {
     HOST_RDNA.store(on, std::sync::atomic::Ordering::Relaxed);
 }
 
+static HOST_NVIDIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the translator that the host's shaders run on NVIDIA hardware
+/// ([`super::host_float`]: its forms were checked on such a card only).
+pub fn set_host_nvidia(on: bool) {
+    HOST_NVIDIA.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 #[cfg(test)]
 thread_local! {
     /// A test's choice for [`host_rdna`], for its thread only.
@@ -1146,6 +1154,10 @@ pub(super) fn host_rdna() -> u32 {
     }
     if HOST_RDNA.load(std::sync::atomic::Ordering::Relaxed) {
         super::rdna_float()
+    } else if HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed) {
+        // LinkoArts: on NVIDIA the exact host forms (`DARNER_HOST_FLOAT`, from foxhound), the
+        // legacy product among them; elsewhere Darner's host-neutral bits.
+        super::host_float()
     } else {
         super::configured_rdna_float().unwrap_or(0) & super::rdna::NEUTRAL
     }
@@ -4784,8 +4796,8 @@ impl<'a> Lower<'a> {
     /// `0 × anything = 0`, as in D3D9.
     fn legacy_mul(&mut self, a: V, b: V) -> V {
         let c = self.cur;
-        if host_rdna() & super::rdna::LEGACY != 0 {
-            let m = self.s.m.bin(c, Bin::Mul, a, b);
+        let bits = host_rdna();
+        if bits & super::rdna::LEGACY != 0 {
             let zero = self.s.m.f32(0);
             // A product is not 0 only where one factor is 0 and the other an
             // infinity or no number: never of a value with itself, nor of two
@@ -4793,9 +4805,18 @@ impl<'a> Lower<'a> {
             let k = legacy_finite();
             let (fa, fb) = (self.s.m.assumed_finite(a, k, 8), self.s.m.assumed_finite(b, k, 8));
             let not_zero = |l: &Self, x: V| l.s.m.float_k(x).is_some_and(|k| k != 0.0 && k.is_finite());
-            if a == b || fa && fb || not_zero(self, a) || not_zero(self, b) {
-                return m;
+            if a == b {
+                // Never -0.
+                return self.s.m.bin(c, Bin::Mul, a, b);
             }
+            // With the hardware's zero kept, +0 exactly where a factor is 0:
+            // asked of the factors, not of the product (a product of two
+            // numbers that are not 0 may round to -0, and stays -0).
+            let exact = bits & super::rdna::ZERO_SIGN != 0;
+            if !exact && (fa && fb || not_zero(self, a) || not_zero(self, b)) {
+                return self.s.m.bin(c, Bin::Mul, a, b);
+            }
+            let m = self.s.m.bin(c, Bin::Mul, a, b);
             // `DARNER_LEGACY_MIN` (off): test `min(|a|, |b|) == 0` for every pair, also
             // where one factor is known finite (testing that one alone would do):
             // Mesa's NIR folds only `min(|a|, |b|) == 0 ? 0 : a * b` into one
@@ -4803,7 +4824,19 @@ impl<'a> Lower<'a> {
             // a select after the multiply. The zero is +0 either way
             // (`emit::cost::tests::legacy_min_form_is_the_legacy_product`). Off: the
             // test of the finite factor alone, or the min form where neither is known.
-            let asked = match super::cost::legacy_zero_test(fa, fb, super::cost::on(super::cost::Rewrite::LegacyMin)) {
+            // Exact (LinkoArts): the factor that is not a non-zero constant is tested.
+            let test = if exact {
+                if not_zero(self, a) {
+                    super::cost::ZeroTest::B
+                } else if not_zero(self, b) {
+                    super::cost::ZeroTest::A
+                } else {
+                    super::cost::ZeroTest::Min
+                }
+            } else {
+                super::cost::legacy_zero_test(fa, fb, super::cost::on(super::cost::Rewrite::LegacyMin))
+            };
+            let asked = match test {
                 super::cost::ZeroTest::A => a,
                 super::cost::ZeroTest::B => b,
                 super::cost::ZeroTest::Min => {

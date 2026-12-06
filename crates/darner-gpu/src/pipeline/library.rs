@@ -1614,7 +1614,32 @@ static LIVE: Mutex<LivePipelines<Later>> = Mutex::new(LivePipelines::new());
 /// The library was rebuilt at the end of the run ([`compact`]).
 static COMPACTED: AtomicBool = AtomicBool::new(false);
 
+thread_local! {
+    /// The library name of the pipeline this thread loaded or made last, and
+    /// that pipeline ([`forget_last`]).
+    static LAST: std::cell::RefCell<Option<(HSTRING, usize)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The pipeline `pso` was the one this thread loaded from the library or
+/// stored in it last: it is taken out of the run's live list (which kept it
+/// alive for [`compact`]), and true. False for a pipeline the library does
+/// not hold (made with no library, or with static samplers): it must be kept.
+pub(crate) fn forget_last(pso: &ID3D12PipelineState) -> bool {
+    let Some((name, raw)) = LAST.with(|last| last.borrow_mut().take()) else {
+        return false;
+    };
+    if raw != pso.as_raw() as usize {
+        return false;
+    }
+    let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+    if live.by_name.get(&name).is_some_and(|Later(kept)| kept.as_raw() == pso.as_raw()) {
+        live.by_name.remove(&name);
+    }
+    true
+}
+
 fn note_live(name: &HSTRING, pso: &ID3D12PipelineState) {
+    LAST.with(|last| *last.borrow_mut() = Some((name.clone(), pso.as_raw() as usize)));
     if keep_bytes() != 0 {
         LIVE.lock().unwrap_or_else(|e| e.into_inner()).record(name, || Later(pso.clone()));
     }
