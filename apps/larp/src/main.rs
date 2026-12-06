@@ -184,6 +184,8 @@ fn parse_budget_mb(value: &str) -> Result<u64, String> {
 }
 
 fn main() -> Result<()> {
+    // LinkoArts: the launcher's and scripts' VICTORY_/DARNER_ names are larp's too.
+    larp_core::linko::our_names();
     agility::choose();
     larp_core::logging::init();
     larp_tracy::thread_name("larp-main");

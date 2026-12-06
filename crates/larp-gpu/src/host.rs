@@ -13466,9 +13466,13 @@ impl Meter {
             buffer.truncate(n.max(0) as usize);
             self.caption = Some(buffer);
         }
-        let Some(caption) = &self.caption else { return };
-        let text = format!(" | larp {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
-        let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+        if self.caption.is_none() {
+            return;
+        }
+        // LinkoArts: the window is named after this build and its number, not after the
+        // title's own caption ([`BUILD_CAPTION`]).
+        let text = format!("{BUILD_CAPTION} | {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+        let mut text: Vec<u16> = text.encode_utf16().collect();
         text.push(0);
         // Setting the text waits for the window's thread (a title thread,
         // which may not pump for a while), so a thread of ours does it and
@@ -15347,3 +15351,21 @@ pub(crate) fn is_nvidia_blackwell_description(description: &str) -> bool {
 
 #[cfg(test)]
 pub(crate) mod wait_test_support;
+
+/// LinkoArts: the window's name, this build and its number (on larp). The number is the
+/// build's in `linkoarts/linkoarts.json`; a test holds the two together.
+const BUILD_CAPTION: &str = "LinkoArts | v0.30";
+
+#[cfg(test)]
+mod build_caption_tests {
+    #[test]
+    fn the_caption_names_the_tables_build() {
+        let table = include_str!("../../../linkoarts/linkoarts.json");
+        let build = table
+            .split("\"build\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').nth(1))
+            .expect("linkoarts.json has a build");
+        assert_eq!(super::BUILD_CAPTION, format!("LinkoArts | v{build}"));
+    }
+}

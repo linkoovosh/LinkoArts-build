@@ -1,0 +1,19 @@
+﻿LinkoArts build 0.30 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
+=======================================================================
+Лицензия: GPL-3.0-or-later (файл LICENSE в корне пакета). Игры и файлов NVIDIA здесь нет.
+
+Основа:   larp (CNF build), Community Enhanced Fork - https://github.com/gamingwithhomie/larp,
+          коммит ed3d31d0a9971c0b06fc901f6d09ece6ad990ab6 (main от 06.12.2026). larp - модифицированный VIctory (Marvisak) с
+          правками из Darner и сообщества; исходный larp CNF - коммит 1c2a608.
+Здесь:    https://github.com/linkoovosh/LinkoArts-build, ветка larp и тег v0.30 - основа вместе с
+          местными правками. Снимок исходников - sources\LinkoArts-build-<коммит>.zip.
+Правки отдельно от основы: git diff ed3d31d0a v0.30
+
+БИЛД 0.30 - первый LinkoArts build на larp вместо Darner. Всё из larp: меню F10 с настройками
+графики самой игры, которые меняются на ходу; генерация кадров DLSS/FSR/MVFG и встроенный MFG
+unlocker для RTX 40; управление с клавиатуры и мыши; DualSense; nv-profile; zip-logs; заменённые
+шейдеры larp (runner\shader-replace, из shaders/replace larp, как они там опубликованы).
+Местные правки: имя и номер билда в заголовке окна; имена переключателей VICTORY_ и DARNER_
+(их задаёт LinkoArts Launcher) читаются как LARP_ (crates/larp-core/src/linko.rs); таблица
+запуска linkoarts.json для лаунчера; файлы запуска на русском. Сборка пакета - GitHub Actions
+(.github/workflows/runner.yml), Agility SDK D3D12 1.620.2 - с nuget.org (Microsoft).
