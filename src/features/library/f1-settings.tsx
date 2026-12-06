@@ -65,15 +65,17 @@ export function F1Settings() {
     return out
   }, [view, query])
   const changed = Object.values(view?.values ?? {}).filter((v) => v.from === "f1").length
+  // A build on larp: its F10 menu and settings.ini, every change written there.
+  const larp = view?.format === "larp-ini"
   return (
     <section className="space-y-3">
       <div className="flex items-end justify-between gap-4 px-1">
         <div>
-          <h3 className="text-body font-semibold text-fg">{t("linko.mode.f1.title")}</h3>
-          <p className="mt-0.5 text-secondary text-fg-3">{t("linko.mode.f1.description")}</p>
+          <h3 className="text-body font-semibold text-fg">{t(larp ? "linko.mode.f1.titleF10" : "linko.mode.f1.title")}</h3>
+          <p className="mt-0.5 text-secondary text-fg-3">{t(larp ? "linko.mode.f1.descriptionF10" : "linko.mode.f1.description")}</p>
         </div>
       </div>
-      <p className="px-1 text-secondary text-fg-3">{t("linko.mode.f1.restarts")}</p>
+      {!larp && <p className="px-1 text-secondary text-fg-3">{t("linko.mode.f1.restarts")}</p>}
       {view?.state !== "ready" ? (
         <div className="rounded-lg border border-line bg-fill-1 px-4 py-3 text-secondary text-fg-2">
           {view?.state === "not_installed"

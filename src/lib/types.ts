@@ -73,6 +73,8 @@ export interface LinkoMenuValue {
 /** The F1 settings for the Mode tab. */
 export interface LinkoMenuView {
   state: "ready" | "loading" | "not_installed" | "old_build"
+  /** "larp-ini": a build on larp (0.30 and newer), whose F10 menu keeps the rows in settings.ini. */
+  format?: string
   items?: LinkoMenuRow[]
   values?: Record<string, LinkoMenuValue>
 }

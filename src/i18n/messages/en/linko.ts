@@ -174,6 +174,8 @@ export default {
     },
     /** The F1 menu's settings, synced with the game (f1-settings.tsx). */
     f1: {
+      titleF10: "Game settings (F10 menu)",
+      descriptionF10: "The same settings as the F10 menu in the game, and the same file (settings.ini): what you change here the game shows in F10, and what you change in F10 shows here. Rows marked “live” can also be changed in the game at once with F10. DLSS, frame generation and the cap are set above; a value set there or in Launch options wins.",
       title: "Game settings (F1 menu)",
       description: "The same settings as the F1 menu in the game and the same file: what you change here the game shows in F1, what you change in F1 shows here. A change applies at the next start. Settings DLSS, frame generation, the frame cap, the panel and the mouse are set above.",
       loading: "Asking the build for its settings…",

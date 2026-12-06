@@ -184,6 +184,9 @@ fn listed(var: &str) -> bool {
 /// Launch options, which win), `f1` (the menu's file), `build` (the launch table), `default`.
 pub(crate) fn view(language: &str, mode: &linko::Mode, card: &linko::Card, extra: &str) -> Value {
     let mut list = items(language);
+    if is_ini(&list) {
+        return ini_view(list, mode, card, extra);
+    }
     let Some(rows) = list.get_mut("items").and_then(Value::as_array_mut) else {
         return list;
     };
@@ -243,6 +246,9 @@ fn merged(previous: &str, var: &str, value: Option<&str>) -> String {
 
 /// Sets one F1 row in the menu's file (`value` None: back to the build's own).
 pub(crate) fn set(var: &str, value: Option<&str>) -> Result<(), String> {
+    if let Some(rows) = ini_rows() {
+        return ini_set(&rows, var, value);
+    }
     if !var.starts_with("DARNER_")
         || !var
             .bytes()
@@ -267,6 +273,12 @@ pub(crate) fn set(var: &str, value: Option<&str>) -> Result<(), String> {
 /// Takes every setting changed in F1 back to the build's own (the menu's RESET): the file keeps
 /// nothing but its heading.
 pub(crate) fn reset() -> Result<(), String> {
+    if let Some(rows) = ini_rows() {
+        let file = linko::larp_settings_file();
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        let keys: Vec<&str> = rows.iter().map(|(key, _)| key.as_str()).collect();
+        return write_ini(&file, &ini_without(&text, &keys));
+    }
     let file = linko::menu_file();
     let previous = std::fs::read_to_string(&file).unwrap_or_default();
     let kept: Vec<(String, String)> = file_lines(&previous)
@@ -278,6 +290,181 @@ pub(crate) fn reset() -> Result<(), String> {
         text.push_str(&format!("{name}={value}\r\n"));
     }
     std::fs::write(&file, text).map_err(|e| e.to_string())
+}
+
+/// Whether a runner's list is of a build on larp: its rows are keys of `settings.ini`.
+fn is_ini(list: &Value) -> bool {
+    list.get("format").and_then(Value::as_str) == Some("larp-ini")
+}
+
+/// The rows of the list last read, as (key, section), when it is a build on larp.
+fn ini_rows() -> Option<Vec<(String, String)>> {
+    let kept = ITEMS.lock().unwrap();
+    let list = kept.value.as_ref()?;
+    if !is_ini(list) {
+        return None;
+    }
+    Some(
+        list.get("items")?
+            .as_array()?
+            .iter()
+            .filter_map(|row| {
+                Some((
+                    row.get("var")?.as_str()?.to_owned(),
+                    row.get("section")?.as_str()?.to_owned(),
+                ))
+            })
+            .collect(),
+    )
+}
+
+/// A line of an ini as `key = value` (comments, sections and blank lines: none).
+fn ini_entry(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim();
+    if line.is_empty() || line.starts_with([';', '#', '[']) {
+        return None;
+    }
+    let (key, value) = line.split_once('=')?;
+    let value = value.split([';', '#']).next().unwrap_or("").trim();
+    Some((key.trim(), value))
+}
+
+/// The values of an ini by key (the last of a key wins).
+fn ini_values(text: &str) -> BTreeMap<String, String> {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .filter_map(ini_entry)
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect()
+}
+
+/// The ini without the lines of `keys`; every other line kept.
+fn ini_without(text: &str, keys: &[&str]) -> String {
+    let mut out = String::new();
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        if ini_entry(line).is_some_and(|(key, _)| keys.contains(&key)) {
+            continue;
+        }
+        out.push_str(line);
+        out.push_str("\r\n");
+    }
+    out
+}
+
+/// The ini with `key` set to `value` under `[section]`: its line changed in place, else added
+/// at the end of the section (the section made when there is none); `None` takes it out.
+fn ini_with(text: &str, section: &str, key: &str, value: Option<&str>) -> String {
+    let Some(value) = value else {
+        return ini_without(text, &[key]);
+    };
+    let lines: Vec<&str> = text.trim_start_matches('\u{feff}').lines().collect();
+    let mut out: Vec<String> = Vec::with_capacity(lines.len() + 2);
+    let mut done = false;
+    for line in &lines {
+        if !done && ini_entry(line).is_some_and(|(k, _)| k == key) {
+            out.push(format!("{key} = {value}"));
+            done = true;
+        } else {
+            out.push((*line).to_owned());
+        }
+    }
+    if !done {
+        let header = format!("[{section}]");
+        match out
+            .iter()
+            .position(|line| line.trim().eq_ignore_ascii_case(&header))
+        {
+            Some(at) => {
+                let mut end = out[at + 1..]
+                    .iter()
+                    .position(|line| line.trim_start().starts_with('['))
+                    .map_or(out.len(), |n| at + 1 + n);
+                while end > at + 1 && out[end - 1].trim().is_empty() {
+                    end -= 1;
+                }
+                out.insert(end, format!("{key} = {value}"));
+            }
+            None => {
+                if out.last().is_some_and(|line| !line.trim().is_empty()) {
+                    out.push(String::new());
+                }
+                out.push(header);
+                out.push(format!("{key} = {value}"));
+            }
+        }
+    }
+    let mut text = out.join("\r\n");
+    text.push_str("\r\n");
+    text
+}
+
+fn write_ini(file: &Path, text: &str) -> Result<(), String> {
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(file, text).map_err(|e| e.to_string())
+}
+
+/// Sets one row of a build on larp in its `settings.ini` (`None`: back to its default).
+fn ini_set(rows: &[(String, String)], key: &str, value: Option<&str>) -> Result<(), String> {
+    let Some((_, section)) = rows.iter().find(|(k, _)| k == key) else {
+        return Err(format!("{key} is not a setting of the build's menu."));
+    };
+    if value.is_some_and(|value| value.contains(['\r', '\n', ';', '#'])) {
+        return Err("A value is one line, without ; or #.".into());
+    }
+    let file = linko::larp_settings_file();
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let value = value.filter(|value| !value.trim().is_empty());
+    write_ini(&file, &ini_with(&text, section, key, value))
+}
+
+/// The Mode tab's view of a build on larp: every row, its value from the player's own lines in
+/// Launch options (`options`, by the row's environment name), the launch table (`build`), the
+/// settings file (`f1`), else its default.
+fn ini_view(mut list: Value, mode: &linko::Mode, card: &linko::Card, extra: &str) -> Value {
+    let file =
+        ini_values(&std::fs::read_to_string(linko::larp_settings_file()).unwrap_or_default());
+    // The launcher's and the player's names (VICTORY_X, DARNER_X) as larp's (LARP_X).
+    let larp = |name: &str| -> String {
+        let name = name.trim();
+        for prefix in ["VICTORY_", "DARNER_"] {
+            if let Some(rest) = name.strip_prefix(prefix) {
+                return format!("LARP_{rest}");
+            }
+        }
+        name.to_owned()
+    };
+    let table: BTreeMap<String, String> = linko::table_settings(mode, card)
+        .into_iter()
+        .map(|(name, value)| (larp(&name), value))
+        .collect();
+    let own: BTreeMap<String, String> = extra
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (larp(name), value.trim().to_owned()))
+        .collect();
+    let mut values = serde_json::Map::new();
+    if let Some(rows) = list.get("items").and_then(Value::as_array) {
+        for row in rows {
+            let Some(key) = row.get("var").and_then(Value::as_str) else {
+                continue;
+            };
+            let env = row.get("env").and_then(Value::as_str);
+            let (value, from) = if let Some(value) = env.and_then(|env| own.get(env)) {
+                (value.clone(), "options")
+            } else if let Some(value) = env.and_then(|env| table.get(env)) {
+                (value.clone(), "build")
+            } else if let Some(value) = file.get(key) {
+                (value.clone(), "f1")
+            } else {
+                (String::new(), "default")
+            };
+            values.insert(key.to_owned(), json!({ "value": value, "from": from }));
+        }
+    }
+    list["values"] = Value::Object(values);
+    list
 }
 
 /// NVIDIA's shader heap: the last answer of `nv-profile --status`, and whether a change is being
@@ -435,5 +622,40 @@ mod tests {
         assert_eq!(Restart::parse("preload"), Some(Restart::Preload));
         assert_eq!(Restart::parse("clear"), Some(Restart::Clear));
         assert_eq!(Restart::parse("other"), None);
+    }
+
+    #[test]
+    fn a_larp_settings_file_is_changed_line_by_line() {
+        let text = concat!(
+            "; mine\r\n",
+            "[picture]\r\n",
+            "upscaler = dlss ; my note\r\n",
+            "\r\n",
+            "[untested]\r\n",
+            "lod_scale = 0.5\r\n"
+        );
+        assert_eq!(
+            ini_values(text).get("upscaler").map(String::as_str),
+            Some("dlss")
+        );
+        let changed = ini_with(text, "picture", "upscaler", Some("fsr"));
+        assert!(changed.contains("upscaler = fsr\r\n"), "{changed}");
+        assert!(changed.starts_with("; mine\r\n[picture]\r\n"), "{changed}");
+        let added = ini_with(text, "untested", "grass_lod", Some("0.75"));
+        assert!(
+            added.contains("lod_scale = 0.5\r\ngrass_lod = 0.75\r\n"),
+            "{added}"
+        );
+        let new_section = ini_with("", "picture", "exposure", Some("-0.5"));
+        assert_eq!(new_section, "[picture]\r\nexposure = -0.5\r\n");
+        let removed = ini_with(text, "untested", "lod_scale", None);
+        assert!(!removed.contains("lod_scale"), "{removed}");
+        assert!(removed.contains("[untested]"), "{removed}");
+        assert_eq!(
+            ini_without(text, &["upscaler", "lod_scale"])
+                .matches('=')
+                .count(),
+            0
+        );
     }
 }

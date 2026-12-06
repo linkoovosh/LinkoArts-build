@@ -267,6 +267,13 @@ pub(crate) fn menu_file() -> PathBuf {
     project_state(REPO).join("f1-menu.txt")
 }
 
+/// The settings file of a build on larp (0.30 and newer): its F10 menu keeps the title's and
+/// the layer's settings there, under the build's data folder (`<data>\7952987A\settings.ini`);
+/// the Mode tab reads and writes the same file.
+pub(crate) fn larp_settings_file() -> PathBuf {
+    project_data(REPO).join("7952987A").join("settings.ini")
+}
+
 /// What the F1 menu's file holds, told apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MenuChoices {
