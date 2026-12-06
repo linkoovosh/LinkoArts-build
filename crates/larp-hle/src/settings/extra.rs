@@ -386,6 +386,18 @@ pub(super) fn toggle_performance_preset(s: &mut State) {
 /// variables `larp run` set from the menu's file are left out, so the new
 /// run reads that file again. False if the new run could not be started.
 pub(super) fn restart() -> bool {
+    // LinkoArts: started by LinkoArts Launcher (VICTORY_MENU_RESTART_FILE, read as LARP_), the
+    // launcher starts the game again itself, with the settings it gives every start: the word
+    // `play` goes to its file and this run ends.
+    if let Some(file) = std::env::var_os("LARP_MENU_RESTART_FILE").filter(|f| !f.is_empty()) {
+        match std::fs::write(&file, "play") {
+            Ok(()) => {
+                println!("settings       menu: restarting through the launcher");
+                std::process::exit(0);
+            }
+            Err(e) => println!("settings       menu: the launcher's restart file not written ({e})"),
+        }
+    }
     let Ok(exe) = std::env::current_exe() else { return false };
     let mut cmd = std::process::Command::new(exe);
     cmd.args(std::env::args_os().skip(1));
