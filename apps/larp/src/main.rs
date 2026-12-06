@@ -153,6 +153,10 @@ enum Command {
         /// Extra executable names to include alongside `larp.exe`.
         #[arg(long = "exe", value_name = "EXE")]
         exes: Vec<String>,
+        /// Only print the status (what it does without --mb or --remove); LinkoArts Launcher
+        /// asks with it, as Darner's runner took it.
+        #[arg(long, hide = true)]
+        status: bool,
     },
 }
 
@@ -256,7 +260,7 @@ fn main() -> Result<()> {
         Command::Config => show_config(),
         Command::ZipLogs => ziplogs::run(),
         #[cfg(windows)]
-        Command::NvProfile { mb, remove, exes } => {
+        Command::NvProfile { mb, remove, exes, status: _ } => {
             let own = std::env::current_exe()
                 .ok()
                 .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()));
