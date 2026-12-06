@@ -408,6 +408,51 @@ fn plain(line: &str) -> String {
 /// The last lines of the project's job log that go in the diagnostic summary.
 const SUMMARY_LOG_LINES: usize = 60;
 
+/// How many lines of the job log the summary looks through for its key lines.
+pub(crate) const SUMMARY_LOOK_LINES: usize = 20_000;
+
+/// The most warning and error lines the key lines keep (the last ones).
+const SUMMARY_WARNINGS: usize = 12;
+
+/// A log line without the terminal's colour codes (`ESC [ ... m`).
+fn plain(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut chars = line.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            for c in chars.by_ref() {
+                if c.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// What a report needs from a long log, which its last lines seldom show: the runner's last
+/// memory, speed and frame-time lines, and its last warnings and errors (each line once).
+fn key_lines(log: &[String]) -> Vec<String> {
+    let last = |needle: &str| log.iter().rev().find(|l| l.contains(needle)).cloned();
+    let mut out: Vec<String> = [" memory now: ", " fps, ", "frame times: "]
+        .iter()
+        .filter_map(|n| last(n))
+        .collect();
+    let warnings: Vec<&String> = log
+        .iter()
+        .filter(|l| l.contains(" WARN ") || l.contains(" ERROR "))
+        .collect();
+    let start = warnings.len().saturating_sub(SUMMARY_WARNINGS);
+    for w in &warnings[start..] {
+        if !out.contains(w) {
+            out.push((*w).clone());
+        }
+    }
+    out
+}
+
 /// What the diagnostic summary is made of. Everything here is already known to the
 /// launcher; nothing is probed for the summary. The driver version and the OS build are
 /// not recorded anywhere yet, so the summary says so.
@@ -493,6 +538,12 @@ pub(crate) fn diagnostic_summary(f: &SummaryFacts) -> String {
     lines.push("OS build: not recorded".to_string());
     match &f.log_tail {
         Some(tail) => {
+            let tail: Vec<String> = tail.iter().map(|l| plain(l)).collect();
+            let key = key_lines(&tail);
+            if !key.is_empty() {
+                lines.push("Key lines (memory, speed, warnings):".to_string());
+                lines.extend(key.into_iter().map(|l| format!("  {l}")));
+            }
             let start = tail.len().saturating_sub(SUMMARY_LOG_LINES);
             lines.push(format!(
                 "Log (last {} lines of {}.log):",
@@ -759,6 +810,39 @@ mod tests {
         );
         assert!(text.contains("  VICTORY_A=1\n  VICTORY_B=2"), "{text}");
         assert!(text.ends_with("frame 1\n"));
+    }
+
+    #[test]
+    fn key_lines_come_from_the_whole_log_without_colour_codes() {
+        let mut log = vec![
+            "\u{1b}[2mT\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m darner_gpu::host: memory now: committed 12326 MB".to_string(),
+            "T  INFO darner_gpu::host: 21.8 fps, 45.9 ms/frame".to_string(),
+            "T  WARN darner_gpu::pipeline::refused: pipeline failures: 1".to_string(),
+        ];
+        log.extend((0..100).map(|i| format!("T  INFO darner_gpu::pipeline: first bind {i}")));
+        let text = diagnostic_summary(&SummaryFacts {
+            launcher_version: "0.4.4",
+            project: "LinkoArts build",
+            slug: "owner_build",
+            commit: None,
+            switches: "",
+            gpus: vec![],
+            ram_gb: Some(16.0),
+            log_tail: Some(log),
+            private: vec![],
+        });
+        let key = text
+            .split("Key lines")
+            .nth(1)
+            .expect("key lines")
+            .split("Log (last")
+            .next()
+            .unwrap();
+        assert!(key.contains("memory now: committed 12326 MB"), "{text}");
+        assert!(key.contains("21.8 fps, 45.9 ms/frame"), "{text}");
+        assert!(key.contains("WARN darner_gpu::pipeline::refused"), "{text}");
+        assert!(!text.contains('\u{1b}'), "{text}");
+        assert!(text.contains("Log (last 60 lines"), "{text}");
     }
 
     #[test]

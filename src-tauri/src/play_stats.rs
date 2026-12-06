@@ -283,7 +283,8 @@ impl Drop for Session {
 // Both plain and ANSI-colored tracing prefixes end in whitespace before the FPS value.
 fn renderer_fps(line: &str) -> Option<f64> {
     let (prefix, rest) = line.split_once(" fps, ")?;
-    if !prefix.contains("victory_gpu::host") {
+    // The runner's renderer line: `victory_gpu::host` before build 0.20, `darner_gpu::host` since.
+    if !prefix.contains("victory_gpu::host") && !prefix.contains("darner_gpu::host") {
         return None;
     }
     let (ms, _) = rest.split_once(" ms/frame")?;
@@ -409,6 +410,10 @@ mod tests {
     #[test]
     fn only_finite_renderer_measurements_count() {
         assert_eq!(renderer_fps("target 60 fps, 16.7 ms/frame"), None);
+        assert_eq!(
+            renderer_fps("\u{1b}[2mdarner_gpu::host\u{1b}[0m\u{1b}[2m:\u{1b}[0m 21.8 fps, 45.9 ms/frame (12.0 preparing)"),
+            Some(21.8)
+        );
         assert_eq!(renderer_fps("victory_gpu::host: NaN fps, 0 ms/frame"), None);
         assert_eq!(
             renderer_fps("victory_gpu::host: 20 fps, unknown ms/frame"),

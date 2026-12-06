@@ -297,10 +297,15 @@ fn parse_report(json: &str) -> Option<SystemInfo> {
         .iter()
         .filter_map(|a| Some((a["desc"].as_str()?.to_owned(), number(&a["bytes"])?)))
         .collect();
-    // The memory modules' total, else what Windows can use (a little less).
-    let ram = number(&v["installed"])
-        .filter(|b| *b > 0.0)
-        .or_else(|| number(&v["ram"]));
+    // The memory modules' total, else what Windows can use (a little less). A modules' total
+    // below what Windows uses means a module the firmware does not list (a player's PC: 8 GB of
+    // modules listed, 16 GB in use), so the larger of the two.
+    let installed = number(&v["installed"]).filter(|b| *b > 0.0);
+    let usable = number(&v["ram"]).filter(|b| *b > 0.0);
+    let ram = match (installed, usable) {
+        (Some(installed), Some(usable)) => Some(installed.max(usable)),
+        (installed, usable) => installed.or(usable),
+    };
     let cpu = v["cpu"]
         .as_str()
         .map(str::trim)
@@ -719,6 +724,9 @@ mod tests {
         );
         assert_eq!(info.gpus[1].vendor, Vendor::Intel);
         // One card comes as the item itself; no registry match leaves the memory unknown.
+        // Fewer modules listed than Windows uses: what Windows uses.
+        let unlisted = parse_report("{\"gpus\":\"NVIDIA GeForce RTX 3070\",\"adapters\":null,\"ram\":17079328768,\"installed\":8589934592,\"cpu\":\"\",\"cpu_cores\":0}").unwrap();
+        assert_eq!(unlisted.ram_gb, Some(16.0));
         let one = parse_report("\u{feff}{\"gpus\":\"AMD Radeon RX 6600\",\"adapters\":null,\"ram\":17179869184,\"installed\":0,\"cpu\":\"\",\"cpu_cores\":0}").unwrap();
         assert_eq!(
             one.gpus,

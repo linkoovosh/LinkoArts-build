@@ -435,7 +435,11 @@ impl App {
                     switches: &switches,
                     gpus: system.gpus.clone(),
                     ram_gb: system.ram_gb,
-                    log_tail: crate::job_log::read_tail(&workspace(), &slug(&p.repo), 200),
+                    log_tail: crate::job_log::read_tail(
+                        &workspace(),
+                        &slug(&p.repo),
+                        crate::report::SUMMARY_LOOK_LINES,
+                    ),
                     private: self.private_text(),
                 });
                 serde_json::to_value(text).map_err(|error| error.to_string())?
