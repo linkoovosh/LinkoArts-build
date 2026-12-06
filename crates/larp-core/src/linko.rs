@@ -36,6 +36,11 @@ pub fn our_names() {
             }
         }
     }
+    // The launcher asks for the menu's language by Darner's name for it.
+    if let Some((_, value)) = found.iter().find(|(n, _)| n == "LARP_MENU_LANGUAGE") {
+        let value = value.clone();
+        found.push(("LARP_LANGUAGE".to_owned(), value));
+    }
     for (name, value) in found {
         if std::env::var_os(&name).is_none() {
             // SAFETY: called before any other thread is started.

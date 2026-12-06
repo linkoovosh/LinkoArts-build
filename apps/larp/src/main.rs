@@ -44,6 +44,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// LinkoArts: the settings of the file and the F10 menu as JSON (labels in the chosen
+    /// language), for LinkoArts Launcher's Mode tab.
+    MenuItems,
     /// Summarise one PE image: headers, sections, imports, TLS, build id.
     Inspect {
         file: PathBuf,
@@ -197,6 +200,10 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     larp_core::i18n::initialize(cli.lang.as_deref());
     match cli.command {
+        Command::MenuItems => {
+            println!("{}", larp_hle::settings::items_json());
+            Ok(())
+        }
         Command::Inspect {
             file,
             imports,

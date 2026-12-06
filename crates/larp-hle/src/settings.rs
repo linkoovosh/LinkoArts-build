@@ -405,6 +405,69 @@ fn display_choice(target: Target, text: &str) -> String {
     key.map_or_else(|| text.to_owned(), |k| larp_core::i18n::text(k).to_owned())
 }
 
+/// LinkoArts: every option of the file and the menu as JSON, for LinkoArts Launcher's Mode tab
+/// (`LinkoArts-VI.exe menu-items`, in the language `larp_core::i18n` has chosen): each row's
+/// key in `settings.ini` and its section, the page, label, the values the file takes (the first,
+/// empty, leaves the default), what it does and when it takes effect. The launcher reads and
+/// writes the same `settings.ini` the F10 menu does.
+pub fn items_json() -> String {
+    fn text(s: &str) -> String {
+        let mut out = String::with_capacity(s.len() + 2);
+        out.push('"');
+        for c in s.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\n' => out.push_str("\\n"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+        out
+    }
+    let tr = |key: &str| larp_core::i18n::text(key).to_owned();
+    let mut rows = Vec::new();
+    for s in SETTINGS {
+        let page = file::section(s.page);
+        let default = match s.target.layer_default() {
+            Some(ours) => format!("{} ({})", tr("menu.value.default"), display_choice(s.target, ours)),
+            None => tr("look.default.title_name"),
+        };
+        let mut values = vec![format!("{{\"value\":\"\",\"label\":{}}}", text(&default))];
+        for c in s.choices {
+            values.push(format!("{{\"value\":{},\"label\":{}}}", text(c.text), text(&display_choice(s.target, c.text))));
+        }
+        let when = match s.when {
+            When::Now => tr("menu.effect.now"),
+            When::Reset => tr("menu.effect.reset"),
+            When::Start(_) => tr("status.taken_next_start"),
+        };
+        let about = {
+            let key = format!("setting.{}.about", s.key);
+            larp_core::i18n::lookup(&key).map_or_else(|| s.about.to_owned(), str::to_owned)
+        };
+        let label = {
+            let key = format!("setting.{}.label", s.key);
+            larp_core::i18n::lookup(&key).map_or_else(|| s.label.to_owned(), str::to_owned)
+        };
+        rows.push(format!(
+            "{{\"var\":{},\"section\":{},\"page\":{},\"page_label\":{},\"label\":{},\"live\":{},\"values\":[{}],\"help\":[{},{}],\"env\":{}}}",
+            text(s.key),
+            text(page),
+            text(page),
+            text(&tr(&format!("menu.page.{page}"))),
+            text(&label),
+            !matches!(s.when, When::Start(_)),
+            values.join(","),
+            text(&about),
+            text(&when),
+            s.env.map_or_else(|| "null".to_owned(), text),
+        ));
+    }
+    format!("{{\"format\":\"larp-ini\",\"items\":[{}]}}", rows.join(","))
+}
+
 /// How one of the layer's own options stands, where it can say: a line
 /// for the menu, empty with nothing to say.
 fn ours_status(target: Target) -> String {
