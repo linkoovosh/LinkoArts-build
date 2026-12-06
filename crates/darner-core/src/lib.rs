@@ -10,6 +10,7 @@
 
 pub mod config;
 pub mod folders;
+pub mod game_settings;
 pub mod i18n;
 pub mod logging;
 pub mod pad;

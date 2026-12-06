@@ -985,6 +985,8 @@ pub fn run(
     darner_hle::runtime::use_console_timers();
     // SAFETY: the title image is mapped and bound, and no title thread runs yet.
     unsafe { darner_hle::mousehook::install(image.base()) };
+    // SAFETY: as above. The F1 menu's GAME GRAPHICS page reaches the title's own settings.
+    unsafe { darner_hle::gfxsettings::install(image.base()) };
     #[cfg(feature = "diagnostics")]
     diagnostics(&image, &cfg);
     // In every build, so a release run can be timed on the game clock.

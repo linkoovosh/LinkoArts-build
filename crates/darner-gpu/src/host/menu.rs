@@ -295,6 +295,7 @@ fn page_of(var: &str) -> &'static str {
         FRAMEGEN | "DARNER_MENU_FG_TYPE" | "DARNER_MOVIE_GATE" | MFG | FORCE_MFG => "framegen",
         "DARNER_ADVISOR" | "DARNER_FPS_LINE" | HUD_SIDE | "DARNER_FULLSCREEN" | "DARNER_HDR" | LANGUAGE | "DARNER_SKIP_BINK" => "display",
         v if v == "DARNER_PANEL" || v.starts_with("DARNER_PANEL_") => "stats",
+        v if v.starts_with("DARNER_GFX_") => "gamegfx",
         "DARNER_CONTROLS" | "DARNER_MOUSE_CAPTURE" | "DARNER_MNK" | BINDS | "DARNER_VEHICLE_AUTO_CENTER"
         | "DARNER_IME_ENGLISH" | "DARNER_KEY_STICK_MENU" => "controls",
         HOME_ROW | CACHE_ROW | PRELOAD_JOBS => "tools",
@@ -591,12 +592,14 @@ const EFFECT: &[(&str, &str)] = &[("", "menu.value.on"), ("1", "menu.value.off")
 
 /// The first value of each is what the launcher starts with.
 #[rustfmt::skip]
+use darner_core::game_settings::GAME_SETTINGS as GFX;
+
 const ITEMS: &[Item] = &[
     // At the very top: a preset sets the rows it names (`PRESETS`); a row changed by hand
     // after that makes it CUSTOM.
     Item { var: PRESET, label: "menu.setting.presets", values: &[("custom", "menu.option.presets.custom"), ("ultra", "menu.option.presets.ultra"), ("low", "menu.option.presets.low"), ("medium", "menu.option.presets.medium"), ("high", "menu.option.presets.high"), ("veryhigh", "menu.option.presets.veryhigh"), ("max", "menu.option.presets.max")], live: false },
     // Which rows are shown under it (`page_of`).
-    Item { var: PAGE, label: "menu.setting.page", values: &[("picture", "menu.page.picture"), ("effects", "menu.page.effects"), ("lighting", "menu.page.lighting"), ("memory", "menu.page.memory"), ("framegen", "menu.page.framegen"), ("display", "menu.page.display"), ("stats", "menu.page.stats"), ("controls", "menu.page.controls"), ("tools", "menu.page.tools"), ("advanced", "menu.page.advanced")], live: false },
+    Item { var: PAGE, label: "menu.setting.page", values: &[("picture", "menu.page.picture"), ("gamegfx", "menu.page.gamegfx"), ("effects", "menu.page.effects"), ("lighting", "menu.page.lighting"), ("memory", "menu.page.memory"), ("framegen", "menu.page.framegen"), ("display", "menu.page.display"), ("stats", "menu.page.stats"), ("controls", "menu.page.controls"), ("tools", "menu.page.tools"), ("advanced", "menu.page.advanced")], live: false },
     // The size the game draws at: the Series X sizes, or in their place the Series S ones.
     Item { var: X_RES, label: "menu.setting.resolution", values: &[("1440", "2560X1440"), ("1080to1440", "menu.option.series_x_resolution.1080to1440"), ("4k", "3840X2160")], live: false },
     Item { var: S_RES, label: "menu.setting.resolution", values: &[("720", "menu.option.series_s_resolution.720"), ("626", "1113X626"), ("540", "960X540"), ("360", "menu.option.series_s_resolution.360")], live: false },
@@ -707,6 +710,39 @@ const ITEMS: &[Item] = &[
     // TOOLS: where our files are kept (`folder_choices`).
     Item { var: HOME_ROW, label: "menu.setting.data_folder", values: &[("", "menu.option.data_folder.default")], live: false },
     Item { var: CACHE_ROW, label: "menu.setting.shader_cache_folder", values: &[("", "menu.option.shader_cache_folder.default")], live: false },
+    // The title's own graphics settings, changed while it runs (darner_core::game_settings,
+    // darner_hle::gfxsettings): the GAME GRAPHICS page.
+    Item { var: GFX[0].var, label: GFX[0].label, values: GFX[0].values, live: true },
+    Item { var: GFX[1].var, label: GFX[1].label, values: GFX[1].values, live: true },
+    Item { var: GFX[2].var, label: GFX[2].label, values: GFX[2].values, live: true },
+    Item { var: GFX[3].var, label: GFX[3].label, values: GFX[3].values, live: true },
+    Item { var: GFX[4].var, label: GFX[4].label, values: GFX[4].values, live: true },
+    Item { var: GFX[5].var, label: GFX[5].label, values: GFX[5].values, live: true },
+    Item { var: GFX[6].var, label: GFX[6].label, values: GFX[6].values, live: true },
+    Item { var: GFX[7].var, label: GFX[7].label, values: GFX[7].values, live: true },
+    Item { var: GFX[8].var, label: GFX[8].label, values: GFX[8].values, live: true },
+    Item { var: GFX[9].var, label: GFX[9].label, values: GFX[9].values, live: true },
+    Item { var: GFX[10].var, label: GFX[10].label, values: GFX[10].values, live: true },
+    Item { var: GFX[11].var, label: GFX[11].label, values: GFX[11].values, live: true },
+    Item { var: GFX[12].var, label: GFX[12].label, values: GFX[12].values, live: true },
+    Item { var: GFX[13].var, label: GFX[13].label, values: GFX[13].values, live: true },
+    Item { var: GFX[14].var, label: GFX[14].label, values: GFX[14].values, live: true },
+    Item { var: GFX[15].var, label: GFX[15].label, values: GFX[15].values, live: true },
+    Item { var: GFX[16].var, label: GFX[16].label, values: GFX[16].values, live: true },
+    Item { var: GFX[17].var, label: GFX[17].label, values: GFX[17].values, live: true },
+    Item { var: GFX[18].var, label: GFX[18].label, values: GFX[18].values, live: true },
+    Item { var: GFX[19].var, label: GFX[19].label, values: GFX[19].values, live: true },
+    Item { var: GFX[20].var, label: GFX[20].label, values: GFX[20].values, live: true },
+    Item { var: GFX[21].var, label: GFX[21].label, values: GFX[21].values, live: true },
+    Item { var: GFX[22].var, label: GFX[22].label, values: GFX[22].values, live: true },
+    Item { var: GFX[23].var, label: GFX[23].label, values: GFX[23].values, live: true },
+    Item { var: GFX[24].var, label: GFX[24].label, values: GFX[24].values, live: true },
+    Item { var: GFX[25].var, label: GFX[25].label, values: GFX[25].values, live: true },
+    Item { var: GFX[26].var, label: GFX[26].label, values: GFX[26].values, live: true },
+    Item { var: GFX[27].var, label: GFX[27].label, values: GFX[27].values, live: true },
+    Item { var: GFX[28].var, label: GFX[28].label, values: GFX[28].values, live: true },
+    Item { var: GFX[29].var, label: GFX[29].label, values: GFX[29].values, live: true },
+    Item { var: GFX[30].var, label: GFX[30].label, values: GFX[30].values, live: true },
 ];
 /// What the HDR row says about this display, and in which colour; none when
 /// Windows did not say (the row's own lines then).
@@ -1201,6 +1237,17 @@ fn about_item(var: &str) -> [&'static str; 3] {
             "menu.setting.sharpener.help.2",
             "menu.setting.sharpener.help.3",
         ],
+        v if v.starts_with("DARNER_GFX_") => match darner_core::game_settings::find(v) {
+            Some(s) => [
+                s.help,
+                match s.when {
+                    darner_core::game_settings::When::Now => "menu.setting.gfx.when_now",
+                    darner_core::game_settings::When::Reset => "menu.setting.gfx.when_reset",
+                },
+                "menu.setting.gfx.untested",
+            ],
+            None => [""; 3],
+        },
         _ => [""; 3],
     }
 }
@@ -1973,8 +2020,9 @@ const BUTTONS_TOP: f32 = 548.0;
 const BUTTON_H: f32 = 36.0;
 const ABOUT_LEFT: f32 = 800.0;
 /// The tabs: one for each page of the PAGE row, in its order.
-const TABS: [&str; 10] = [
+const TABS: [&str; 11] = [
     "menu.tab.picture",
+    "menu.tab.gamegfx",
     "menu.tab.effects",
     "menu.tab.lighting",
     "menu.tab.memory",
@@ -3421,6 +3469,8 @@ impl Menu {
             SHARPEN => crate::sharpen::set(value),
             SHARPENER => crate::sharpen::set_sharpener(value),
             MIP_BIAS => crate::mip_bias::set(value),
+            // The title takes it at its settings manager's next update (darner_hle::gfxsettings).
+            v if v.starts_with("DARNER_GFX_") => darner_core::game_settings::changed(),
             _ => {}
         }
     }
