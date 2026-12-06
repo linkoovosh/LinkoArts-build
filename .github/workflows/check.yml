@@ -1,0 +1,29 @@
+name: Check base
+
+# One test on Darner's own tree as it is (no LinkoArts changes): whether it fails on GitHub's
+# machines too. Nothing is built for players.
+
+on:
+  push:
+    branches: [darner-check]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - name: The watch tests of the GPU layer, three times
+        shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($i in 1..3) {
+            cargo test --locked -p darner-gpu --lib watch::tests::streamed_texture_written_through_an_alias_reaches_a_full_queue -- --exact
+            if ($LASTEXITCODE) { $failed++ }
+          }
+          "failed $failed of 3"
+          Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "streamed_texture...: failed $failed of 3"
