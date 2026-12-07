@@ -1,5 +1,27 @@
 **English** · [Русский ниже](#русский)
 
+> **0.33 updates the base to larp main after v1.2.3** (64 changes since 0.32), with LinkoArts' own changes on top.
+> A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
+> Launcher's Changes tab goes back to 0.32.
+
+### New in 0.33 (from larp main, 64 changes)
+
+- **Faster:** shader translation about 27–34% less work, quicker pipeline preparation (warm manifest, cached root
+  signatures), a faster present path, fewer redundant GPU calls, the mimalloc allocator. Frame rate in the world not
+  measured.
+- **Fixed:** input stuck after closing F10 with a key held or a drifting stick; async-call and GPU-wait races; a memory
+  error in big blocks; loader guards; zip-logs keeps both of two same-named logs; the logged fps line covers the whole
+  interval.
+- **DualSense and DualShock 4 touchpad**, and DualSense adaptive trigger strength in F10.
+- **Classic PC is the default keyboard layout** (Shift runs, Space jumps, Ctrl crouches, F or E gets in and interacts,
+  T is the phone, W and S drive). Modern PC, the layout of 0.30–0.32, is one pick away in F10 → Controls or in
+  LinkoArts Launcher 0.5.0, which also keeps the layout through updates.
+- Opt-in pipeline prewarms: `LARP_QUAD_PREWARM`, `LARP_KEEP_WORLD_LOAD`.
+- Left out: larp's own project service (CI checks for pull requests, the PR grouper, governance documents).
+- **Not checked yet:** all of it in a real game on our PC, speed.
+
+### Earlier, in 0.32
+
 > **0.32: button prompts that follow what you play with.** Same base as 0.31 (larp v1.2.3). A test build: **not
 > started by us before the release.** If it runs worse for you, LinkoArts Launcher's Changes tab goes back to 0.31.
 
@@ -38,6 +60,28 @@
 ---
 
 ## Русский
+
+> **0.33 — основа обновлена до larp main после v1.2.3** (64 правки после 0.32), правки LinkoArts сверху. Тестовая
+> сборка: **до выпуска мы её не запускали, скорость не замерена.** Если у вас хуже, на вкладке «Изменения» LinkoArts
+> Launcher можно вернуться на 0.32.
+
+### Что нового в 0.33 (из larp main, 64 правки)
+
+- **Быстрее:** перевод шейдеров примерно на 27–34% меньше работы, быстрее подготовка конвейеров (тёплый манифест,
+  кэш корневых сигнатур), быстрее вывод кадра, меньше лишних вызовов видеокарты, распределитель памяти mimalloc.
+  Кадры в мире не замерены.
+- **Исправлено:** залипание управления после закрытия F10 с зажатой клавишей или дрейфом стика; гонки в асинхронных
+  вызовах и ожидании видеокарты; ошибка памяти в больших блоках; защита загрузчика; zip-logs не теряет одноимённые
+  логи; строка fps в логе — за весь промежуток.
+- **Тачпад DualSense и DualShock 4** и сила адаптивных курков DualSense в F10.
+- **Раскладка Classic PC по умолчанию** (Shift — бег, пробел — прыжок, Ctrl — присесть, F или E — машина
+  и взаимодействие, T — телефон, W и S — газ и тормоз). Прежняя Modern PC выбирается в F10 → «Управление» или
+  в LinkoArts Launcher 0.5.0, который к тому же сохраняет раскладку при обновлениях.
+- Прогревы конвейеров по желанию: `LARP_QUAD_PREWARM`, `LARP_KEEP_WORLD_LOAD`.
+- Не взято: служебное самого larp (проверки CI для PR, группировщик PR, правила проекта).
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость.
+
+### Раньше, в 0.32
 
 > **0.32: подсказки кнопок по тому, чем вы играете.** Основа та же, что в 0.31 (larp v1.2.3). Тестовая сборка: **до
 > выпуска мы её не запускали.** Если у вас хуже, на вкладке «Изменения» LinkoArts Launcher можно вернуться на 0.31.
