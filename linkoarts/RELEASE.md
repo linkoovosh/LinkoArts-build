@@ -1,54 +1,51 @@
 **English** · [Русский ниже](#русский)
 
-> **0.30 moves LinkoArts build onto larp** (CNF build, Community Enhanced Fork, github.com/gamingwithhomie/larp),
-> with LinkoArts' own changes on top. A test build: **not started by us before the release, speed not measured.**
-> If it runs worse for you, LinkoArts Launcher's Changes tab goes back to 0.22.1.
+> **0.31 updates the base to larp v1.2.3** (CNF build, Community Enhanced Fork, now github.com/larpcity/larp,
+> main after v1.2.3), with LinkoArts' own changes on top as in 0.30. A test build: **not started by us before the
+> release, speed not measured.** If it runs worse for you, LinkoArts Launcher's Changes tab goes back to 0.30 or 0.22.1.
 
-### New in 0.30
+### New in 0.31 (from larp v1.2.0 – v1.2.3, 158 changes)
 
-- **larp as the base:** its F10 menu with about 70 of the game's own graphics settings changed while playing
-  (object, grass and texture distances, shadows, reflections, water, particles, trees, cars), texture detail
-  for cards whose memory fills, DLSS / FSR / larp's own frame generation (MVFG), the built-in MFG unlocker for
-  RTX 40 and 50 (F10 → MFG Unlocker), keyboard and mouse with key prompts, keyboard driving, DualSense, first-person
-  view (F7), `nv-profile`, `zip-logs`, and larp's fixes (a host RAM leak, 5-second stutters, audio).
-- **larp's replacement shaders** are in the package (`runner\shader-replace`) as larp publishes them.
-- **LinkoArts on top:** the window says LinkoArts and the build's number; **Russian** for the F10 menu, the panels and
-  the advisor (by Windows' language, or F10 → Language); LinkoArts Launcher starts it as before (its switch names are
-  read by larp), its Mode tab shows and changes the F10 settings in the same `settings.ini`, F10's Restart game goes
-  through the launcher, and the launcher's NVIDIA shader heap button works.
-- **RTX 20 and 30:** LinkoArts Launcher 0.4.5 can load an external MFG Unlocker DLL you choose in Settings (never
-  downloaded by the launcher or shipped here).
-- **The first start compiles the shaders anew** and holds the menu until it is done (a bar at the top); later
-  starts are quicker. Saves are the same folder as before.
-- **Not checked yet:** everything above in a real game on our PC, speed, AMD and Intel (no FSR library in the
-  package yet), Windows 10.
+- **Square shadows and dark patches after a restart on NVIDIA fixed** (larp fixes the order of the game's static
+  samplers). Square reflections on NVIDIA fixed too.
+- **One-time partial rebuild:** the first start after 0.30 rebuilds the pipelines that use static samplers once
+  (larp measured ~31 min on an RTX 3070 Ti, ~10 min on an RTX 5090 Laptop; later starts as quick as before).
+- **Shader translation about 40% faster**, fewer multi-second freezes (`quad_mask`), DirectStorage stall fixed,
+  many GPU-side speedups, crash fixes (async calls, descriptor slots, heap caches), safer audio decoding.
+- **larp's own Russian translation** (by the larp community) for the F10 menu, the F9 overlay, the pipeline banner
+  and the advisor replaces ours; the F10 title still says LinkoArts.
+- Map zoom with the mouse wheel (`LARP_MAP_MOUSE=wheel`), Alt+Enter remembered, the cursor hidden in gamepad-only
+  mode, DualShock 4 light bar, live DualSense light bar and haptics in F10, F9's 1% lows agree.
+- Everything LinkoArts added in 0.30 stays: the window's name and number, LinkoArts Launcher's switches and Mode tab,
+  F10 Restart through the launcher, MFG Unlocker for RTX 20/30 from the launcher.
+- **Not checked yet:** all of it in a real game on our PC, speed, AMD and Intel (no FSR library in the package yet),
+  Windows 10.
 
 ---
 
 ## Русский
 
-> **0.30 — LinkoArts build на основе larp** (CNF build, Community Enhanced Fork, github.com/gamingwithhomie/larp)
-> с правками LinkoArts сверху. Тестовая сборка: **до выпуска мы её не запускали, скорость не замерена.**
-> Если у вас хуже, на вкладке «Изменения» LinkoArts Launcher можно вернуться на 0.22.1.
+> **0.31 — основа обновлена до larp v1.2.3** (CNF build, Community Enhanced Fork, теперь github.com/larpcity/larp,
+> main после v1.2.3), правки LinkoArts сверху те же, что в 0.30. Тестовая сборка: **до выпуска мы её не запускали,
+> скорость не замерена.** Если у вас хуже, на вкладке «Изменения» LinkoArts Launcher можно вернуться на 0.30 или 0.22.1.
 
-### Что нового в 0.30
+### Что нового в 0.31 (из larp v1.2.0 – v1.2.3, 158 правок)
 
-- **Основа — larp:** меню F10 примерно с 70 настройками графики самой игры, которые меняются прямо во время игры
-  (дальность объектов, травы и текстур, тени, отражения, вода, частицы, деревья, машины), детализация текстур для
-  карт, у которых кончается видеопамять, DLSS / FSR / собственная генерация кадров larp (MVFG), встроенный MFG
-  unlocker для RTX 40 и 50 (F10 → MFG Unlocker), клавиатура и мышь с подсказками клавиш, вождение с клавиатуры,
-  DualSense, вид от первого лица (F7), `nv-profile`, `zip-logs` и исправления larp (утечка оперативной памяти,
-  рывки раз в 5 секунд, звук).
-- **Заменённые шейдеры larp** лежат в архиве (`runner\shader-replace`) в том виде, в каком их публикует larp.
-- **Сверху LinkoArts:** в заголовке окна LinkoArts и номер билда; **русский язык** меню F10, панелей и советчика
-  (по языку Windows или F10 → Язык); LinkoArts Launcher запускает билд как раньше (larp понимает его переключатели),
-  вкладка «Режим» показывает и меняет настройки F10 в том же `settings.ini`, кнопка F10 «Перезапустить игру»
-  работает через лаунчер, кнопка кучи шейдеров NVIDIA в лаунчере работает.
-- **RTX 20 и 30:** LinkoArts Launcher 0.4.5 подключает внешнюю DLL MFG Unlocker, которую вы выбираете в настройках
-  (лаунчер её не скачивает, в архиве её нет).
-- **Первый запуск заново собирает шейдеры** и держит меню, пока сборка не закончится (полоса вверху экрана);
-  следующие запуски быстрее. Сохранения — в той же папке, что и раньше.
-- **Ещё не проверено:** всё перечисленное в настоящей игре на нашем ПК, скорость, AMD и Intel (библиотеки FSR в
-  архиве пока нет), Windows 10.
+- **Исправлены квадратные тени и тёмные пятна после перезапуска на NVIDIA** (larp задаёт порядок статических
+  сэмплеров игры). Исправлены и квадраты в отражениях на NVIDIA.
+- **Один раз частичная пересборка:** первый запуск после 0.30 один раз заново собирает конвейеры со статическими
+  сэмплерами (у авторов larp около 31 минуты на RTX 3070 Ti и около 10 минут на RTX 5090 Laptop; дальше запуски
+  такие же быстрые, как раньше). Не закрывайте игру, пока идёт полоса вверху.
+- **Перевод шейдеров примерно на 40% быстрее**, меньше многосекундных зависаний, исправлен застой DirectStorage,
+  много ускорений на стороне видеокарты, исправления вылетов (асинхронные вызовы, слоты дескрипторов, кэши куч),
+  безопаснее декодирование звука.
+- **Русский перевод самого larp** (от сообщества larp) для меню F10, панели F9, полосы сборки конвейеров и советчика
+  заменил наш; в заголовке F10 по-прежнему LinkoArts.
+- Зум карты колесом мыши (`LARP_MAP_MOUSE=wheel`), Alt+Enter запоминается, курсор скрыт в режиме только геймпада,
+  подсветка DualShock 4, подсветка и вибрация DualSense в F10, «1% low» в панелях F9 совпадают.
+- Всё, что LinkoArts добавил в 0.30, осталось: имя и номер в заголовке окна, переключатели и вкладка «Режим»
+  LinkoArts Launcher, перезапуск из F10 через лаунчер, MFG Unlocker для RTX 20/30 из лаунчера.
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость, AMD и Intel (библиотеки FSR в архиве
+  пока нет), Windows 10.
 
 Архив без файлов игры и NVIDIA. Раннер собран GitHub Actions из исходников этого репозитория по тегу.

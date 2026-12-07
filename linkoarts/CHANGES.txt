@@ -1,13 +1,20 @@
-﻿LinkoArts build 0.30 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
+﻿LinkoArts build 0.31 (тестовый) - ИСХОДНИКИ РАННЕРА (runner\LinkoArts-VI.exe)
 =======================================================================
 Лицензия: GPL-3.0-or-later (файл LICENSE в корне пакета). Игры и файлов NVIDIA здесь нет.
 
-Основа:   larp (CNF build), Community Enhanced Fork - https://github.com/gamingwithhomie/larp,
-          коммит ed3d31d0a9971c0b06fc901f6d09ece6ad990ab6 (main от 06.12.2026). larp - модифицированный VIctory (Marvisak) с
-          правками из Darner и сообщества; исходный larp CNF - коммит 1c2a608.
-Здесь:    https://github.com/linkoovosh/LinkoArts-build, ветка larp и тег v0.30 - основа вместе с
+Основа:   larp (CNF build), Community Enhanced Fork - https://github.com/larpcity/larp (раньше
+          github.com/gamingwithhomie/larp), коммит 32fbe2337b0f6b6f961e564202185f309fe9b5b8 (main от 07.12.2026,
+          после v1.2.3). larp - модифицированный VIctory (Marvisak) с правками из Darner и сообщества;
+          исходный larp CNF - коммит 1c2a608.
+Здесь:    https://github.com/linkoovosh/LinkoArts-build, ветка larp и тег v0.31 - основа вместе с
           местными правками. Снимок исходников - sources\LinkoArts-build-<коммит>.zip.
-Правки отдельно от основы: git diff ed3d31d0a v0.30
+Правки отдельно от основы: git diff 32fbe2337 v0.31
+
+БИЛД 0.31 - основа обновлена до larp v1.2.3 (158 правок после 0.30): исправлены квадратные тени
+и тёмные пятна после перезапуска на NVIDIA, квадраты в отражениях, перевод шейдеров быстрее
+примерно на 40%, меньше многосекундных зависаний и рывков, исправления вылетов, русский перевод
+larp от сообщества (меню F10, панель F9, полоса сборки конвейеров, советчик), зум карты колесом
+мыши (LARP_MAP_MOUSE=wheel), Alt+Enter запоминается, курсор скрыт в режиме геймпада.
 
 БИЛД 0.30 - первый LinkoArts build на larp вместо Darner. Всё из larp: меню F10 с настройками
 графики самой игры, которые меняются на ходу; генерация кадров DLSS/FSR/MVFG и встроенный MFG

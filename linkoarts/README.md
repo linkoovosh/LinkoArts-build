@@ -1,7 +1,7 @@
-﻿# LinkoArts build 0.30 (на larp)
+﻿# LinkoArts build 0.31 (на larp v1.2.3)
 
 Тестовый билд для видеокарт с 8 ГБ. Основа — larp (CNF build, Community Enhanced Fork,
-github.com/gamingwithhomie/larp), сверху правки LinkoArts. Нужна ваша собственная копия игры.
+github.com/larpcity/larp), сверху правки LinkoArts. Нужна ваша собственная копия игры.
 
 Проще всего — через LinkoArts Launcher: он сам скачает билд и файлы NVIDIA и запустит игру.
 
