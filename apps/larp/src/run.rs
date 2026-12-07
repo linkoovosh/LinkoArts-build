@@ -145,28 +145,37 @@ pub fn run(
     //   LARP_PROMPTS=playstation|ps|dualsense: force PlayStation prompts
     //   LARP_PROMPTS=keys|keycaps|keyboard|kb: force PC keyboard key-cap prompts
     //   LARP_PROMPTS=xbox: keep stock Xbox prompts
+    //   LARP_PROMPTS=live: follow the device used last (key caps after the
+    //     keyboard or mouse, the pad's own after a pad), in each screen loaded
+    //     after the change
     {
-        let style = match prompts_asked(std::env::var_os("LARP_PROMPTS").as_deref()) {
-            PromptsAsked::Auto => auto_prompt_style(),
+        use larp_game::prompts::Style;
+        use larp_game::prompts::hook::{Live, Prompts};
+        use larp_hle::modules::gameinput;
+        let prompts = match prompts_asked(std::env::var_os("LARP_PROMPTS").as_deref()) {
+            PromptsAsked::Auto => auto_prompt_style().map(Prompts::Fixed),
             PromptsAsked::Xbox => None,
-            PromptsAsked::Forced(style) => Some(style),
+            PromptsAsked::Forced(style) => Some(Prompts::Fixed(style)),
+            PromptsAsked::Live => Some(Prompts::Live(Live {
+                pad_used_last: gameinput::pad_used_last,
+                playstation: gameinput::playstation_pad_present_lately,
+                pad_at_start: gameinput::mouse::controls_mode() != gameinput::mouse::ControlsMode::Mnk
+                    && (gameinput::playstation_pad_present() || gameinput::xinput_pad_present()),
+            })),
         };
-        if let Some(style) = style {
-            let label = match style {
-                larp_game::prompts::Style::PlayStation => "PlayStation symbols",
-                larp_game::prompts::Style::KeyCaps => "Keyboard key caps",
+        if let Some(prompts) = prompts {
+            let (label, keys) = match prompts {
+                Prompts::Fixed(Style::PlayStation) => ("PlayStation symbols", false),
+                Prompts::Fixed(Style::KeyCaps) => ("Keyboard key caps", true),
+                Prompts::Live(_) => ("Following the device used last", true),
             };
             
-            if style == larp_game::prompts::Style::KeyCaps
-                && larp_hle::modules::gameinput::mouse::mnk_enabled()
-            {
-                larp_game::prompts::use_bound_keys(
-                    larp_hle::modules::gameinput::mouse::bound_keys(),
-                );
+            if keys && gameinput::mouse::mnk_enabled() {
+                larp_game::prompts::use_bound_keys(gameinput::mouse::bound_keys());
             }
             
             if let Some(b) = build {
-                match unsafe { larp_game::prompts::hook::install(&image, b.key_prompts, style) } {
+                match unsafe { larp_game::prompts::hook::install(&image, b.key_prompts, prompts) } {
                     Ok(()) => println!("prompts        {label}: hook placed"),
                     Err(refused) => println!("prompts        {label}: {refused}"),
                 }
@@ -604,6 +613,8 @@ enum PromptsAsked {
     Xbox,
     /// `playstation` (`ps`, `dualsense`) or `keys` (`keycaps`, `keyboard`, `kb`).
     Forced(larp_game::prompts::Style),
+    /// `live` (`follow`): the style of the device used last.
+    Live,
 }
 
 /// `LARP_PROMPTS`, as [`larp_core::switch::word`] reads it.
@@ -619,11 +630,14 @@ fn prompts_asked(value: Option<&std::ffi::OsStr>) -> PromptsAsked {
         "keyboard",
         "kb",
         "xbox",
+        "live",
+        "follow",
     ];
     match larp_core::switch::word_in("LARP_PROMPTS", value, &words) {
         Some("xbox") => PromptsAsked::Xbox,
         Some("playstation" | "ps" | "dualsense") => PromptsAsked::Forced(Style::PlayStation),
         Some("keys" | "keycaps" | "keyboard" | "kb") => PromptsAsked::Forced(Style::KeyCaps),
+        Some("live" | "follow") => PromptsAsked::Live,
         _ => PromptsAsked::Auto,
     }
 }
@@ -689,6 +703,8 @@ mod prompt_style_tests {
         assert_eq!(prompts_asked(None), PromptsAsked::Auto, "unset");
         assert_eq!(asked("auto"), PromptsAsked::Auto);
         assert_eq!(asked("xbox"), PromptsAsked::Xbox);
+        assert_eq!(asked("live"), PromptsAsked::Live);
+        assert_eq!(asked("Follow"), PromptsAsked::Live);
         for v in ["playstation", "ps", "dualsense", " PS "] {
             assert_eq!(asked(v), PromptsAsked::Forced(Style::PlayStation), "{v:?}");
         }
@@ -760,6 +776,7 @@ pub fn menu_choices(exe: &Path, stream: Option<u64>, card: Option<u64>) -> (Opti
             _ => None,
         }),
         ("prompts", "LARP_PROMPTS", |v| match v {
+            "live" => Some("live"),
             "xbox" => Some("xbox"),
             "playstation" => Some("playstation"),
             "keys" => Some("keys"),

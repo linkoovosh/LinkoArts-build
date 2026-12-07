@@ -2323,6 +2323,10 @@ pub fn handle_window_message(
                         if m.lLastX != 0 || m.lLastY != 0 {
                             crate::vehicle::note_mouse_motion();
                         }
+                        // A move of a few counts, not a bump of the desk: the mouse is in use.
+                        if m.lLastX.unsigned_abs() + m.lLastY.unsigned_abs() >= 3 {
+                            super::note_keys_used();
+                        }
                         // The direct camera's share (LARP_MOUSE_CAMERA=direct; nothing otherwise).
                         if !RIGHT_STICK_MOUSE_ACTIVE.load(Ordering::Relaxed) {
                             crate::mousehook::add_motion(m.lLastX, m.lLastY);

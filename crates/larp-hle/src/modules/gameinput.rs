@@ -15,7 +15,7 @@ use std::collections::VecDeque;
 use std::ffi::c_void;
 use std::ops::Deref;
 use std::ptr::NonNull;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Condvar, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread::ThreadId;
 use std::time::{Duration, Instant};
@@ -33,9 +33,73 @@ mod script;
 mod sdl;
 mod stats;
 
+/// Which kind of device the player used last, for prompts that follow it
+/// (`LARP_PROMPTS=live`): nothing yet, a pad of the host's, or the keyboard
+/// or the mouse.
+static LAST_USED: AtomicU8 = AtomicU8::new(LAST_USED_NOTHING);
+const LAST_USED_NOTHING: u8 = 0;
+const LAST_USED_PAD: u8 = 1;
+const LAST_USED_KEYS: u8 = 2;
+
+/// Whether a pad of the host's was used after the keyboard and the mouse:
+/// `Some(true)` after a pad, `Some(false)` after a key or a mouse move,
+/// `None` before either.
+pub fn pad_used_last() -> Option<bool> {
+    match LAST_USED.load(Ordering::Relaxed) {
+        LAST_USED_PAD => Some(true),
+        LAST_USED_KEYS => Some(false),
+        _ => None,
+    }
+}
+
+/// A key pressed or the mouse moved by the player.
+pub(crate) fn note_keys_used() {
+    LAST_USED.store(LAST_USED_KEYS, Ordering::Relaxed);
+}
+
+/// A pad of the host's pressed by the player.
+fn note_pad_used() {
+    LAST_USED.store(LAST_USED_PAD, Ordering::Relaxed);
+}
+
+/// Whether a pad was pressed or pushed far enough to say that the player uses
+/// it now: a button, or a trigger or stick past half its travel (a stick that
+/// drifts off its rest stays below that).
+fn pad_in_hand(pad: &PadState) -> bool {
+    pad.buttons != 0
+        || [pad.left_trigger, pad.right_trigger, pad.left_x, pad.left_y, pad.right_x, pad.right_y]
+            .iter()
+            .any(|v| v.abs() > 0.5)
+}
+
+#[cfg(test)]
+#[test]
+fn a_drifting_stick_is_not_a_pad_in_hand_but_a_press_is() {
+    assert!(!pad_in_hand(&PadState { left_x: 0.3, right_y: -0.4, ..Default::default() }));
+    assert!(pad_in_hand(&PadState { buttons: A, ..Default::default() }));
+    assert!(pad_in_hand(&PadState { right_trigger: 0.8, ..Default::default() }));
+    assert!(pad_in_hand(&PadState { left_y: -0.9, ..Default::default() }));
+}
+
 /// Whether a PlayStation pad (DualSense, DualSense Edge, or DualShock 4) is connected over HID.
 pub fn playstation_pad_present() -> bool {
     playstation::present()
+}
+
+/// [`playstation_pad_present`], asked of the system at most every five
+/// seconds (it lists the HID devices): for prompts that follow the device,
+/// asked each time a screen loads its button pictures.
+pub fn playstation_pad_present_lately() -> bool {
+    static LATELY: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut lately = LATELY.lock().unwrap_or_else(PoisonError::into_inner);
+    match *lately {
+        Some((at, present)) if at.elapsed() < Duration::from_secs(5) => present,
+        _ => {
+            let present = playstation::present();
+            *lately = Some((Instant::now(), present));
+            present
+        }
+    }
 }
 
 /// Stops rumble and releases DualSense adaptive trigger resistance on all open
@@ -337,6 +401,9 @@ impl Packets {
             self.down[slot] = down;
         }
         ACTIVITY.observe(slot, pad, now());
+        if pad_in_hand(pad) {
+            note_pad_used();
+        }
         if !HOST_PAD_USED.load(Ordering::Relaxed) && pad.pressed() {
             HOST_PAD_USED.store(true, Ordering::Relaxed);
             tracing::debug!(slot, "input: first activity on a host pad");
@@ -904,6 +971,9 @@ impl State {
             keys.clear();
         }
         let any_pad = pads.iter().any(Option::is_some);
+        if !keys.is_empty() {
+            note_keys_used();
+        }
         let mapped = !blocked && maps_keys();
         if std::mem::replace(&mut self.mapped, mapped) != mapped {
             // Relative mouse packets received during the other device's turn
