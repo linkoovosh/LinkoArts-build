@@ -36,6 +36,7 @@ mod saves;
 mod script_preset;
 mod settings_store;
 mod shader_cache;
+mod start_error;
 mod storage;
 mod streamline;
 mod system;
@@ -62,6 +63,8 @@ impl Shared {
 
 #[tauri::command]
 fn snapshot(state: tauri::State<'_, Shared>) -> launcher::Snapshot {
+    // The page asks for this first: from here on the window runs.
+    start_error::window_up();
     let mut app = state.app.lock().unwrap();
     let snapshot = app.snapshot();
     state.persist(&app);
@@ -230,6 +233,8 @@ fn main() {
         eprintln!("the project list did not arrive in 10 s");
         return;
     }
+    // A window that cannot start says why, instead of ending without a word.
+    start_error::guard();
     launcher::migrate_old_folders();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

@@ -6,6 +6,14 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.5.1
+
+### Fixed
+- **A launcher that cannot open its window says why.** It used to end without a word ("it does not start"). Now a failed start shows a Windows message, in the player's language, with what to do, and writes the error to `launcher-start.log` in the launcher's folder. When the PC has no Microsoft Edge WebView2 Runtime (some stripped-down Windows builds), the message says so and offers Microsoft's download page.
+
+### Not checked yet
+- GitHub builds this version and runs its tests. The message was not seen on a PC that fails to start.
+
 ## 0.5.0
 
 ### Added
