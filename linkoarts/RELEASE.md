@@ -1,5 +1,19 @@
 **English** · [Русский ниже](#русский)
 
+> **0.32: button prompts that follow what you play with.** Same base as 0.31 (larp v1.2.3). A test build: **not
+> started by us before the release.** If it runs worse for you, LinkoArts Launcher's Changes tab goes back to 0.31.
+
+### New in 0.32
+
+- **Live button prompts** (F10 → Controls → Button prompts → **Live**, or `LARP_PROMPTS=live`; LinkoArts Launcher 0.4.9
+  turns it on with its "Buttons follow what you play with" switch): pick up the gamepad and the game shows its
+  buttons, touch the keyboard or the mouse and it shows keys — PlayStation symbols for a DualSense or DualShock 4,
+  Xbox letters for another pad. A screen already on display changes its buttons the next time it opens.
+- A drifting stick does not count as using the pad; a mouse bump of one or two counts does not count as the mouse.
+- **Not checked yet:** in a real game. GitHub built it and ran the tests.
+
+### Earlier, in 0.31
+
 > **0.31 updates the base to larp v1.2.3** (CNF build, Community Enhanced Fork, now github.com/larpcity/larp,
 > main after v1.2.3), with LinkoArts' own changes on top as in 0.30. A test build: **not started by us before the
 > release, speed not measured.** If it runs worse for you, LinkoArts Launcher's Changes tab goes back to 0.30 or 0.22.1.
@@ -24,6 +38,20 @@
 ---
 
 ## Русский
+
+> **0.32: подсказки кнопок по тому, чем вы играете.** Основа та же, что в 0.31 (larp v1.2.3). Тестовая сборка: **до
+> выпуска мы её не запускали.** Если у вас хуже, на вкладке «Изменения» LinkoArts Launcher можно вернуться на 0.31.
+
+### Что нового в 0.32
+
+- **Подсказки кнопок «На ходу»** (F10 → «Управление» → «Иконки кнопок» → **«На ходу»** или `LARP_PROMPTS=live`;
+  LinkoArts Launcher 0.4.9 включает это переключателем «Подсказки на ходу»): взяли геймпад — игра показывает его
+  кнопки, тронули клавиатуру или мышь — клавиши. Символы PlayStation для DualSense и DualShock 4, буквы Xbox для
+  других геймпадов. Экран, который уже показан, меняет подсказки при следующем открытии.
+- Дрейф стика не считается игрой на геймпаде, а сдвиг мыши на пару точек не считается игрой мышью.
+- **Ещё не проверено:** в настоящей игре. GitHub собрал билд и прогнал тесты.
+
+### Раньше, в 0.31
 
 > **0.31 — основа обновлена до larp v1.2.3** (CNF build, Community Enhanced Fork, теперь github.com/larpcity/larp,
 > main после v1.2.3), правки LinkoArts сверху те же, что в 0.30. Тестовая сборка: **до выпуска мы её не запускали,
