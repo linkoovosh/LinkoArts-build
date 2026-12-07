@@ -418,13 +418,24 @@ const SUMMARY_WARNINGS: usize = 12;
 /// memory, speed and frame-time lines, and its last warnings and errors (each line once).
 fn key_lines(log: &[String]) -> Vec<String> {
     let last = |needle: &str| log.iter().rev().find(|l| l.contains(needle)).cloned();
-    let mut out: Vec<String> = [" memory now: ", " fps, ", "frame times: "]
-        .iter()
-        .filter_map(|&n| last(n))
-        .collect();
+    // Darner's memory line, larp's two (the card's and the process's), the speed line and
+    // Darner's frame times.
+    let mut out: Vec<String> = [
+        " memory now: ",
+        " card memory, the system's count: ",
+        "shadow: memory: process ",
+        " fps, ",
+        "frame times: ",
+    ]
+    .iter()
+    .filter_map(|&n| last(n))
+    .collect();
+    // larp writes one ERROR line for each of the 32 lists in flight at a device removal;
+    // they would push every earlier warning out, and its summary line stays.
     let warnings: Vec<&String> = log
         .iter()
         .filter(|l| l.contains(" WARN ") || l.contains(" ERROR "))
+        .filter(|l| !l.contains(" at the removal, submission "))
         .collect();
     let start = warnings.len().saturating_sub(SUMMARY_WARNINGS);
     for &w in &warnings[start..] {
@@ -825,6 +836,31 @@ mod tests {
         assert!(key.contains("WARN darner_gpu::pipeline::refused"), "{text}");
         assert!(!text.contains('\u{1b}'), "{text}");
         assert!(text.contains("Log (last 60 lines"), "{text}");
+    }
+
+    #[test]
+    fn a_larp_log_gives_its_memory_and_keeps_warnings_past_a_device_removal() {
+        let mut log = vec![
+            "T  WARN larp::mods: MFG Unlocker (external): on RTX 20/30".to_string(),
+            "T  INFO larp_gpu::host: 29.0 fps, 34.5 ms/frame (5.1 ms preparing), 3704 draws/frame".to_string(),
+            "T  INFO larp_gpu::host:   card memory, the system's count: the card's own in use 5813 MB of a budget of 7214 MB".to_string(),
+            "T  INFO larp_gpu::shadow: memory: process 9020 MB private and resident".to_string(),
+        ];
+        log.extend((0..32).map(|i| {
+            format!("T ERROR larp_gpu::host: in the line at the removal, submission 480972 (graphics queue), list {i}")
+        }));
+        log.push("T ERROR larp_gpu::host: host GPU device removed after 1 submissions".to_string());
+        let key = key_lines(&log);
+        let text = key.join("\n");
+        assert!(
+            text.contains("in use 5813 MB of a budget of 7214 MB"),
+            "{text}"
+        );
+        assert!(text.contains("process 9020 MB private"), "{text}");
+        assert!(text.contains("29.0 fps"), "{text}");
+        assert!(text.contains("MFG Unlocker (external)"), "{text}");
+        assert!(text.contains("host GPU device removed"), "{text}");
+        assert!(!text.contains("at the removal, submission"), "{text}");
     }
 
     #[test]

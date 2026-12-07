@@ -280,14 +280,34 @@ impl Drop for Session {
     }
 }
 
+/// The runner's renderer lines: `victory_gpu::host` before build 0.20, `darner_gpu::host` in
+/// 0.20-0.22, `larp_gpu::host` since 0.30.
+const RENDERER_TARGETS: [&str; 3] = ["victory_gpu::host", "darner_gpu::host", "larp_gpu::host"];
+
+/// Fewer draws a frame than this is a menu or a loading picture (larp's menu draws 1-14 at
+/// 60 fps for as long as it is open), not the world: such readings are not the game's speed.
+const WORLD_DRAWS: u64 = 100;
+
 // Both plain and ANSI-colored tracing prefixes end in whitespace before the FPS value.
 fn renderer_fps(line: &str) -> Option<f64> {
     let (prefix, rest) = line.split_once(" fps, ")?;
-    // The runner's renderer line: `victory_gpu::host` before build 0.20, `darner_gpu::host` since.
-    if !prefix.contains("victory_gpu::host") && !prefix.contains("darner_gpu::host") {
+    if !RENDERER_TARGETS
+        .iter()
+        .any(|target| prefix.contains(target))
+    {
         return None;
     }
-    let (ms, _) = rest.split_once(" ms/frame")?;
+    let (ms, after) = rest.split_once(" ms/frame")?;
+    if let Some((before, _)) = after.split_once(" draws/frame") {
+        let draws: u64 = before
+            .rsplit(|c: char| !c.is_ascii_digit())
+            .next()?
+            .parse()
+            .ok()?;
+        if draws < WORLD_DRAWS {
+            return None;
+        }
+    }
     let ms: f64 = ms.parse().ok()?;
     let fps: f64 = prefix.split_whitespace().next_back()?.parse().ok()?;
     (ms.is_finite() && ms >= 0.0 && fps.is_finite() && fps >= 0.0).then_some(fps)
@@ -413,6 +433,15 @@ mod tests {
         assert_eq!(
             renderer_fps("\u{1b}[2mdarner_gpu::host\u{1b}[0m\u{1b}[2m:\u{1b}[0m 21.8 fps, 45.9 ms/frame (12.0 preparing)"),
             Some(21.8)
+        );
+        // larp (builds 0.30 and later): the world counts, its menu does not.
+        assert_eq!(
+            renderer_fps("2026-12-07T10:53:13.872Z \u{1b}[32m INFO\u{1b}[0m \u{1b}[2mlarp_gpu::host\u{1b}[0m\u{1b}[2m:\u{1b}[0m 29.0 fps, 34.5 ms/frame (5.1 ms preparing: copies 0.0 ms 0.3 MB; 1.2 ms on the GPU; 0.0 ms copying back 0.0 MB), 3704 draws/frame; dropped per frame: 0"),
+            Some(29.0)
+        );
+        assert_eq!(
+            renderer_fps("INFO larp_gpu::host: 60.0 fps, 16.7 ms/frame (0.1 ms preparing: copies 0.0 ms 0.0 MB; 0.0 ms on the GPU; 0.0 ms copying back 0.0 MB), 14 draws/frame; dropped per frame: 0"),
+            None
         );
         assert_eq!(renderer_fps("victory_gpu::host: NaN fps, 0 ms/frame"), None);
         assert_eq!(

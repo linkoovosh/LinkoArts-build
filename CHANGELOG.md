@@ -6,6 +6,15 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.7
+
+### Fixed
+- **Frame rate on LinkoArts builds 0.30 and newer (larp):** the play time card, the session report and the diagnostic summary said "FPS unavailable", because the launcher read only the older builds' speed lines. It reads larp's now, and leaves out the menu and loading pictures (under 100 draws a frame), which larp shows at 60 fps for as long as they are open.
+- **Diagnostic summary for larp builds:** its key lines now carry larp's memory lines (the card's memory in use against its budget, and the process's), and a crash that removes the graphics device no longer fills the warnings with one line for each of its 32 command lists, so the warnings before it (an external MFG Unlocker, the NVIDIA shader heap) stay in view.
+
+### Not checked yet
+- GitHub builds this version and runs its tests; the window was not run on a PC before the release.
+
 ## 0.4.6
 
 ### New
