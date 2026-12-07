@@ -5,6 +5,7 @@ import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
 import { Switch } from "@/components/ui/switch"
 import { applyInput } from "@/features/dialogs/input-dialog"
+import { KeyProfilePick } from "@/features/settings/linko-profile"
 import { useT } from "@/i18n"
 import { loadInputPrefs, saveInputPrefs } from "@/lib/pad-check"
 import { useStore } from "@/lib/store"
@@ -55,6 +56,9 @@ export function LinkoInput() {
             { value: "keys", label: t("linko.input.keys.choice") },
           ]}
         />
+      </Row>
+      <Row stacked label={t("linko.input.profile.label")}>
+        <KeyProfilePick />
       </Row>
       <Row label={t("linko.input.live.label")} hint={t("linko.input.live.hint")}>
         <Switch checked={live} onCheckedChange={switchLive} aria-label={t("linko.input.live.label")} />

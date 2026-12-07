@@ -23,6 +23,7 @@ import {
   wrongAnswers,
 } from "@/lib/pad-check"
 import { cn } from "@/lib/utils"
+import { KeyProfilePick } from "@/features/settings/linko-profile"
 
 /** A pad the window sees: its name, whether its layout is the standard (Xbox) one, and its state. */
 export interface SeenPad {
@@ -151,6 +152,10 @@ export function InputDialog({ onClose, onPlay }: { onClose(): void; onPlay(): vo
       </div>
       <div className="mt-4">
         <PadStatus pads={pads} />
+      </div>
+      <div className="mt-4">
+        <p className="mb-1.5 text-secondary text-fg-2">{t("linko.input.profile.label")}</p>
+        <KeyProfilePick />
       </div>
       <label className="mt-4 flex cursor-pointer items-start gap-3 text-secondary text-fg-2">
         <Switch checked={live} onCheckedChange={setLive} aria-label={t("linko.input.live.label")} className="mt-0.5" />

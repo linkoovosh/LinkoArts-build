@@ -509,6 +509,15 @@ export default {
       wrong: { one: "{count} button answers as another.", other: "{count} buttons answer as others." },
       wrongHint: "Usually a program changes them before the game sees them: Steam Input, DS4Windows or the pad's own software. Turn its remapping off for the game, or set the buttons there.",
     },
+    profile: {
+      label: "Keyboard layout in the game",
+      classic: "Classic PC",
+      modern: "Modern PC",
+      classicHint: "Shift runs, Space jumps, Ctrl crouches, F or E gets in and interacts, T is the phone; W and S drive. The default from LinkoArts build 0.33.",
+      modernHint: "The layout of builds 0.30-0.32: Shift sprints, Space jumps, Ctrl is stealth, E acts, F gets in; I J K L also turn the camera.",
+      none: "None chosen: the build's own (Classic PC from 0.33, Modern PC before). F10 → Controls can change it in the game too.",
+      custom: "Your own keys from F10 are in use. Picking a layout here replaces them with it.",
+    },
     live: {
       label: "Buttons follow what you play with",
       hint: "Pick up the gamepad and the game shows its buttons; touch the keyboard or mouse and it shows keys. A screen switches the next time it opens. LinkoArts build 0.32 and newer; older builds choose once at the start.",

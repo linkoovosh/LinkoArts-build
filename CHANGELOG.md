@@ -6,6 +6,17 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.5.0
+
+### Added
+- **The keyboard layout is the player's choice.** LinkoArts build 0.33 takes larp's new default, Classic PC (Shift runs, Space jumps, Ctrl crouches, F or E gets in and interacts, T is the phone, W and S drive). The question at Play and Settings → Controls let you pick Classic PC or Modern PC (the layout of 0.30-0.32); the pick goes into the build's `controls.ini` as F10 writes one, so F10 → Controls shows it and can change it.
+
+### Fixed
+- **The game's key layout survives an update of the build.** The runner kept `controls.ini` (the F10 Controls tab: profile, keys, mouse options) in the build's own folder, which an update replaces. The launcher now keeps it beside the build's settings in the saves folder and tells the runner to use it; a layout already in the build's folder is taken over once.
+
+### Not checked yet
+- GitHub builds this version and runs its tests. The layout choice was tried in the window's browser preview; the launcher was not run with the game before the release. The launcher's own key swaps (Settings → Controls, ready layouts) were made for Modern PC.
+
 ## 0.4.9
 
 ### Added

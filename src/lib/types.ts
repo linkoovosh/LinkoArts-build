@@ -546,6 +546,8 @@ export type Action =
   | { type: "set_linko_nv_heap"; mb: number | null }
   | { type: "set_linko_mfg_unlocker"; path: string | null }
   | { type: "linko_mfg_status" }
+  | { type: "linko_profile" }
+  | { type: "set_linko_profile"; profile: "classic" | "modern" }
   | { type: "set_linko_input"; controls: "auto" | "mnk" | "pad"; prompts: "auto" | "xbox" | "playstation" | "keys" | "live" }
   | { type: "set_linko_key"; control: string; key: number | null }
   | { type: "set_linko_keys"; keys: Record<string, number> }

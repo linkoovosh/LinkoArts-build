@@ -320,6 +320,13 @@ pub(crate) enum Action {
         controls: String,
         prompts: String,
     },
+    /// The key layout of a build on larp its `controls.ini` names (`classic`, `modern`,
+    /// `custom`; null: none named yet).
+    LinkoProfile,
+    /// Picks a key layout of a build on larp (`classic`, `modern`), as F10 does.
+    SetLinkoProfile {
+        profile: String,
+    },
     /// NVIDIA's shader heap for the build (`again`: read it again).
     LinkoNvStatus {
         again: bool,
@@ -1194,6 +1201,11 @@ impl App {
             Action::SetLinkoInput { controls, prompts } => {
                 super::linko_menu::set_larp_input(&controls, &prompts)?;
                 Value::Null
+            }
+            Action::LinkoProfile => json!({ "profile": super::linko_menu::larp_profile() }),
+            Action::SetLinkoProfile { profile } => {
+                super::linko_menu::set_larp_profile(&profile)?;
+                json!({ "profile": super::linko_menu::larp_profile() })
             }
             Action::ResetLinkoMenu => {
                 super::linko_menu::reset()?;

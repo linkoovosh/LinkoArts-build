@@ -499,6 +499,132 @@ fn menu_style_with(text: &str, set: &[(&str, &str)]) -> String {
         .collect()
 }
 
+/// The binding names of larp's `controls.ini` (its `binding_key_names`: each control's key and
+/// aliases, and five older names): what a profile replaces, as F10 does when one is picked.
+const LARP_BINDINGS: &[&str] = &[
+    "move_up",
+    "move_down",
+    "move_left",
+    "move_right",
+    "sprint",
+    "jump",
+    "reload",
+    "enter_vehicle",
+    "interact",
+    "weapon_wheel",
+    "cover",
+    "crouch",
+    "look_behind",
+    "focus",
+    "menu",
+    "view",
+    "dpad_up",
+    "dpad_down",
+    "dpad_left",
+    "dpad_right",
+    "shoot_key",
+    "aim_key",
+    "handbrake",
+    "right_stick_mouse",
+    "walk",
+    "horn",
+    "radio_wheel",
+    "headlights",
+    "left_stick_drag",
+    "right_stick_drag",
+    "flight_throttle_up",
+    "flight_throttle_down",
+    "flight_yaw_left",
+    "flight_yaw_right",
+    "flight_pitch_down",
+    "flight_pitch_up",
+    "flight_roll_left",
+    "flight_roll_right",
+    "flight_fire",
+    "flight_gear",
+    "moveup",
+    "movedown",
+    "moveleft",
+    "moveright",
+    "a",
+    "x",
+    "b",
+    "y",
+    "lb",
+    "rb",
+    "ls",
+    "rs",
+    "start",
+    "back",
+    "select",
+    "dpadup",
+    "dpaddown",
+    "dpadleft",
+    "dpadright",
+    "rt",
+    "lt",
+    "rightstickmouse",
+    "melee",
+    "confirm",
+    "cancel",
+    "pause",
+    "map",
+];
+
+/// The key layout `controls.ini` names (`profile = classic|modern|custom`; the alias `gta5`
+/// and `default` as larp reads them), or none when it names none.
+pub(crate) fn larp_profile() -> Option<&'static str> {
+    let text = std::fs::read_to_string(linko::larp_controls_file()).unwrap_or_default();
+    profile_in(&text)
+}
+
+fn profile_in(text: &str) -> Option<&'static str> {
+    let value = menu_style_values(text).remove("profile")?;
+    match value.to_ascii_lowercase().as_str() {
+        "classic" | "gta5" => Some("classic"),
+        "modern" | "default" => Some("modern"),
+        "custom" => Some("custom"),
+        _ => None,
+    }
+}
+
+/// `controls.ini` with `profile` picked as F10 picks it: every binding line taken out (the
+/// runner puts in the profile's own at the next start), the profile named, the mouse and other
+/// options kept.
+fn with_profile(text: &str, profile: &str) -> String {
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = String::new();
+    for line in text.trim_start_matches('\u{feff}').lines() {
+        let key = line
+            .split_once('=')
+            .map(|(key, _)| key.trim().to_ascii_lowercase());
+        if key
+            .as_deref()
+            .is_some_and(|key| key == "profile" || LARP_BINDINGS.contains(&key))
+        {
+            continue;
+        }
+        out.push_str(line);
+        out.push_str(eol);
+    }
+    out.push_str(&format!("profile = {profile}{eol}"));
+    out
+}
+
+/// The player's key layout for a build on larp: `classic` (Classic PC, larp's default from
+/// 0.33) or `modern` (Modern PC, the layout of 0.30-0.32), written as F10 writes a pick.
+pub(crate) fn set_larp_profile(profile: &str) -> Result<(), String> {
+    if !["classic", "modern"].contains(&profile) {
+        return Err(format!("{profile} is not a key layout (classic, modern)."));
+    }
+    let file = linko::larp_controls_file();
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&file, with_profile(&text, profile)).map_err(|e| e.to_string())
+}
+
 /// The player's answer to "gamepad or keyboard?" for a build on larp, kept where its F10 menu
 /// keeps the same start options: `controls` (`auto`, `mnk`, `pad`) and `prompts` (`auto`,
 /// `xbox`, `playstation`, `keys`, `live`: the device used last, builds 0.32 and newer; an older
@@ -689,6 +815,19 @@ pub(crate) fn nv_change(mb: Option<u32>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_profile_replaces_the_bindings_and_keeps_the_options() {
+        let before = "; mine\nsensitivity = 1.5\nprofile = custom\nsprint = SHIFT\nMove_Up = E\nkeyboard_driving = 0\n";
+        assert_eq!(
+            with_profile(before, "modern"),
+            "; mine\nsensitivity = 1.5\nkeyboard_driving = 0\nprofile = modern\n"
+        );
+        assert_eq!(with_profile("", "classic"), "profile = classic\n");
+        assert_eq!(profile_in("profile = GTA5\n"), Some("classic"));
+        assert_eq!(profile_in("profile = modern\r\n"), Some("modern"));
+        assert_eq!(profile_in("sensitivity = 1\n"), None);
+    }
 
     #[test]
     fn the_menu_file_keeps_its_other_lines_and_takes_the_answer() {

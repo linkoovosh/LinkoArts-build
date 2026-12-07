@@ -425,6 +425,10 @@ async function act(a: Action): Promise<unknown> {
       return {}
     case "set_linko_input":
       return null
+    case "linko_profile":
+      return { profile: null }
+    case "set_linko_profile":
+      return { profile: a.profile }
     case "set_linko_version":
       state.wanted = a.tag
       break

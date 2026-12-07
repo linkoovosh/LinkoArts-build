@@ -281,6 +281,29 @@ pub(crate) fn larp_menu_style_file() -> PathBuf {
     project_data(REPO).join("7952987A").join("menu_style.ini")
 }
 
+/// The key layout of a build on larp (`controls.ini`: the F10 Controls tab's profile and keys),
+/// beside its settings. The runner would keep it in the build's own folder, which an update
+/// replaces; the launcher names this file to it instead (`VICTORY_CONTROLS_INI`).
+pub(crate) fn larp_controls_file() -> PathBuf {
+    project_data(REPO).join("7952987A").join("controls.ini")
+}
+
+/// Makes sure the key layout file has its folder, and takes over once a layout the runner kept
+/// in the build's own folder before the launcher named this one.
+fn keep_larp_controls() -> PathBuf {
+    let controls = larp_controls_file();
+    if let Some(folder) = controls.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    if !controls.exists() {
+        let old = package_dir().join("runner").join("controls.ini");
+        if old.is_file() {
+            let _ = std::fs::copy(&old, &controls);
+        }
+    }
+    controls
+}
+
 /// RTX 20 and 30: an external MFG Unlocker DLL (`winmm.dll` or `MFGUnlocker.dll`) the player
 /// chose in Settings. Never downloaded by the launcher: the player picks the file they checked,
 /// the launcher keeps a copy in its notes on the build and hands it to every start of a build
@@ -1021,6 +1044,7 @@ pub(crate) fn environment(
     let data = project_data(REPO);
     let _ = std::fs::create_dir_all(&data);
     command.env("VICTORY_DATA_DIR", &data);
+    command.env("VICTORY_CONTROLS_INI", keep_larp_controls());
     // The player's own lines last, as the script's -More: they win.
     for line in extra.lines() {
         if let Some((name, value)) = line.split_once('=') {
