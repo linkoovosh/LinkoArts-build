@@ -70,11 +70,24 @@ fn report(detail: &str) {
         .is_ok();
     let log_text = written.then(|| log.display().to_string());
     let russian = russian();
-    let missing = webview == Some(false);
+    // Tauri names it itself when it finds no runtime, even where the registry lists one (a
+    // broken install).
+    let missing = webview == Some(false) || webview_not_found(detail);
     let text = message(russian, missing, detail, log_text.as_deref());
-    if show(&text, missing) && missing {
+    // On a thread of its own: the failing thread may already have a quit message waiting, and a
+    // message box there closes at once (seen on 0.5.1's first build: the process ended in 2 s).
+    let answered = std::thread::spawn(move || show(&text, missing))
+        .join()
+        .unwrap_or(false);
+    if answered && missing {
         open_page(WEBVIEW2_PAGE);
     }
+}
+
+/// Whether Tauri's error says it found no WebView2 runtime.
+fn webview_not_found(detail: &str) -> bool {
+    let detail = detail.to_ascii_lowercase();
+    detail.contains("webview runtime") || detail.contains("webview2")
 }
 
 /// The message box's text. `missing`: no WebView2 on the PC; `log`: where the error was written.
@@ -243,7 +256,15 @@ fn open_page(url: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_version, message};
+    use super::{has_version, message, webview_not_found};
+
+    #[test]
+    fn tauris_own_words_for_a_missing_runtime_are_known() {
+        assert!(webview_not_found(
+            "Failed to setup app: runtime error: Could not find the webview runtime, make sure it is installed"
+        ));
+        assert!(!webview_not_found("the settings could not be read"));
+    }
 
     #[test]
     fn a_version_line_means_webview2_is_there() {
