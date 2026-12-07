@@ -12,7 +12,7 @@ from it is in [CHANGES.md](CHANGES.md).
 - **A launcher that cannot open its window says why.** It used to end without a word ("it does not start"). Now a failed start shows a Windows message, in the player's language, with what to do, and writes the error to `launcher-start.log` in the launcher's folder. When the PC has no Microsoft Edge WebView2 Runtime (some stripped-down Windows builds), the message says so and offers Microsoft's download page.
 
 ### Not checked yet
-- GitHub builds this version and runs its tests. The message was not seen on a PC that fails to start.
+- Checked with GitHub's build in an empty profile, WebView2 pointed at an empty folder: Tauri's own English "Could not find the WebView2 Runtime" box comes first, then this launcher's message in Russian with Yes / No and the log's path; `launcher-start.log` holds the error. Not seen on a player's PC that fails for another reason.
 
 ## 0.5.0
 
