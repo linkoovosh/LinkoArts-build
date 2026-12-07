@@ -68,9 +68,11 @@ fn report(detail: &str) {
             ),
         )
         .is_ok();
-    let log_text = written
-        .then(|| log.display().to_string())
-        .unwrap_or_default();
+    let log_text = if written {
+        log.display().to_string()
+    } else {
+        String::new()
+    };
     // Tauri names it itself when it finds no runtime, even where the registry lists one (a
     // broken install).
     let missing = webview == Some(false) || webview_not_found(detail);
