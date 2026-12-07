@@ -274,6 +274,13 @@ pub(crate) fn larp_settings_file() -> PathBuf {
     project_data(REPO).join("7952987A").join("settings.ini")
 }
 
+/// The F10 menu's own file of a build on larp, beside its settings file (`menu_style.ini`): the
+/// menu's look and the start options, among them how the player plays (`controls`) and which
+/// buttons the game shows (`prompts`).
+pub(crate) fn larp_menu_style_file() -> PathBuf {
+    project_data(REPO).join("7952987A").join("menu_style.ini")
+}
+
 /// RTX 20 and 30: an external MFG Unlocker DLL (`winmm.dll` or `MFGUnlocker.dll`) the player
 /// chose in Settings. Never downloaded by the launcher: the player picks the file they checked,
 /// the launcher keeps a copy in its notes on the build and hands it to every start of a build

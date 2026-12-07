@@ -433,13 +433,28 @@ const LARP_INI_FIRST: [(&str, &str); 8] = [
     ("VICTORY_LANGUAGE", "language"),
 ];
 
-/// The table's switches to leave out of a start of a build on larp, as [`LARP_INI_FIRST`] says.
+/// The launch table's switches a build on larp takes from its menu's own file
+/// (`menu_style.ini`) when a value is there: how the player plays and which buttons the game
+/// shows, chosen in F10 or in the launcher's question at Play. The table says keyboard and key
+/// prompts; without this a player with a gamepad saw keys whatever they chose in F10, because a
+/// variable of the start wins over the menu.
+const LARP_MENU_FIRST: [(&str, &str); 2] = [
+    ("VICTORY_CONTROLS", "controls"),
+    ("VICTORY_PROMPTS", "prompts"),
+];
+
+/// The table's switches to leave out of a start of a build on larp, as [`LARP_INI_FIRST`] and
+/// [`LARP_MENU_FIRST`] say.
 pub(crate) fn larp_ini_chosen() -> Vec<&'static str> {
-    let Ok(text) = std::fs::read_to_string(linko::larp_settings_file()) else {
-        return Vec::new();
-    };
-    let values = ini_values(&text);
-    LARP_INI_FIRST
+    let settings = std::fs::read_to_string(linko::larp_settings_file()).unwrap_or_default();
+    let menu = std::fs::read_to_string(linko::larp_menu_style_file()).unwrap_or_default();
+    chosen_in(&settings, &menu)
+}
+
+/// [`larp_ini_chosen`] from the texts of the settings file and the menu's own file.
+fn chosen_in(settings: &str, menu: &str) -> Vec<&'static str> {
+    let values = ini_values(settings);
+    let mut chosen: Vec<&'static str> = LARP_INI_FIRST
         .iter()
         .filter(|(_, key)| {
             values
@@ -447,7 +462,62 @@ pub(crate) fn larp_ini_chosen() -> Vec<&'static str> {
                 .is_some_and(|value| !value.is_empty() && !value.eq_ignore_ascii_case("default"))
         })
         .map(|(name, _)| *name)
+        .collect();
+    let menu = menu_style_values(menu);
+    chosen.extend(
+        LARP_MENU_FIRST
+            .iter()
+            .filter(|(_, key)| menu.get(*key).is_some_and(|value| !value.is_empty()))
+            .map(|(name, _)| *name),
+    );
+    chosen
+}
+
+/// The menu's own file as larp reads it (`larp_hle::settings::menu_values`): each line
+/// `key = value`, both trimmed, lines without a key or a value left out.
+fn menu_style_values(text: &str) -> BTreeMap<String, String> {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .filter_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            Some((key.trim().to_owned(), value.trim().to_owned()))
+        })
+        .filter(|(key, value)| !key.is_empty() && !value.is_empty())
         .collect()
+}
+
+/// The menu's own file with `set` in it, written as larp's menu writes it: every key once, in
+/// order, `key = value` lines.
+fn menu_style_with(text: &str, set: &[(&str, &str)]) -> String {
+    let mut values = menu_style_values(text);
+    for (key, value) in set {
+        values.insert((*key).to_owned(), (*value).to_owned());
+    }
+    values
+        .iter()
+        .map(|(key, value)| format!("{key} = {value}\n"))
+        .collect()
+}
+
+/// The player's answer to "gamepad or keyboard?" for a build on larp, kept where its F10 menu
+/// keeps the same start options: `controls` (`auto`, `mnk`, `pad`) and `prompts` (`auto`,
+/// `xbox`, `playstation`, `keys`). The next start takes them over the build's table.
+pub(crate) fn set_larp_input(controls: &str, prompts: &str) -> Result<(), String> {
+    if !["auto", "mnk", "pad"].contains(&controls) {
+        return Err(format!("{controls} is not a way to play (auto, mnk, pad)."));
+    }
+    if !["auto", "xbox", "playstation", "keys"].contains(&prompts) {
+        return Err(format!(
+            "{prompts} is not a kind of button prompts (auto, xbox, playstation, keys)."
+        ));
+    }
+    let file = linko::larp_menu_style_file();
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let text = menu_style_with(&text, &[("controls", controls), ("prompts", prompts)]);
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&file, text).map_err(|e| e.to_string())
 }
 
 /// The Mode tab's view of a build on larp: every row, its value from the player's own lines in
@@ -618,6 +688,32 @@ pub(crate) fn nv_change(mb: Option<u32>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_menu_file_keeps_its_other_lines_and_takes_the_answer() {
+        let before = "style = new\nprompts = keys\nsee = 80\n";
+        assert_eq!(
+            menu_style_with(before, &[("controls", "auto"), ("prompts", "xbox")]),
+            "controls = auto\nprompts = xbox\nsee = 80\nstyle = new\n"
+        );
+        assert_eq!(
+            menu_style_with("", &[("controls", "mnk"), ("prompts", "keys")]),
+            "controls = mnk\nprompts = keys\n"
+        );
+    }
+
+    #[test]
+    fn a_way_to_play_in_the_menu_file_wins_over_the_table() {
+        assert_eq!(
+            chosen_in("", "controls = auto\nprompts = playstation\n"),
+            vec!["VICTORY_CONTROLS", "VICTORY_PROMPTS"]
+        );
+        assert_eq!(
+            chosen_in("frame_generation = 6\n", "style = new\n"),
+            vec!["VICTORY_FRAME_GENERATION"]
+        );
+        assert!(chosen_in("", "").is_empty());
+    }
 
     #[test]
     fn a_change_is_written_as_the_menu_writes_it() {

@@ -16,6 +16,10 @@ export type Dialog =
   | { kind: "saves"; repo: string }
   | { kind: "presets"; repo: string; choice: PlayChoice }
   | { kind: "notice" }
+  /** The question at Play: gamepad or keyboard, and the gamepad's check. */
+  | { kind: "input"; repo: string }
+  /** The gamepad's check alone (Settings → Controls). */
+  | { kind: "pad_check" }
   | null
 
 /** How many lines each job's log has: "" for the launcher's job, else a project's repo for its build. */

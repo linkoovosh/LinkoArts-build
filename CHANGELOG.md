@@ -6,6 +6,18 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.8
+
+### Added
+- **Gamepad or keyboard, asked at Play.** Play asks how you will play. A gamepad keeps the keyboard and mouse working and makes the game show the pad's buttons (PlayStation symbols for a DualSense or DualShock 4, Xbox letters for another pad); the keyboard shows its keys. The answer goes where the build's F10 menu keeps the same choice, so F10 → Controls shows it and can change it. "Don't ask at Play" keeps the answer; Settings → Controls changes it.
+- **Gamepad check.** After choosing the gamepad (or from Settings → Controls), the launcher asks for each button, the D-pad and both sticks in turn and shows any that answers as another: the sign of a program (Steam Input, DS4Windows, the pad's own software) remapping it before the game sees it. A pad Windows does not see as an Xbox pad is warned about.
+
+### Fixed
+- **Keyboard buttons shown with a gamepad on builds 0.30 and newer (larp).** The build's table started every game with keyboard controls and key prompts, and a start's settings win over F10, so choosing gamepad buttons in F10 changed nothing. A choice in F10 or at Play now wins over the table.
+
+### Not checked yet
+- GitHub builds this version and runs its tests. The question and the check were tried in the window's browser preview with a simulated pad; the launcher was not run with a real gamepad and the game before the release.
+
 ## 0.4.7
 
 ### Fixed

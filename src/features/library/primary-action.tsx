@@ -8,6 +8,7 @@ import { allProjects, run, useAlias, useJob, useStore } from "@/lib/store"
 import { useShallow } from "zustand/react/shallow"
 import type { PlayNext, Project, Snapshot } from "@/lib/types"
 import { requestInstall } from "@/features/dialogs/trust-dialog"
+import { loadInputPrefs } from "@/lib/pad-check"
 import { UpdateButton } from "./update-button"
 
 export type ActionState =
@@ -45,7 +46,21 @@ export function actionState(p: Project, snap: Snapshot, name: (p: Project) => st
   return { kind: "play" }
 }
 
+/**
+ * Play: first the question how the player plays (gamepad or keyboard), unless they chose
+ * not to be asked; their earlier answer is then already in the build's F10 menu file.
+ */
 export async function startPlay(repo: string) {
+  const prefs = loadInputPrefs()
+  if (prefs.ask || !prefs.choice) {
+    useStore.getState().open({ kind: "input", repo })
+    return
+  }
+  await playNow(repo)
+}
+
+/** Play without the question. */
+export async function playNow(repo: string) {
   const next = await run<PlayNext>({ type: "play", repo })
   if (!next) return
   const open = useStore.getState().open

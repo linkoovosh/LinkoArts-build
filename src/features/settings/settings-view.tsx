@@ -10,6 +10,7 @@ import { GraphicsGroups } from "@/features/library/generic-graphics-tab"
 import { ControllerKeysGroup } from "@/features/settings/controller-keys"
 import { LinkoControls } from "@/features/settings/linko-controls"
 import { LinkoMfgUnlocker } from "@/features/settings/linko-mfg"
+import { LinkoInput } from "@/features/settings/linko-input"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
 import { openUrl, pickFile, pickFolder } from "@/lib/api"
@@ -99,6 +100,7 @@ export function SettingsView() {
             </Section>
 
             <Section id="controls" title={t("settings.sections.controls")} description={t("settings.sections.controlsHint")}>
+                <LinkoInput />
                 <LinkoControls />
             </Section>
 

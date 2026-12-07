@@ -474,4 +474,58 @@ export default {
     otherTitle: "For the other builds",
     otherDescription: "LinkoArts build does not use these: it brings its own settings, chosen on its Mode tab.",
   },
+  /** The question at Play (gamepad or keyboard) and the gamepad's button check (src/features/dialogs/input-dialog.tsx). */
+  input: {
+    title: "How will you play?",
+    description: "The game shows the buttons of what you choose. It is kept for the next start; F10 → Controls can change it in the game.",
+    remember: "Don't ask at Play (Settings → Controls changes it)",
+    padNone: "No gamepad seen yet. Connect it and press any button on it: the window sees a pad only after a press.",
+    padFound: "Gamepad: {name}",
+    padOdd: "Windows does not see this gamepad as an Xbox pad. The game knows Xbox pads (XInput) and PlayStation ones (DualSense, DualShock 4); with another one buttons may be missing or swapped.",
+    notSaved: "The choice was not saved: {error}",
+    pad: {
+      choice: "Gamepad",
+      choiceHint: "The game shows the pad's buttons. The keyboard and mouse still work.",
+      title: "Check the gamepad's buttons?",
+      description: "The launcher asks for each button and stick in turn and tells you if one answers as another. About a minute.",
+      check: "Check the buttons",
+      playNow: "Play without the check",
+    },
+    keys: {
+      choice: "Keyboard and mouse",
+      choiceHint: "The game shows the keys.",
+    },
+    check: {
+      title: "Gamepad check",
+      description: "Press what is asked. Skip a button you cannot press.",
+      step: "{at} of {of}",
+      press: "Press {button}",
+      move: "Move the {stick}",
+      skip: "Skip",
+      again: "Start again",
+      skipped: "{button}: skipped",
+      insteadOf: "{button}: answered as {got}",
+      allRight: "Every button and stick answers as it should.",
+      wrong: { one: "{count} button answers as another.", other: "{count} buttons answer as others." },
+      wrongHint: "Usually a program changes them before the game sees them: Steam Input, DS4Windows or the pad's own software. Turn its remapping off for the game, or set the buttons there.",
+    },
+    settings: {
+      label: "How you play",
+      hint: "The launcher asks at Play, or uses your choice without asking.",
+      ask: "Ask at Play",
+      check: "Check the gamepad",
+    },
+    buttons: {
+      xbox: {
+        a: "A", b: "B", x: "X", y: "Y", lb: "LB", rb: "RB", lt: "LT", rt: "RT", view: "View", menu: "Menu",
+        ls: "LS (push the left stick in)", rs: "RS (push the right stick in)", up: "D-pad up", down: "D-pad down", left: "D-pad left", right: "D-pad right",
+        left_stick: "left stick", right_stick: "right stick",
+      },
+      playstation: {
+        a: "Cross", b: "Circle", x: "Square", y: "Triangle", lb: "L1", rb: "R1", lt: "L2", rt: "R2", view: "Create", menu: "Options",
+        ls: "L3 (push the left stick in)", rs: "R3 (push the right stick in)", up: "D-pad up", down: "D-pad down", left: "D-pad left", right: "D-pad right",
+        left_stick: "left stick", right_stick: "right stick",
+      },
+    },
+  },
 } as const

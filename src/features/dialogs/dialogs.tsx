@@ -6,13 +6,14 @@ import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
-import { startPlay } from "@/features/library/primary-action"
+import { playNow, startPlay } from "@/features/library/primary-action"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
 import { pickFile, pickFolder, saveFile } from "@/lib/api"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { InputDialog, PadCheckDialog } from "./input-dialog"
 import { NoticeDialog } from "./notice-dialog"
 import { requestInstall, TrustDialog } from "./trust-dialog"
 
@@ -31,6 +32,8 @@ export function Dialogs() {
       {dialog?.kind === "trust" && <TrustDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "saves" && <SavesDialog repo={dialog.repo} onClose={close} />}
       {dialog?.kind === "presets" && <PresetsDialog repo={dialog.repo} choice={dialog.choice} onClose={close} />}
+      {dialog?.kind === "input" && <InputDialog onClose={close} onPlay={() => void playNow(dialog.repo)} />}
+      {dialog?.kind === "pad_check" && <PadCheckDialog onClose={close} />}
       <MoveDialog />
       <ImportErrorDialog />
       <NoticeDialog />

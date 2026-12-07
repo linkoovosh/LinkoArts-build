@@ -420,6 +420,11 @@ async function act(a: Action): Promise<unknown> {
       return { state: "ready", lines: ["linkoarts-vi.exe: in no profile, shader heap not set (the driver's 512 MiB)"], mb: 512, note: null }
     case "set_linko_nv_heap":
       break
+    case "linko_mfg_status":
+    case "set_linko_mfg_unlocker":
+      return {}
+    case "set_linko_input":
+      return null
     case "set_linko_version":
       state.wanted = a.tag
       break

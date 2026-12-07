@@ -314,6 +314,12 @@ pub(crate) enum Action {
     },
     /// The kept MFG Unlocker DLL: name, size, SHA-256.
     LinkoMfgStatus,
+    /// How the player plays a build on larp, their answer at Play: `controls` and `prompts` in
+    /// its F10 menu's own file (`linko_menu::set_larp_input`).
+    SetLinkoInput {
+        controls: String,
+        prompts: String,
+    },
     /// NVIDIA's shader heap for the build (`again`: read it again).
     LinkoNvStatus {
         again: bool,
@@ -1185,6 +1191,10 @@ impl App {
                 super::linko::mfg_status()
             }
             Action::LinkoMfgStatus => super::linko::mfg_status(),
+            Action::SetLinkoInput { controls, prompts } => {
+                super::linko_menu::set_larp_input(&controls, &prompts)?;
+                Value::Null
+            }
             Action::ResetLinkoMenu => {
                 super::linko_menu::reset()?;
                 Value::Null
