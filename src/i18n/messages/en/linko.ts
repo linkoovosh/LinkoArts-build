@@ -509,6 +509,10 @@ export default {
       wrong: { one: "{count} button answers as another.", other: "{count} buttons answer as others." },
       wrongHint: "Usually a program changes them before the game sees them: Steam Input, DS4Windows or the pad's own software. Turn its remapping off for the game, or set the buttons there.",
     },
+    live: {
+      label: "Buttons follow what you play with",
+      hint: "Pick up the gamepad and the game shows its buttons; touch the keyboard or mouse and it shows keys. A screen switches the next time it opens. LinkoArts build 0.32 and newer; older builds choose once at the start.",
+    },
     settings: {
       label: "How you play",
       hint: "The launcher asks at Play, or uses your choice without asking.",

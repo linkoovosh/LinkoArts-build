@@ -68,9 +68,9 @@ function padName(id: string) {
 }
 
 /** Writes the answer into the build's F10 menu file; a failure is told and the start goes on. */
-export async function applyInput(choice: InputChoice, style: PadStyle | null) {
+export async function applyInput(choice: InputChoice, style: PadStyle | null, live: boolean) {
   try {
-    await act({ type: "set_linko_input", ...inputPlan(choice, style) })
+    await act({ type: "set_linko_input", ...inputPlan(choice, style, live) })
   } catch (e) {
     toast.error(translate("linko.input.notSaved", { error: String(e) }))
   }
@@ -87,13 +87,14 @@ export function InputDialog({ onClose, onPlay }: { onClose(): void; onPlay(): vo
   const pads = usePads()
   const pad = activePad(pads)
   const [ask, setAsk] = useState(() => loadInputPrefs().ask)
+  const [live, setLive] = useState(() => loadInputPrefs().live)
   const [stage, setStage] = useState<"choose" | "pad" | "check">("choose")
   const [busy, setBusy] = useState(false)
 
   const answer = async (choice: InputChoice) => {
     setBusy(true)
-    await applyInput(choice, pad?.style ?? null)
-    saveInputPrefs({ ask, choice })
+    await applyInput(choice, pad?.style ?? null, live)
+    saveInputPrefs({ ask, choice, live })
     setBusy(false)
     if (choice === "keys") {
       onClose()
@@ -151,7 +152,14 @@ export function InputDialog({ onClose, onPlay }: { onClose(): void; onPlay(): vo
       <div className="mt-4">
         <PadStatus pads={pads} />
       </div>
-      <label className="mt-4 flex cursor-pointer items-center gap-3 text-secondary text-fg-2">
+      <label className="mt-4 flex cursor-pointer items-start gap-3 text-secondary text-fg-2">
+        <Switch checked={live} onCheckedChange={setLive} aria-label={t("linko.input.live.label")} className="mt-0.5" />
+        <span>
+          {t("linko.input.live.label")}
+          <span className="block text-caption text-fg-3">{t("linko.input.live.hint")}</span>
+        </span>
+      </label>
+      <label className="mt-3 flex cursor-pointer items-center gap-3 text-secondary text-fg-2">
         <Switch checked={!ask} onCheckedChange={(v) => setAsk(!v)} aria-label={t("linko.input.remember")} />
         {t("linko.input.remember")}
       </label>

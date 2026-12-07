@@ -15,6 +15,10 @@ describe("the answer at Play", () => {
     expect(inputPlan("pad", "xbox")).toEqual({ controls: "auto", prompts: "xbox" })
     expect(inputPlan("pad", null)).toEqual({ controls: "auto", prompts: "auto" })
   })
+  it("lets the buttons follow the device when asked", () => {
+    expect(inputPlan("pad", "playstation", true)).toEqual({ controls: "auto", prompts: "live" })
+    expect(inputPlan("keys", null, true)).toEqual({ controls: "mnk", prompts: "live" })
+  })
   it("tells PlayStation pads by Sony's vendor id or name", () => {
     expect(padStyle("DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)")).toBe("playstation")
     expect(padStyle("Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 09cc)")).toBe("playstation")

@@ -501,14 +501,15 @@ fn menu_style_with(text: &str, set: &[(&str, &str)]) -> String {
 
 /// The player's answer to "gamepad or keyboard?" for a build on larp, kept where its F10 menu
 /// keeps the same start options: `controls` (`auto`, `mnk`, `pad`) and `prompts` (`auto`,
-/// `xbox`, `playstation`, `keys`). The next start takes them over the build's table.
+/// `xbox`, `playstation`, `keys`, `live`: the device used last, builds 0.32 and newer; an older
+/// build takes it as `auto`). The next start takes them over the build's table.
 pub(crate) fn set_larp_input(controls: &str, prompts: &str) -> Result<(), String> {
     if !["auto", "mnk", "pad"].contains(&controls) {
         return Err(format!("{controls} is not a way to play (auto, mnk, pad)."));
     }
-    if !["auto", "xbox", "playstation", "keys"].contains(&prompts) {
+    if !["auto", "xbox", "playstation", "keys", "live"].contains(&prompts) {
         return Err(format!(
-            "{prompts} is not a kind of button prompts (auto, xbox, playstation, keys)."
+            "{prompts} is not a kind of button prompts (auto, xbox, playstation, keys, live)."
         ));
     }
     let file = linko::larp_menu_style_file();

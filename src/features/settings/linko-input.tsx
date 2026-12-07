@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Group, Row } from "@/components/ui/group"
 import { Segmented } from "@/components/ui/segmented"
+import { Switch } from "@/components/ui/switch"
 import { applyInput } from "@/features/dialogs/input-dialog"
 import { useT } from "@/i18n"
 import { loadInputPrefs, saveInputPrefs } from "@/lib/pad-check"
@@ -21,6 +22,7 @@ export function LinkoInput() {
     const prefs = loadInputPrefs()
     return prefs.ask || !prefs.choice ? "ask" : prefs.choice
   })
+  const [live, setLive] = useState(() => loadInputPrefs().live)
   const choose = (value: Pick) => {
     setPick(value)
     const prefs = loadInputPrefs()
@@ -28,9 +30,16 @@ export function LinkoInput() {
       saveInputPrefs({ ...prefs, ask: true })
       return
     }
-    saveInputPrefs({ ask: false, choice: value })
+    saveInputPrefs({ ask: false, choice: value, live: prefs.live })
     // No pad may be seen here yet: the game picks the pad's buttons at its start.
-    void applyInput(value, null)
+    void applyInput(value, null, prefs.live)
+  }
+  const switchLive = (on: boolean) => {
+    setLive(on)
+    const prefs = loadInputPrefs()
+    saveInputPrefs({ ...prefs, live: on })
+    // Written at once when Play does not ask; otherwise with the next answer.
+    if (!prefs.ask && prefs.choice) void applyInput(prefs.choice, null, on)
   }
   return (
     <Group title={t("linko.input.settings.label")} description={t("linko.input.settings.hint")}>
@@ -46,6 +55,9 @@ export function LinkoInput() {
             { value: "keys", label: t("linko.input.keys.choice") },
           ]}
         />
+      </Row>
+      <Row label={t("linko.input.live.label")} hint={t("linko.input.live.hint")}>
+        <Switch checked={live} onCheckedChange={switchLive} aria-label={t("linko.input.live.label")} />
       </Row>
       <Row label={t("linko.input.settings.check")} hint={t("linko.input.pad.description")}>
         <Button size="sm" onClick={() => open({ kind: "pad_check" })}>

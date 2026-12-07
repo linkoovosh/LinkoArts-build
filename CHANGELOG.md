@@ -6,6 +6,14 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.4.9
+
+### Added
+- **Buttons that follow what you play with.** A switch in the question at Play and in Settings → Controls (on unless turned off): pick up the gamepad and the game shows its buttons, touch the keyboard or the mouse and it shows keys. A screen changes its buttons the next time it opens. It needs LinkoArts build 0.32 or newer; an older build chooses once at the start, as before.
+
+### Not checked yet
+- GitHub builds this version and runs its tests. The switch was tried in the window's browser preview; the launcher was not run with the game before the release.
+
 ## 0.4.8
 
 ### Added

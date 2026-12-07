@@ -12,7 +12,7 @@ export type PadStyle = "xbox" | "playstation"
 /** What the answer writes into the build's F10 menu file (`set_linko_input`). */
 export interface InputPlan {
   controls: "auto" | "mnk" | "pad"
-  prompts: "auto" | "xbox" | "playstation" | "keys"
+  prompts: "auto" | "xbox" | "playstation" | "keys" | "live"
 }
 
 /**
@@ -20,10 +20,12 @@ export interface InputPlan {
  * (larp's `auto`: the pad wins while it is used) and shows the pad's own buttons; the keyboard
  * shows its keys. A pad not seen yet leaves the buttons to the game (`auto`): at its start it
  * shows PlayStation symbols for a DualSense or DualShock 4, Xbox letters for another pad.
+ * With `live` the buttons follow the device used last (builds 0.32 and newer: the pad's after a
+ * pad, keys after the keyboard or mouse); the choice then only says how the start begins.
  */
-export function inputPlan(choice: InputChoice, style: PadStyle | null): InputPlan {
-  if (choice === "keys") return { controls: "mnk", prompts: "keys" }
-  return { controls: "auto", prompts: style ?? "auto" }
+export function inputPlan(choice: InputChoice, style: PadStyle | null, live = false): InputPlan {
+  if (choice === "keys") return { controls: "mnk", prompts: live ? "live" : "keys" }
+  return { controls: "auto", prompts: live ? "live" : (style ?? "auto") }
 }
 
 /** A PlayStation pad (Sony's vendor id, 054c, or its name) or another (Xbox prompts). */
@@ -109,6 +111,8 @@ export function wrongAnswers(answers: readonly PadAnswer[]): PadAnswer[] {
 export interface InputPrefs {
   ask: boolean
   choice: InputChoice | null
+  /** The buttons on screen follow the device used last (on unless turned off). */
+  live: boolean
 }
 
 const PREFS = "linko.input.v1"
@@ -117,9 +121,9 @@ export function loadInputPrefs(): InputPrefs {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS) ?? "null") as Partial<InputPrefs> | null
     const choice = saved?.choice === "pad" || saved?.choice === "keys" ? saved.choice : null
-    return { ask: saved?.ask !== false || choice === null, choice }
+    return { ask: saved?.ask !== false || choice === null, choice, live: saved?.live !== false }
   } catch {
-    return { ask: true, choice: null }
+    return { ask: true, choice: null, live: true }
   }
 }
 
