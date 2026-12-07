@@ -116,6 +116,12 @@ async fn project_update_notes(
 }
 
 fn main() {
+    // A failed start's message, shown by a fresh process of the launcher (start_error.rs).
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(at) = args.iter().position(|a| a == start_error::START_ERROR_ARG) {
+        start_error::show_from_args(&args[at + 1..]);
+        return;
+    }
     // Before anything else: Finder and the Dock give an app a bare PATH, and an
     // AppImage's libraries must not reach the programs the launcher starts.
     platform::init_environment();

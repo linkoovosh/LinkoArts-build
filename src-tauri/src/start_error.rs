@@ -68,18 +68,47 @@ fn report(detail: &str) {
             ),
         )
         .is_ok();
-    let log_text = written.then(|| log.display().to_string());
-    let russian = russian();
+    let log_text = written
+        .then(|| log.display().to_string())
+        .unwrap_or_default();
     // Tauri names it itself when it finds no runtime, even where the registry lists one (a
     // broken install).
     let missing = webview == Some(false) || webview_not_found(detail);
-    let text = message(russian, missing, detail, log_text.as_deref());
-    // On a thread of its own: the failing thread may already have a quit message waiting, and a
-    // message box there closes at once (seen on 0.5.1's first build: the process ended in 2 s).
-    let answered = std::thread::spawn(move || show(&text, missing))
-        .join()
-        .unwrap_or(false);
-    if answered && missing {
+    // A message box in the failing process closed at once, on its own thread too (0.5.1's first
+    // two builds: the process ended within 2-5 s, the log written). The launcher shows it as a
+    // fresh process of its own instead, and waits for the player to close it.
+    let shown = std::env::current_exe().ok().and_then(|exe| {
+        let mut command = std::process::Command::new(exe);
+        command.args([
+            START_ERROR_ARG,
+            if missing { "1" } else { "0" },
+            &log_text,
+            detail,
+        ]);
+        command.status().ok()
+    });
+    if shown.is_none() {
+        tell(missing, &log_text, detail);
+    }
+}
+
+/// The argument that makes the launcher show a failed start's message and nothing else:
+/// `--start-error <1: no WebView2, 0: another error> <log file or empty> <the error>`.
+pub const START_ERROR_ARG: &str = "--start-error";
+
+/// The launcher started with [`START_ERROR_ARG`]: shows the message for the arguments after it.
+pub fn show_from_args(args: &[String]) {
+    let missing = args.first().is_some_and(|flag| flag == "1");
+    let log = args.get(1).map(String::as_str).unwrap_or_default();
+    let detail = args.get(2).map(String::as_str).unwrap_or_default();
+    tell(missing, log, detail);
+}
+
+/// Shows the message in the player's language; with no WebView2, opens its page on Yes.
+fn tell(missing: bool, log: &str, detail: &str) {
+    let log = (!log.is_empty()).then_some(log);
+    let text = message(russian(), missing, detail, log);
+    if show(&text, missing) && missing {
         open_page(WEBVIEW2_PAGE);
     }
 }
