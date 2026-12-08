@@ -1,5 +1,22 @@
 **English** · [Русский ниже](#русский)
 
+> **0.36 updates the base to larp main after v1.2.6-rc.2** (4 changes since 0.35), with LinkoArts' own changes on top.
+> A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
+> Launcher's Changes tab goes back to 0.35.
+
+### New in 0.36
+
+- **The game's archives are read about 4x faster:** each DirectStorage worker reads through a file handle of its own
+  instead of queueing behind the others (larp's A/B on NVMe: p99 from request to completion 329 -> 89 ms). Drives that
+  seek (hard disks) keep reading one at a time. This may cut the hitches while the world streams in; not measured by us.
+- **Stair-stepped edges of tiled shadows on NVIDIA fixed** (ten shadow shaders translated as lane pairs). These ten may
+  be translated again at the first start.
+- **Pipeline blobs with static samplers from larp 1.2.2-1.2.3** (our 0.31-0.33) are no longer read; those pipelines are
+  compiled once more, while the driver's own shader cache keeps serving what it holds.
+- **Not checked yet:** all of it in a real game on our PC, speed, how much is compiled again.
+
+### Earlier, in 0.35
+
 > **0.35 updates the base to larp main after v1.2.6-rc.1** (15 changes since 0.34), with LinkoArts' own changes on top.
 > A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
 > Launcher's Changes tab goes back to 0.34.
@@ -105,6 +122,23 @@
 ---
 
 ## Русский
+
+> **0.36 — основа обновлена до larp main после v1.2.6-rc.2** (4 правки после 0.35), правки LinkoArts сверху.
+> Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
+> «Изменения» LinkoArts Launcher можно вернуться на 0.35.
+
+### Что нового в 0.36
+
+- **Архивы игры читаются примерно в 4 раза быстрее:** у каждого потока чтения свой дескриптор файла, и они больше не
+  ждут друг друга (замер larp на NVMe: худшие задержки подгрузки 329 -> 89 мс). На HDD чтение остаётся по одному.
+  Это может уменьшить подтормаживания при подгрузке мира; у нас не измерено.
+- **Ступенчатые края мозаичных теней на NVIDIA исправлены** (десять шейдеров теней переводятся парами дорожек). Эти
+  десять при первом запуске могут перевестись заново.
+- **Заготовки конвейеров со статическими сэмплерами от larp 1.2.2–1.2.3** (наши 0.31–0.33) больше не читаются: эти
+  конвейеры один раз соберутся заново, а кэш шейдеров драйвера при этом сохраняется.
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость, сколько соберётся заново.
+
+### Раньше, в 0.35
 
 > **0.35 — основа обновлена до larp main после v1.2.6-rc.1** (15 правок после 0.34), правки LinkoArts сверху.
 > Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
