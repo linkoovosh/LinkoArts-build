@@ -1,5 +1,24 @@
 **English** · [Русский ниже](#русский)
 
+> **0.35 updates the base to larp main after v1.2.6-rc.1** (15 changes since 0.34), with LinkoArts' own changes on top.
+> A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
+> Launcher's Changes tab goes back to 0.34.
+
+### New in 0.35
+
+- **Reflections no longer break into 4x4 squares** on water, boats and glass on NVIDIA cards: a reciprocal in the
+  translated shaders is rounded correctly. This changes the shader translation, so **the shaders may be compiled once
+  more** at the first start (not checked).
+- **The draw distance holds.** The game reset `lod_scale` about 40 seconds into a run, so lowering it did nothing after
+  that; it now stays at what was asked.
+- **A warning in the log when frame generation makes frames larger than the screen** (a 4K output on a 1080p or 1440p
+  monitor costs frames), naming the resolution to set.
+- `LARP_DSP_REVERB=0` bypasses the reverb on the CPU (for comparing audio stutter); the pipeline cache no longer fails
+  when two runs write the same file; mods: an `.asi` beside ViceHook is left to ViceHook; `LARP_STACKS` guarded.
+- **Not checked yet:** all of it in a real game on our PC, speed, whether the shaders are rebuilt.
+
+### Earlier, in 0.34
+
 > **0.34 updates the base to larp main after v1.2.5** (141 changes since 0.33), with LinkoArts' own changes on top.
 > A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
 > Launcher's Changes tab goes back to 0.33.
@@ -86,6 +105,25 @@
 ---
 
 ## Русский
+
+> **0.35 — основа обновлена до larp main после v1.2.6-rc.1** (15 правок после 0.34), правки LinkoArts сверху.
+> Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
+> «Изменения» LinkoArts Launcher можно вернуться на 0.34.
+
+### Что нового в 0.35
+
+- **Отражения больше не рассыпаются на квадраты 4x4** на воде, лодках и стекле на картах NVIDIA: обратная величина в
+  переведённых шейдерах теперь округляется верно. Это меняет перевод шейдеров, поэтому **при первом запуске шейдеры,
+  возможно, соберутся ещё раз** (не проверено).
+- **Дальность прорисовки держится.** Игра сбрасывала `lod_scale` примерно через 40 секунд после старта, и снижение
+  дальности дальше ничего не давало; теперь она остаётся такой, как задано.
+- **Предупреждение в журнале, когда генерация кадров делает кадры больше экрана** (вывод 4K на мониторе 1080p или
+  1440p отнимает кадры), с разрешением, которое стоит поставить.
+- `LARP_DSP_REVERB=0` выключает эхо звука на процессоре (чтобы сравнить заикания звука); кэш конвейеров не падает, когда
+  два запуска пишут один файл; моды: `.asi` рядом с ViceHook оставлен ViceHook; защита `LARP_STACKS`.
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость, пересобираются ли шейдеры.
+
+### Раньше, в 0.34
 
 > **0.34 — основа обновлена до larp main после v1.2.5** (141 правка после 0.33), правки LinkoArts сверху.
 > Тестовая сборка: **до выпуска мы её не запускали, скорость не замерена.** Если у вас хуже, на вкладке «Изменения»
