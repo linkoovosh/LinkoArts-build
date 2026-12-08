@@ -1988,7 +1988,13 @@ impl App {
             .filter(|p| !linko::is(&p.repo))
             .cloned()
             .collect();
-        v.extend(list.iter().cloned());
+        // VIctory-NVIDIA, the base listed to compare with, is shown only while it is installed,
+        // so that it can be deleted; once deleted it leaves the list (0.5.3).
+        v.extend(
+            list.iter()
+                .filter(|p| p.repo != linko::BASE_REPO || project_installed(&p.repo))
+                .cloned(),
+        );
         v.extend(self.kept_missing(list));
         // A branch the player chose replaces the feed's, for install, update and the version check.
         for p in v.iter_mut().filter(|p| p.is_git()) {

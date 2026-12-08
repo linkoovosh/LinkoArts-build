@@ -1,9 +1,10 @@
-import { AlertTriangle, Check, ExternalLink, Gamepad2, Minus, Plus, Settings2 } from "lucide-react"
+import { AlertTriangle, Check, ExternalLink, Gamepad2, Heart, MessageCircle, Minus, Plus, Settings2 } from "lucide-react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
 import { useT } from "@/i18n"
 import { openUrl, platformName } from "@/lib/api"
+import { COMMUNITY_URL, SUPPORT_URL } from "@/lib/links"
 import { shortStage } from "@/lib/format"
 import { allProjects, run, useAlias, useJob, useSelected, useStore } from "@/lib/store"
 import type { Project } from "@/lib/types"
@@ -43,6 +44,16 @@ export function Sidebar() {
       <div className="space-y-2 border-t border-line px-2 py-3">
         <LauncherUpdate />
         <JobCard />
+        {!screenshot && (
+          <Button variant="ghost" size="sm" className="w-full justify-start gap-3 px-2 text-accent-fg" onClick={() => void openUrl(SUPPORT_URL)}>
+            <Heart className="size-4!" /> {t("linko.links.support")}
+          </Button>
+        )}
+        {!screenshot && (
+          <Button variant="ghost" size="sm" className="w-full justify-start gap-3 px-2" onClick={() => void openUrl(COMMUNITY_URL)}>
+            <MessageCircle className="size-4!" /> {t("linko.links.community")}
+          </Button>
+        )}
         {!screenshot && site && (
           <Button variant="ghost" size="sm" className="w-full justify-start gap-3 px-2" onClick={() => void openUrl(site)}>
             <ExternalLink className="size-4!" /> {t("linko.status.page")}

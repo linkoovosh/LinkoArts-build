@@ -35,6 +35,7 @@ export function openFromAddress() {
     if (open === "input") s.open({ kind: "input", repo: REPO })
     else if (open === "pad_check") s.open({ kind: "pad_check" })
     else if (open === "notice") s.open({ kind: "notice" })
+    else if (open === "tutorial") s.open({ kind: "tutorial" })
     return true
   }
   if (apply()) return

@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, CheckCircle2, Download, FileArchive, FolderOpen, Link2, Plus, Search, Star, Trash2 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
@@ -17,6 +17,7 @@ import { CrashDialog } from "./crash-dialog"
 import { InputDialog, PadCheckDialog } from "./input-dialog"
 import { NoticeDialog } from "./notice-dialog"
 import { requestInstall, TrustDialog } from "./trust-dialog"
+import { TutorialDialog } from "./tutorial-dialog"
 
 /** Every dialog, opened from the store or by the launcher itself (a failed import, a move). */
 export function Dialogs() {
@@ -38,6 +39,8 @@ export function Dialogs() {
       <MoveDialog />
       <ImportErrorDialog />
       <CrashDialog />
+      <PendingRemoval />
+      <TutorialDialog />
       <NoticeDialog />
     </>
   )
@@ -168,21 +171,61 @@ function UninstallDialog({ repo, onClose }: { repo: string; onClose(): void }) {
   const t = useT()
   const snap = useStore((s) => s.snap)!
   const alias = useAlias()
+  const setPendingRemoval = useStore((s) => s.setPendingRemoval)
   const p = allProjects(snap).find((q) => q.repo === repo)
+  // Its files go (when the launcher installed them), and a build the player added leaves the library
+  // once they are gone; LinkoArts build is never deleted here, only reinstalled.
+  const files = !!p && p.installed && p.kind !== "local"
+  const remove = () => {
+    if (files) {
+      if (p?.custom) setPendingRemoval(repo)
+      void run({ type: "uninstall", repo })
+    } else {
+      void run({ type: "remove_custom", repo }, t("library.menu.removed"))
+    }
+    onClose()
+  }
   return (
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
       title={p ? t("dialogs.uninstall.title", { name: alias(p).name }) : t("dialogs.uninstall.titleUnknown")}
-      description={t("dialogs.uninstall.description")}
+      description={p?.custom ? t("dialogs.uninstall.descriptionAdded") : t("dialogs.uninstall.description")}
       footer={
         <>
-          <Button variant="danger-solid" onClick={() => { void run({ type: "uninstall", repo }); onClose() }}><Trash2 /> {t("common.uninstall")}</Button>
+          <Button variant="danger-solid" onClick={remove}><Trash2 /> {t("dialogs.uninstall.delete")}</Button>
           <Button variant="ghost" onClick={onClose}>{t("common.cancel")}</Button>
         </>
       }
     />
   )
+}
+
+/** A deleted build the player had added: out of the library once its files are gone (or kept, when that failed). */
+function PendingRemoval() {
+  const repo = useStore((s) => s.pendingRemoval)
+  const setPendingRemoval = useStore((s) => s.setPendingRemoval)
+  const project = useStore((s) => (repo && s.snap ? (allProjects(s.snap).find((p) => p.repo === repo) ?? null) : null))
+  const job = useStore((s) => s.snap?.job ?? null)
+  // The uninstall starts a moment after the press: nothing is decided before it was seen running,
+  // unless the files are already gone.
+  const seenRunning = useRef(false)
+  useEffect(() => {
+    if (!repo) {
+      seenRunning.current = false
+      return
+    }
+    if (!project) return setPendingRemoval(null)
+    const running = !!project.build_job?.running || (!!job?.running && job.repo === repo)
+    if (running) {
+      seenRunning.current = true
+      return
+    }
+    if (!project.installed) void run({ type: "remove_custom", repo })
+    else if (!seenRunning.current) return
+    setPendingRemoval(null)
+  }, [repo, project, job, setPendingRemoval])
+  return null
 }
 
 function MoveDialog() {

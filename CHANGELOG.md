@@ -6,6 +6,20 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.5.3
+
+### Added
+- **A tutorial at the first start.** After the notice, the launcher walks a new player through nine steps: where the game is, NVIDIA's files, the page file, Apply recommended, the long first start while shaders compile, F10 in the game, what happens after a crash, and where to ask. Steps it can see show their state (game files found, NVIDIA's files ready) and a button to where it is done. It can be skipped, and the Overview opens it again.
+- **Support and community.** Two buttons in the sidebar and in the tutorial: Support on Boosty (boosty.to/linkoarts) and the LinkoArts server in MurCHAT.
+- **Delete a build.** A build you added (by link or ZIP) has Delete build… in its menu: its files go and it leaves the library in one step. Your saves stay.
+
+### Changed
+- **LinkoArts build is reinstalled with one press.** Reinstall clean in its menu downloads the release again and replaces every file of the build, without a question; saves and the shader cache stay. It has no Delete: it is only reinstalled.
+- **VIctory-NVIDIA is no longer listed** beside LinkoArts build. Where it is installed it stays in the list until deleted.
+
+### Not checked yet
+- GitHub builds this version and runs its tests. The tutorial, the buttons and the menus were tried in the window's browser preview; deleting a build and the reinstall were not run with real files before the release.
+
 ## 0.5.2
 
 ### Added

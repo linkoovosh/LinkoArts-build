@@ -20,6 +20,8 @@ export type Dialog =
   | { kind: "input"; repo: string }
   /** The gamepad's check alone (Settings → Controls). */
   | { kind: "pad_check" }
+  /** The first start's tutorial, opened again from the Overview's guide. */
+  | { kind: "tutorial" }
   | null
 
 /** How many lines each job's log has: "" for the launcher's job, else a project's repo for its build. */
@@ -39,6 +41,9 @@ interface State {
   setTab(tab: ProjectTab): void
   setScreenshot(on: boolean): void
   open(dialog: Dialog): void
+  /** A build the player deleted: taken out of the library once its files are gone. */
+  pendingRemoval: string | null
+  setPendingRemoval(repo: string | null): void
   refresh(): Promise<void>
 }
 
@@ -55,6 +60,8 @@ export const useStore = create<State>((set, get) => ({
   setTab: (tab) => set({ tab }),
   setScreenshot: (screenshot) => set({ screenshot }),
   open: (dialog) => set({ dialog }),
+  pendingRemoval: null,
+  setPendingRemoval: (pendingRemoval) => set({ pendingRemoval }),
   refresh: async () => {
     const fresh = await (await getBackend()).snapshot()
     // The launcher's messages in the snapshot are in its language: the window follows it.

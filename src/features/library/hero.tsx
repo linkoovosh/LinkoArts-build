@@ -1,4 +1,4 @@
-import { BadgeCheck, Copy, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, RotateCcw, Trash2, Wrench, X } from "lucide-react"
+import { BadgeCheck, Copy, ExternalLink, FolderOpen, MoreHorizontal, RefreshCw, RotateCcw, Trash2, Wrench } from "lucide-react"
 import { Aurora } from "@/components/art/aurora"
 import { avatarUrl, ProjectAvatar } from "@/components/art/project-avatar"
 import { Button } from "@/components/ui/button"
@@ -146,8 +146,13 @@ function MoreMenu({ project: p }: { project: Project }) {
           </MenuItem>
         )}
         {p.installed && (p.kind === "git" || p.kind === "release") && (
-          <MenuItem disabled={jobRunning || !!p.build_job?.running} onSelect={warning.ask}>
-            <RotateCcw /> {t("library.menu.reinstall")}
+          <MenuItem
+            disabled={jobRunning || !!p.build_job?.running}
+            // LinkoArts build: one press downloads its release again and replaces every file of it;
+            // saves and the shader cache stay. Others are built again and ask first.
+            onSelect={p.kind === "release" ? () => void run({ type: "install", repo: p.repo }, t("library.menu.reinstalling")) : warning.ask}
+          >
+            <RotateCcw /> {p.kind === "release" ? t("library.menu.reinstallClean") : t("library.menu.reinstall")}
           </MenuItem>
         )}
         {!screenshot && (
@@ -166,15 +171,11 @@ function MoreMenu({ project: p }: { project: Project }) {
             <Copy /> {t("library.menu.copyLink")}
           </MenuItem>
         )}
-        {(p.installed && p.kind !== "local") || p.custom ? <MenuSeparator /> : null}
-        {p.installed && p.kind !== "local" && (
+        {/* LinkoArts build is not deleted, only reinstalled; any other build can be deleted outright. */}
+        {p.kind !== "release" && ((p.installed && p.kind !== "local") || p.custom) ? <MenuSeparator /> : null}
+        {p.kind !== "release" && ((p.installed && p.kind !== "local") || p.custom) && (
           <MenuItem tone="danger" disabled={busy} onSelect={() => open({ kind: "uninstall", repo: p.repo })}>
-            <Trash2 /> {t("library.menu.uninstall")}
-          </MenuItem>
-        )}
-        {p.custom && p.kind === "git" && (
-          <MenuItem tone="danger" onSelect={() => void run({ type: "remove_custom", repo: p.repo }, t("library.menu.removed"))}>
-            <X /> {t("library.menu.remove")}
+            <Trash2 /> {t("library.menu.deleteBuild")}
           </MenuItem>
         )}
       </MenuContent>

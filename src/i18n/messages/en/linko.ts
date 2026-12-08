@@ -299,6 +299,67 @@ export default {
       buttonsHint: "Left: fire, right: aim, middle: look back, wheel: the weapon wheel. They are not moved here.",
     },
   },
+  /** Links in the sidebar and the tutorial (src/lib/links.ts). */
+  links: {
+    support: "Support on Boosty",
+    community: "Server in MurCHAT",
+  },
+  /** The first start's tutorial (src/features/dialogs/tutorial-dialog.tsx). */
+  tutorial: {
+    progress: "Tutorial · step {step} of {count}",
+    next: "Next",
+    back: "Back",
+    skip: "Skip the tutorial",
+    done: "Done, let's go",
+    again: "Take the tutorial again",
+    openSettings: "Open Settings",
+    openMode: "Open Mode",
+    openGuide: "Open the step-by-step guide",
+    state: {
+      gameFound: "The game's files were found",
+      gameMissing: "The game's files are not set yet",
+      nvidiaReady: "NVIDIA's files are ready",
+      nvidiaMissing: "NVIDIA's files are not downloaded yet",
+    },
+    steps: {
+      welcome: {
+        title: "Welcome to LinkoArts Launcher",
+        text: "In a couple of minutes: how to set up and start the build, and what to do if something goes wrong.\nYou can skip it: it opens again from the Overview tab.",
+      },
+      game: {
+        title: "Show where the game is",
+        text: "Open Settings, Game files, and choose the folder with game_scarlett_master.exe and the .rpf files.\nThe launcher does not provide the game: you need your own copy. Keep it on an SSD, not in OneDrive or another cloud folder.",
+      },
+      nvidia: {
+        title: "Download NVIDIA's files",
+        text: "DLSS and frame generation need NVIDIA's files. In Settings press Get NVIDIA files and wait for Done.",
+      },
+      pagefile: {
+        title: "Set up the page file",
+        text: "The game needs 17-22 GB of memory. With 16 GB of RAM it crashes without a page file; with 32 GB one does no harm.\nChoose System managed size, or 40-60 GB on an SSD. The clicks are on the Overview tab under Something not working?",
+      },
+      mode: {
+        title: "Press Apply recommended",
+        text: "On the Mode tab press Apply recommended. The launcher picks DLSS, frame generation and the game's graphics for your card and its memory.\nThe other switches can stay as they are.",
+      },
+      shaders: {
+        title: "The first start is long, and that is normal",
+        text: "At the first start the game's window shows Compiling shaders with a counter in the tens of thousands. It crawls at first, then jumps ahead; there can be a second round when the world loads.\nThe processor is 90-100% busy, usually for 30-60 minutes, longer on old processors. Do not close the game's window. After that the shaders come from the cache and a start takes a minute or two.",
+      },
+      ingame: {
+        title: "In the game",
+        text: "F10 is the build's settings menu: graphics, frame generation, controls and keys. Keys are rebound in F10, Controls.\nChange the DLSS mode and the resolution, then restart the game: on 8 GB cards a change mid-game can drop the frame rate to 2.",
+      },
+      crash: {
+        title: "If the game crashes",
+        text: "The launcher comes up by itself with the error code, what it means and the steps to take. Where a launch switch helps, a button adds it.\nIf that does not help: Activity tab, Copy diagnostic summary, and send it with the log file.",
+      },
+      community: {
+        title: "We are here",
+        text: "Questions, logs and news about the build are on our server in MurCHAT, where people help with setting up too.\nIf you want to support the work, see Boosty. Thank you for playing!",
+      },
+    },
+  },
   /** The advice after a crash of LinkoArts build (src/features/dialogs/crash-dialog.tsx, launcher/crash.rs). */
   crash: {
     code: "The game closed with error {code}",

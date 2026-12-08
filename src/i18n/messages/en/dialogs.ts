@@ -20,6 +20,8 @@ export default {
     title: "Uninstall {name}?",
     titleUnknown: "Uninstall this project?",
     description: "This deletes its download, its build and its shader cache. Your saves stay, and you can install it again later.",
+    descriptionAdded: "The build is deleted from this PC (its download, its build and its shader cache) and taken out of the library. Your saves stay. It can be added again by its link.",
+    delete: "Delete",
   },
   move: {
     title: "Move your installed projects?",

@@ -16,6 +16,7 @@ export function LinkoGuide() {
   const t = useT()
   const setTab = useStore((s) => s.setTab)
   const setView = useStore((s) => s.setView)
+  const open = useStore((s) => s.open)
   return (
     <section className="space-y-6">
       <div>
@@ -38,6 +39,7 @@ export function LinkoGuide() {
       </ol>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => setTab("graphics")}>{t("linko.guide.openMode")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => open({ kind: "tutorial" })}>{t("linko.tutorial.again")}</Button>
         <Button size="sm" variant="ghost" onClick={() => setView("settings")}>{t("linko.guide.openSettings")}</Button>
       </div>
       <div>
