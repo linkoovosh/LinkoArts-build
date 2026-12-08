@@ -14,6 +14,9 @@ document.addEventListener("contextmenu", (e) => {
   if (!(e.target as HTMLElement).closest("input, textarea, [data-selectable]")) e.preventDefault()
 })
 
+// The browser preview can open a screen named in its address (src/dev/screens.ts).
+if (import.meta.env.DEV && !inTauri) void import("./dev/screens").then((m) => m.openFromAddress())
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />

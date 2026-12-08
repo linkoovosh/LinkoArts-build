@@ -49,7 +49,7 @@ const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, b
 const state = {
   proxyUrl: "",
   installed: mode !== "fresh",
-  built: "v0.10" as string | null,
+  built: (params.get("built") ?? "v0.10") as string | null,
   update: (mode === "update" ? "v0.11" : null) as string | null,
   previous: null as string | null,
   gameDir: mode === "fresh" ? "" : "D:\\Games\\Game",
@@ -201,7 +201,8 @@ function snapshot(): Snapshot {
     locale,
     notice_accepted: state.notice,
     brand: { name: "LinkoArts Launcher", team: "LinkoArts", site: `https://github.com/${REPO}`, site_label: `github.com/${REPO}`, source: "https://github.com/linkoovosh/LinkoArts-build/tree/launcher", platform: "windows" },
-    list: { status: "ready", error: null, items: [project(locale), base()] },
+    // `?solo=1`: the build alone, as most players see it.
+    list: { status: "ready", error: null, items: params.has("solo") ? [project(locale)] : [project(locale), base()] },
     custom: state.other ? [other()] : [],
     selected: state.selected,
     settings: {
