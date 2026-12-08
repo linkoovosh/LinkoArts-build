@@ -1,10 +1,36 @@
 **English** · [Русский ниже](#русский)
 
+> **0.34 updates the base to larp main after v1.2.5** (141 changes since 0.33), with LinkoArts' own changes on top.
+> A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
+> Launcher's Changes tab goes back to 0.33.
+
+### New in 0.34 (from larp v1.2.4 – v1.2.5 and main after it)
+
+- **GPU-side fixes:** held queue waits and signals keep their fence alive; a sampler written into a heap of views
+  becomes a null view; sparse unmaps wait for copy-queue writes; a readback race; the 64-byte resource description;
+  packed index buffers for ray tracing sized from every record; texture copies checked first. Whether they lower the
+  0x887A0005 crashes is not known yet.
+- **Frame generation:** Streamline reprojection and history resets fixed, Streamline checks the card the game runs on;
+  an unknown `LARP_DLSS_PRESET` number falls back to preset M.
+- **play.log says NVIDIA's shader heap size at the start**, and frame reports show peak GPU memory.
+- **Settings:** a settings.ini that is not UTF-8 is read instead of wiped; controls.ini in UTF-16 or a code page is read;
+  F10's controls rows show the value the game uses.
+- **Controls:** alternative movement keys, headlights on Xbox X, Raw Input follows the mouse capture, flight triggers
+  and IJKL no longer leak into throttle and camera.
+- **Audio:** a working spatial endpoint when spatial audio fails to start; a failed XMA decoder is reported.
+- **Saves:** duplicate containers left by a crash during migration are removed.
+- Italian translation, loader hardening, small speedups (frame interval, memory ranges, DirectStorage).
+- Left out: larp's project service (PR checks, Radicle mirror, PR grouper) and the LarpCity name in the window title.
+  `LARP_HOST_FLOAT` was taken back by larp itself until 1.3.0.
+- **Not checked yet:** all of it in a real game on our PC, speed, whether part of the shaders is rebuilt once.
+
+### Earlier, in 0.33
+
 > **0.33 updates the base to larp main after v1.2.3** (64 changes since 0.32), with LinkoArts' own changes on top.
 > A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
 > Launcher's Changes tab goes back to 0.32.
 
-### New in 0.33 (from larp main, 64 changes)
+### New in 0.33
 
 - **Faster:** shader translation about 27–34% less work, quicker pipeline preparation (warm manifest, cached root
   signatures), a faster present path, fewer redundant GPU calls, the mimalloc allocator. Frame rate in the world not
@@ -61,11 +87,38 @@
 
 ## Русский
 
+> **0.34 — основа обновлена до larp main после v1.2.5** (141 правка после 0.33), правки LinkoArts сверху.
+> Тестовая сборка: **до выпуска мы её не запускали, скорость не замерена.** Если у вас хуже, на вкладке «Изменения»
+> LinkoArts Launcher можно вернуться на 0.33.
+
+### Что нового в 0.34 (из larp v1.2.4 – v1.2.5 и main после неё)
+
+- **Исправления на стороне видеокарты:** ожидания и сигналы очереди держат свой забор; сэмплер, записанный в кучу
+  представлений, становится пустым видом; освобождение памяти ждёт копирований; гонка при чтении с видеокарты;
+  описание ресурсов; размер буферов индексов для трассировки лучей; проверки перед копированием текстур. Уменьшат ли
+  они вылеты 0x887A0005, пока неизвестно.
+- **Генерация кадров:** исправлены перепроецирование и сброс истории в Streamline, Streamline проверяет ту видеокарту,
+  на которой идёт игра; неизвестный номер `LARP_DLSS_PRESET` заменяется пресетом M.
+- **play.log при старте пишет размер кучи шейдеров NVIDIA**, отчёты о кадрах показывают пик видеопамяти.
+- **Настройки:** settings.ini не в UTF-8 читается, а не стирается; controls.ini в UTF-16 или другой кодировке
+  читается; строки управления в F10 показывают значение, с которым работает игра.
+- **Управление:** другие клавиши движения, фары на Xbox X, Raw Input следует за захватом мыши, курки в полёте и IJKL
+  больше не задевают газ и камеру.
+- **Звук:** если пространственный звук не запустился — рабочее устройство вместо тишины; о сбое декодера XMA
+  сообщается.
+- **Сохранения:** дубли контейнеров после сбоя при переносе убираются.
+- Итальянский язык, защита загрузчика, мелкие ускорения (интервал кадра, диапазоны памяти, DirectStorage).
+- Не взято: служебное larp (проверки PR, зеркало Radicle, группировщик PR) и имя LarpCity в заголовке окна.
+  `LARP_HOST_FLOAT` larp сам отложил до 1.3.0.
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость, пересобирается ли один раз часть шейдеров.
+
+### Раньше, в 0.33
+
 > **0.33 — основа обновлена до larp main после v1.2.3** (64 правки после 0.32), правки LinkoArts сверху. Тестовая
 > сборка: **до выпуска мы её не запускали, скорость не замерена.** Если у вас хуже, на вкладке «Изменения» LinkoArts
 > Launcher можно вернуться на 0.32.
 
-### Что нового в 0.33 (из larp main, 64 правки)
+### Что нового в 0.33
 
 - **Быстрее:** перевод шейдеров примерно на 27–34% меньше работы, быстрее подготовка конвейеров (тёплый манифест,
   кэш корневых сигнатур), быстрее вывод кадра, меньше лишних вызовов видеокарты, распределитель памяти mimalloc.

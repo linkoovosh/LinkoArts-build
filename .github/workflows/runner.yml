@@ -4,7 +4,7 @@ name: Runner
 # repository, so that what a release carries is made by GitHub from the source and on nobody's own PC.
 #
 # A push to the branch larp and a start by hand build and pack only (the run's artifact). A tag
-# v<build> (v0.33) on this branch also publishes the release (a pre-release, as every test build).
+# v<build> (v0.34) on this branch also publishes the release (a pre-release, as every test build).
 
 on:
   push:
