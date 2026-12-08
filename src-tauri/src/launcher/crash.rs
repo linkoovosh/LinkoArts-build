@@ -1,0 +1,238 @@
+//! What LinkoArts build's crash was, read from the runner's exit code and the last lines of its
+//! output, so the window can say at once what to do (the advice texts are the window's,
+//! `crash.<kind>` in its messages; they follow the build's own list of error codes). Nothing is
+//! changed or repaired here.
+
+use serde::Serialize;
+
+/// A start of the game that ended badly, as the window shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Crash {
+    /// The exit code as the runner's status names it ("0x887a0005", "1", "78"); none when the
+    /// program could not be started at all.
+    pub code: Option<String>,
+    /// What it was: a fixed word the window has the advice for (see [`read`]).
+    pub kind: &'static str,
+    /// What the log names of it: the runner's `Error:` line, or the address the game stopped at.
+    pub detail: Option<String>,
+    /// The NVIDIA driver's shader heap at its 512 MiB, as the build said at the start.
+    pub small_heap: bool,
+}
+
+/// Places in the game's image (`+0x…` in the runner's crash lines) the list of error codes names.
+const FILE_PLACES: &[&str] = &["3e42541", "2237178", "2237320", "1ce6e13", "29defb1"];
+const WATCHDOG_PLACES: &[&str] = &["2215c35", "23cf683"];
+const RESOLUTION_PLACES: &[&str] = &["247af2d"];
+const DLAA_PLACES: &[&str] = &["2219650"];
+
+/// Damaged reads of the game's packed files before a crash: more than a stray one.
+const DAMAGED_READS: usize = 5;
+
+/// The exit code in a failed start's message (`"…" ended with exit code: 0x887a0005`).
+fn exit_code(error: &str) -> Option<String> {
+    let rest = &error[error.find("exit code: ")? + "exit code: ".len()..];
+    let code: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .collect();
+    (!code.is_empty()).then(|| code.to_ascii_lowercase())
+}
+
+/// The place in the game's image an unhandled exception names (`…dll+0x4da6315` → `4da6315`).
+fn crash_place(lines: &[String]) -> Option<String> {
+    let line = lines
+        .iter()
+        .rev()
+        .find(|line| line.contains("unhandled exception 0x"))?;
+    let rest = &line[line.find(".dll+0x")? + ".dll+0x".len()..];
+    let place: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+    (!place.is_empty()).then(|| place.to_ascii_lowercase())
+}
+
+/// The runner's own reason for stopping (`Error: …`, the last one), cut to a readable length.
+fn runner_error(lines: &[String]) -> Option<String> {
+    let line = lines.iter().rev().find_map(|line| {
+        let line = line.trim();
+        line.strip_prefix("Error: ").map(str::trim)
+    })?;
+    let mut text: String = line.chars().take(400).collect();
+    if line.chars().count() > 400 {
+        text.push('…');
+    }
+    Some(text)
+}
+
+/// What the crash was. `error` is the failed start's message (its exit code), `lines` the last
+/// lines of the output, oldest first.
+pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
+    let code = exit_code(error);
+    let code_is = |codes: &[&str]| code.as_deref().is_some_and(|c| codes.contains(&c));
+    let has = |needles: &[&str]| {
+        lines
+            .iter()
+            .any(|line| needles.iter().any(|needle| line.contains(needle)))
+    };
+    let place = crash_place(lines);
+    let at = |places: &[&str]| place.as_deref().is_some_and(|p| places.contains(&p));
+    let damaged_reads = lines
+        .iter()
+        .filter(|line| {
+            line.contains("dstorage: request failed")
+                && (line.contains("corrupt") || line.contains("0x8007000d"))
+        })
+        .count();
+    let small_heap = has(&["shader heap: 512 MiB", "Shader heap NVIDIA стоит на 512"]);
+    let error_line = runner_error(lines);
+    let (kind, detail) = if code_is(&["78"]) || has(&["unsupported GPU"]) {
+        ("no_rt", None)
+    } else if (has(&["bytes at 0x"]) && has(&["expected"])) || has(&["not a call to"]) {
+        ("game_version", error_line)
+    } else if has(&["do not start as RPF", "malformed image"]) {
+        ("game_files", error_line)
+    } else if at(FILE_PLACES) || damaged_reads >= DAMAGED_READS {
+        ("game_files", place.as_ref().map(|p| format!("+0x{p}")))
+    } else if code_is(&["0x887a0005", "0x887a0006", "0x887a0007"])
+        || has(&["device removed", "host GPU failure", "DXGI_ERROR_DEVICE"])
+    {
+        ("device_lost", None)
+    } else if at(WATCHDOG_PLACES) {
+        ("watchdog", None)
+    } else if at(RESOLUTION_PLACES) {
+        ("resolution", None)
+    } else if at(DLAA_PLACES) {
+        ("dlaa", None)
+    } else if code_is(&["0xc0000409"]) && has(&["WaterTarget"]) {
+        ("water", None)
+    } else if has(&["amdxc64"]) {
+        ("amd_shaders", None)
+    } else if has(&["out of memory", "0x8007000e"]) {
+        ("memory", None)
+    } else if code_is(&["1"]) {
+        ("runner", error_line)
+    } else {
+        ("unknown", place.as_ref().map(|p| format!("+0x{p}")))
+    };
+    Crash {
+        code,
+        kind,
+        detail,
+        small_heap,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lines(text: &str) -> Vec<String> {
+        text.lines().map(str::to_owned).collect()
+    }
+
+    const ENDED: &str = r#""C:\runner\LinkoArts-VI.exe" ended with exit code: "#;
+
+    fn read_with(code: &str, log: &str) -> Crash {
+        read(&format!("{ENDED}{code}"), &lines(log))
+    }
+
+    #[test]
+    fn the_exit_code_is_read_from_the_message() {
+        assert_eq!(
+            exit_code(&format!("{ENDED}0x887A0005")).as_deref(),
+            Some("0x887a0005")
+        );
+        assert_eq!(exit_code(&format!("{ENDED}1")).as_deref(), Some("1"));
+        assert_eq!(exit_code("could not start \"x\": not found"), None);
+    }
+
+    #[test]
+    fn a_lost_device_says_when_the_heap_is_small() {
+        let crash = read_with(
+            "0x887a0005",
+            "nvidia         shader heap: 512 MiB, the driver's default (`larp nv-profile` raises it)\n\
+             ERROR larp_gpu::host: host GPU device removed after 1 submissions",
+        );
+        assert_eq!(crash.kind, "device_lost");
+        assert!(crash.small_heap);
+        let crash = read_with(
+            "0x887a0006",
+            "nvidia         shader heap: 2048 MiB, from the driver profile",
+        );
+        assert_eq!(crash.kind, "device_lost");
+        assert!(!crash.small_heap);
+    }
+
+    #[test]
+    fn damaged_reads_before_a_breakpoint_are_the_game_files() {
+        let read_failed = "WARN larp_hle::modules::dstorage: dstorage: request failed: zlib options=0x1 offset=250481152 hr=0x8007000d\n";
+        let log = format!(
+            "{}larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x4da6315\n",
+            read_failed.repeat(6)
+        );
+        let crash = read_with("0x80000003", &log);
+        assert_eq!(crash.kind, "game_files");
+        assert_eq!(crash.detail.as_deref(), Some("+0x4da6315"));
+        // One stray failed read is not enough.
+        let log = format!(
+            "{read_failed}larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x4da6315\n"
+        );
+        assert_eq!(read_with("0x80000003", &log).kind, "unknown");
+    }
+
+    #[test]
+    fn a_damaged_archive_is_named_from_the_runners_error() {
+        let crash = read_with(
+            "1",
+            "Error: 1 of the game's archives do not start as RPF9 archives, so they are damaged: pack\\story000\\story000_script.rpf.",
+        );
+        assert_eq!(crash.kind, "game_files");
+        assert!(crash.detail.unwrap().contains("story000_script.rpf"));
+    }
+
+    #[test]
+    fn the_places_of_the_list_of_error_codes_are_known() {
+        let at = |place: &str| {
+            read_with(
+                "0x80000003",
+                &format!("larp: unhandled exception 0x80000003 at larp-image-b99f.dll+0x{place}"),
+            )
+            .kind
+        };
+        assert_eq!(at("3e42541"), "game_files");
+        assert_eq!(at("2215c35"), "watchdog");
+        assert_eq!(at("247af2d"), "resolution");
+        assert_eq!(at("2219650"), "dlaa");
+        assert_eq!(at("1234567"), "unknown");
+    }
+
+    #[test]
+    fn the_runners_own_stops_are_told_apart() {
+        assert_eq!(read_with("78", "").kind, "no_rt");
+        let crash = read_with(
+            "1",
+            "Error: loader: bytes at 0x1400 are 00 11, expected 48 89",
+        );
+        assert_eq!(crash.kind, "game_version");
+        let crash = read_with(
+            "1",
+            "Error: the game folder has no game_scarlett_master.exe",
+        );
+        assert_eq!(crash.kind, "runner");
+        assert_eq!(
+            crash.detail.as_deref(),
+            Some("the game folder has no game_scarlett_master.exe")
+        );
+        assert_eq!(
+            read_with(
+                "0xc0000409",
+                "WARN WaterTarget: no host copy of the texture"
+            )
+            .kind,
+            "water"
+        );
+        assert_eq!(
+            read_with("0xc0000005", "#0 amdxc64.dll+0x1234").kind,
+            "amd_shaders"
+        );
+        assert_eq!(read_with("0xc0000005", "").kind, "unknown");
+    }
+}

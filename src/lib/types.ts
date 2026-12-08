@@ -330,6 +330,8 @@ export interface Snapshot {
     stoppable: boolean
     log_lines: number
     import_error: string | null
+    /** LinkoArts build's last start that ended badly, with what to do (launcher/crash.rs). */
+    crash: Crash | null
   }
   active_builds: number
   updater: {
@@ -486,6 +488,7 @@ export type Action =
   | { type: "add_repo_link"; link: string }
   | { type: "import_build_zip"; path: string }
   | { type: "dismiss_import_error" }
+  | { type: "dismiss_crash" }
   | { type: "install_tools" }
   | { type: "set_game_dir"; path: string }
   | { type: "find_game_files" }
@@ -564,3 +567,28 @@ export interface UpdateNotes {
   category: "maintenance" | "other"
   commits: { sha: string; title: string; parent_count: number }[]
 }
+
+/** What a crash of LinkoArts build was (src-tauri/src/launcher/crash.rs); its advice is `linko.crash.kinds.<kind>`. */
+export interface Crash {
+  /** The exit code as the runner's status names it ("0x887a0005", "1"); null when the program did not start. */
+  code: string | null
+  kind: CrashKind
+  /** What the log names of it: the runner's Error line, or the address the game stopped at. */
+  detail: string | null
+  /** The NVIDIA driver's shader heap at its 512 MiB, as the build said at the start. */
+  small_heap: boolean
+}
+
+export type CrashKind =
+  | "device_lost"
+  | "game_files"
+  | "game_version"
+  | "watchdog"
+  | "resolution"
+  | "dlaa"
+  | "water"
+  | "no_rt"
+  | "amd_shaders"
+  | "memory"
+  | "runner"
+  | "unknown"

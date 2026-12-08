@@ -346,6 +346,8 @@ struct JobView {
     stoppable: bool,
     log_lines: usize,
     import_error: Option<String>,
+    /// LinkoArts build's last start that ended badly, with what to do (crash.rs).
+    crash: Option<super::crash::Crash>,
 }
 
 impl From<&Job> for JobView {
@@ -360,6 +362,7 @@ impl From<&Job> for JobView {
             stoppable: job.running && job.stoppable,
             log_lines: job.omitted_log_lines + job.log.len(),
             import_error: localize_opt(job.import_error.as_deref()),
+            crash: job.crash.clone(),
         }
     }
 }

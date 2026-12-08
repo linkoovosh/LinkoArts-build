@@ -13,6 +13,7 @@ import { pickFile, pickFolder, saveFile } from "@/lib/api"
 import { allProjects, run, useAlias, useStore } from "@/lib/store"
 import type { PlayChoice, PlayNext, SaveOption, SavesList } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { CrashDialog } from "./crash-dialog"
 import { InputDialog, PadCheckDialog } from "./input-dialog"
 import { NoticeDialog } from "./notice-dialog"
 import { requestInstall, TrustDialog } from "./trust-dialog"
@@ -36,6 +37,7 @@ export function Dialogs() {
       {dialog?.kind === "pad_check" && <PadCheckDialog onClose={close} />}
       <MoveDialog />
       <ImportErrorDialog />
+      <CrashDialog />
       <NoticeDialog />
     </>
   )

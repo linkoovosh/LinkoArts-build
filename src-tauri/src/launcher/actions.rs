@@ -145,6 +145,8 @@ pub(crate) enum Action {
         path: String,
     },
     DismissImportError,
+    /// The player closed the advice after a crash of LinkoArts build.
+    DismissCrash,
     InstallTools,
     SetGameDir {
         path: String,
@@ -772,6 +774,10 @@ impl App {
             }
             Action::DismissImportError => {
                 self.job.lock().unwrap().import_error = None;
+                Value::Null
+            }
+            Action::DismissCrash => {
+                self.job.lock().unwrap().crash = None;
                 Value::Null
             }
             Action::InstallTools => {

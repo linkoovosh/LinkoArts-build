@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 mod actions;
+pub(crate) mod crash;
 pub(crate) mod linko;
 pub(crate) mod linko_menu;
 #[cfg(all(test, windows))]
@@ -718,6 +719,8 @@ pub(crate) struct Job {
     through_runner: bool,
     /// The last job's output, for a finding that is fixed before the next Play.
     last_log: Vec<String>,
+    /// LinkoArts build's last start that ended badly, until the player closes its advice.
+    crash: Option<crash::Crash>,
     /// A game folder the fixer found: the window moves the setting to it.
     fixed_game_dir: Option<String>,
     /// Settings a fixer lowered, applied to the saved project on the next look.
@@ -4956,6 +4959,7 @@ fn play(
     let fullscreen = l.fullscreen;
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
+    job.lock().unwrap().crash = None;
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
     let spawned = |pid: u32| {
         record_play_spawn(job, p, pid);
@@ -4987,6 +4991,21 @@ fn play(
     };
     if result.is_err() && !stopped && !ours {
         report_known_problems(job, p);
+    }
+    // LinkoArts build: what the crash was and what to do, shown at once (crash.rs). A Stop the
+    // player pressed is no crash.
+    if let (Err(error), false, true) = (&result, stopped, ours) {
+        let mut j = job.lock().unwrap();
+        let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
+        let crash = crash::read(error, &tail);
+        j.log.push(format!(
+            "The game stopped: {} (exit code {}); the window says what to do.",
+            crash.kind,
+            crash.code.as_deref().unwrap_or("none")
+        ));
+        j.crash = Some(crash);
+        drop(j);
+        ctx.request_repaint();
     }
     result
 }

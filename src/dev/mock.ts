@@ -58,6 +58,10 @@ const state = {
   linko: { dlss: "balanced", framegen: "off", less_shadows: false, detail: "game", fps_cap: 0, panel: true, mouse: false, start_key: true, skinning: false, rays: false, mouse_sens: 100, mouse_invert_y: false, mouse_floor: 25, memory: "normal" } as LinkoMode,
   linkoKeys: {} as Record<string, number>,
   nvidia: mode !== "nonvidia" && mode !== "fresh",
+  // `?crash=device_lost` (any kind) shows the advice after a crash, as the launcher sends it.
+  crash: (params.get("crash")
+    ? { code: params.get("code") ?? "0x887a0005", kind: params.get("crash"), detail: params.get("detail"), small_heap: params.has("heap") }
+    : null) as Snapshot["job"]["crash"],
   nvidiaBusy: false,
   wanted: null as string | null,
   args: null as string | null,
@@ -258,6 +262,7 @@ function snapshot(): Snapshot {
       stoppable: !!state.job?.stoppable,
       log_lines: state.log.length,
       import_error: null,
+      crash: state.crash,
     },
     updater: { state: "current", tag: null, error: null, restart_error: null, releases: "https://github.com/linkoovosh/LinkoArts-build/releases" },
     pending_move: null,
@@ -322,6 +327,9 @@ async function act(a: Action): Promise<unknown> {
       break
     case "stop":
       state.job = null
+      break
+    case "dismiss_crash":
+      state.crash = null
       break
     case "warm":
       state.job = { repo: a.repo, stage: "Warming up shaders (the first time takes minutes)", stoppable: true }

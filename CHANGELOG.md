@@ -6,6 +6,18 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.5.2
+
+### Added
+- **A crash says at once what to do.** When LinkoArts build stops with an error, the launcher comes up over the desktop with a message: the error code, what it was and the steps for it, taken from the build's list of error codes. It reads the code and the end of the game's log: a reset graphics card (0x887A0005/6, and whether the build said the NVIDIA driver's shader cache is at 512 MB), damaged or incomplete game files (a damaged archive, many failed reads of packed data before the crash, or one of the known places), game files of another version, the game's own watchdog, a crash after a change of resolution, DLSS Native, too little video memory at the start, a card without ray tracing, the AMD driver's shader compiler, too little memory, the build's own stop (exit code 1, with its `Error:` line) and an unknown crash. Where a step is a switch (`VICTORY_D3D12_DRED=1`, `VICTORY_TITLE_WATCHDOG=0`) a button adds it to Your switches; others open the Mode tab or the log. Before, the window only said that the job failed.
+
+### Fixed
+- **Switches the game's log advises are taken as written.** Your switches passed over every line that did not begin with `VICTORY_`, without a word, so a player who pasted what the log advised (`LARP_D3D12_DRED=1`, `--set LARP_...`) changed nothing. `LARP_` and `DARNER_` names, also after `--set ` and between backticks, are now passed as the `VICTORY_` switch of the same name, and below the field the launcher shows which lines it renames and which it skips.
+- **The guide's first start tells how the shaders really go.** It said the launcher prepares them in 2-5 minutes; on builds 0.30 and newer the game compiles them in its own window, tens of thousands, for 30-60 minutes at 90-100% CPU, sometimes in two rounds. The step says so, that the cache is kept after it and where to move it off C:. A new entry tells where to write a switch the log advises.
+
+### Not checked yet
+- GitHub builds this version and runs its tests, those of the crash reading among them (the codes and log lines of players' logs from 7-8 December). The message and the field were tried in the window's browser preview with a made-up crash; the launcher was not run with the game, and no real crash was shown by it, before the release.
+
 ## 0.5.1
 
 ### Fixed

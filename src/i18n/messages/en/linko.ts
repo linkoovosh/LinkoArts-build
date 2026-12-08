@@ -299,6 +299,84 @@ export default {
       buttonsHint: "Left: fire, right: aim, middle: look back, wheel: the weapon wheel. They are not moved here.",
     },
   },
+  /** The advice after a crash of LinkoArts build (src/features/dialogs/crash-dialog.tsx, launcher/crash.rs). */
+  crash: {
+    code: "The game closed with error {code}",
+    noCode: "The game closed with an error",
+    ok: "Got it",
+    add: "Add {line}",
+    added: "Added to Your switches: {line}. It works from the next start.",
+    detail: "What the log says",
+    more: "If this does not help: Activity tab, Copy diagnostic summary, and send it with the log file. Never send the game's files or links to them.",
+    smallHeap: "At the start the build said the NVIDIA driver's shader cache is at 512 MB. That is the likely cause: begin with step 1.",
+    open: {
+      graphics: "Open Mode",
+      launch: "Open Launch options",
+      activity: "Log",
+    },
+    kinds: {
+      device_lost: {
+        title: "The graphics card was reset",
+        what: "The graphics driver hung and Windows restarted it. This is the most common crash, and settings usually cure it.",
+        steps: "1. NVIDIA: Mode tab, NVIDIA driver shader cache. Choose 1 GB for 8-10 GB cards or 2 GB for 12 GB and more. Windows asks for administrator rights; it works from the next start.\n2. Page file: system managed, or at least 40 GB on an SSD.\n3. Close what uses video memory: a browser playing video, screen recording, overlays, AI tools.\n4. Update the graphics driver.\n5. If it happens again, add VICTORY_D3D12_DRED=1 (button below) and send the log after the next crash: it shows where the card stopped.",
+      },
+      game_files: {
+        title: "The game's files are damaged",
+        what: "The build could not read part of the game's files: they are damaged or incomplete, usually after an interrupted download or an extraction with errors. The build is not the cause.",
+        steps: "1. Copy or extract the game's files again from your own copy into the same folder, replacing them. If you extracted an archive, check that it finished without errors.\n2. game_scarlett_master.exe and the .rpf files must be in one folder.\n3. If the game folder is in OneDrive or another cloud folder, move it to a plain disk.\n4. If it happens again, check the disk: right-click the drive, Properties, Tools, Check.",
+      },
+      game_version: {
+        title: "The game's files are of another version",
+        what: "game_scarlett_master.exe is not the version the build is made for, so the build could not attach to it.",
+        steps: "1. Use the game_scarlett_master.exe of the same version as the rest of the game's files, the one the build is made for.\n2. Check that Settings, Game files says all the game's files were found.",
+      },
+      watchdog: {
+        title: "The game stood still and its own watchdog closed it",
+        what: "This happens while shaders are compiled or the disk reads slowly. What was compiled is kept.",
+        steps: "1. Just start the game again: it carries on where it was.\n2. If it happens again at the same place, add VICTORY_TITLE_WATCHDOG=0 (button below). The watchdog then leaves the game open, but a real hang no longer ends by itself.\n3. A game on a hard disk reads slowly: move it to an SSD if you can.",
+      },
+      resolution: {
+        title: "A crash after a change of resolution",
+        what: "The game could not switch to the chosen resolution.",
+        steps: "1. Start again and in F10 choose one of: 1920x1080, 2560x1440, 1664x936, 1280x720, 3440x1440 or 5120x1440.\n2. If it crashes right at the start, delete the resolution = … line from settings.ini. Its path is in the log, on the line that begins with settings.",
+      },
+      dlaa: {
+        title: "DLSS Native does not work here",
+        what: "DLSS Native (DLAA) is on, and the console mode the build runs in does not support it.",
+        steps: "1. Start again and in F10 choose Quality or Performance for DLSS.\n2. If it crashes right away, set upscaler_mode to quality or performance in settings.ini.",
+      },
+      water: {
+        title: "Not enough video memory at the start",
+        what: "The game got no memory for a texture and stopped by itself.",
+        steps: "1. A laptop or a processor with built-in graphics: Windows Settings, System, Display, Graphics, add runner\\LinkoArts-VI.exe from the build's folder and choose High performance.\n2. A 6-8 GB card: in the game F10, Memory limits, Streaming budget 2000 or 3000 MB (from the next start).\n3. Page file: system managed or twice the RAM, on an SSD.",
+      },
+      no_rt: {
+        title: "A graphics card without ray tracing",
+        what: "The card has no DirectX Raytracing: GTX 10 series, GTX 1650 and the like.",
+        steps: "These cards are not supported, and there is no way around it. A GTX 1660 starts with a warning, but places lit indirectly are dark.",
+      },
+      amd_shaders: {
+        title: "The AMD driver's shader compiler crashed",
+        what: "A crash inside the AMD driver while it compiled a shader. The build is barely tested on AMD.",
+        steps: "1. Update the AMD driver.\n2. Clear the shader cache: Settings, Disk space, Clear shader cache.\n3. If it happens again, send the log.",
+      },
+      memory: {
+        title: "The game ran out of memory",
+        what: "There was not enough RAM or video memory.",
+        steps: "1. Set the page file: system managed or at least 40 GB on an SSD.\n2. Close the browser, Discord and anything heavy.\n3. On the Mode tab press Apply recommended.\nThe game needs 17-22 GB of memory.",
+      },
+      runner: {
+        title: "The build stopped with an error",
+        what: "This is not a crash of the game: the build could not start or go on. It wrote the reason to the log, shown below.",
+        steps: "1. Settings, Game files: it must say all the game's files were found.\n2. If an antivirus removed the build's files, press Reinstall on the build's page.\n3. The disk with the game must be connected and reachable.\n4. If you changed settings in F1, press Undo all F1 changes on the Mode tab.",
+      },
+      unknown: {
+        title: "The cause of the crash is not known",
+        what: "The launcher did not recognise this crash from its code and the log.",
+        steps: "1. Start the game again: one-off crashes happen.\n2. If it happens again at the same place, send the summary and the log (see below).\n3. What the error codes mean is on the Overview tab, under Something not working?",
+      },
+    },
+  },
   /** The Overview's guide for LinkoArts build (src/features/library/linko-guide.tsx). */
   guide: {
     title: "Step by step: how to start the game",

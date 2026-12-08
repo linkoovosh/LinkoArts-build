@@ -1,0 +1,109 @@
+import { AlertTriangle } from "lucide-react"
+import { useEffect } from "react"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import { Dialog } from "@/components/ui/dialog"
+import { useT } from "@/i18n"
+import { inTauri } from "@/lib/api"
+import { allProjects, run, useStore } from "@/lib/store"
+import type { CrashKind } from "@/lib/types"
+
+/** The switch each advice offers to add to the player's own (Launch options), if any. */
+const SWITCH: Partial<Record<CrashKind, string>> = {
+  device_lost: "VICTORY_D3D12_DRED=1",
+  watchdog: "VICTORY_TITLE_WATCHDOG=0",
+}
+
+/** The project tab each advice opens, if one holds its first step. */
+const TAB: Partial<Record<CrashKind, "graphics" | "launch">> = {
+  device_lost: "graphics",
+  water: "graphics",
+  memory: "graphics",
+}
+
+/** The window comes up over whatever is in front once the game is gone, so the advice is seen at once. */
+async function raiseWindow() {
+  if (!inTauri) return
+  try {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window")
+    const window = getCurrentWindow()
+    await window.unminimize()
+    await window.setFocus()
+  } catch {
+    // The advice is in the window either way.
+  }
+}
+
+/**
+ * After LinkoArts build stopped with an error: what it was and what to do, read by the launcher from
+ * the exit code and the end of the game's log (launcher/crash.rs). Shown at once, over everything.
+ */
+export function CrashDialog() {
+  const t = useT()
+  const crash = useStore((s) => s.snap!.job.crash)
+  const repo = useStore((s) => s.snap!.job.repo)
+  const project = useStore((s) => (repo ? allProjects(s.snap!).find((p) => p.repo === repo) ?? null : null))
+  const setTab = useStore((s) => s.setTab)
+  const setView = useStore((s) => s.setView)
+  const key = crash ? `${crash.code}:${crash.kind}:${crash.detail}` : null
+  useEffect(() => {
+    if (key) void raiseWindow()
+  }, [key])
+  if (!crash) return null
+  const close = () => void run({ type: "dismiss_crash" })
+  const goTo = (tab: "graphics" | "launch" | "activity") => {
+    if (repo) void run({ type: "select", repo })
+    setView("library")
+    setTab(tab)
+    close()
+  }
+  const line = SWITCH[crash.kind]
+  const switches = project?.launch.switches ?? ""
+  const hasLine = !!line && switches.split(/\r?\n/).some((l) => l.trim() === line)
+  const addLine = async () => {
+    if (!line || !repo) return
+    const name = line.slice(0, line.indexOf("=") + 1)
+    const kept = switches.split(/\r?\n/).filter((l) => l.trim() !== "" && !l.trim().startsWith(name))
+    await run({ type: "set_project_switches", repo, value: [...kept, line].join("\n") })
+    toast.success(t("linko.crash.added", { line }))
+  }
+  const tab = TAB[crash.kind]
+  const k = `linko.crash.kinds.${crash.kind}` as const
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && close()}
+      eyebrow={
+        <span className="flex items-center gap-1.5 text-bad">
+          <AlertTriangle className="size-3.5" />
+          {crash.code ? t("linko.crash.code", { code: crash.code.toUpperCase().replace(/^0X/, "0x") }) : t("linko.crash.noCode")}
+        </span>
+      }
+      title={t(`${k}.title`)}
+      description={t(`${k}.what`)}
+      className="w-[min(620px,calc(100vw-48px))]"
+      footer={
+        <>
+          <Button variant="primary" onClick={close}>{t("linko.crash.ok")}</Button>
+          {tab && <Button variant="ghost" onClick={() => goTo(tab)}>{t(`linko.crash.open.${tab}`)}</Button>}
+          {line && !hasLine && <Button variant="ghost" onClick={() => void addLine()}>{t("linko.crash.add", { line })}</Button>}
+          <Button variant="ghost" className="mr-auto" onClick={() => goTo("activity")}>{t("linko.crash.open.activity")}</Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {crash.small_heap && crash.kind === "device_lost" && (
+          <p className="rounded-lg border border-line bg-fill-1 px-3 py-2 text-secondary text-fg">{t("linko.crash.smallHeap")}</p>
+        )}
+        <p className="whitespace-pre-line text-body text-fg-2" data-selectable>{t(`${k}.steps`)}</p>
+        {crash.detail && (
+          <div className="space-y-1">
+            <p className="text-caption font-medium text-fg-3">{t("linko.crash.detail")}</p>
+            <p className="break-words rounded-md bg-fill-2 px-2.5 py-1.5 font-mono text-caption text-fg-2" data-selectable>{crash.detail}</p>
+          </div>
+        )}
+        <p className="text-caption text-fg-3">{t("linko.crash.more")}</p>
+      </div>
+    </Dialog>
+  )
+}
