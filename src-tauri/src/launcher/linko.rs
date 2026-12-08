@@ -1046,15 +1046,29 @@ pub(crate) fn environment(
     command.env("VICTORY_DATA_DIR", &data);
     command.env("VICTORY_CONTROLS_INI", keep_larp_controls());
     // The player's own lines last, as the script's -More: they win.
-    for line in extra.lines() {
-        if let Some((name, value)) = line.split_once('=') {
-            let name = name.trim();
-            if script_preset::is_switch_name(name) {
-                command.env(name, value.trim());
-            }
-        }
+    for (name, value) in extra.lines().filter_map(player_switch) {
+        command.env(name, value);
     }
     Ok(notes)
+}
+
+/// A line of the player's own («Ваши параметры») as the switch it sets, or none. Besides
+/// `VICTORY_NAME=value`, the names the build's own log and error messages advise are taken:
+/// `LARP_NAME=value` (builds on larp, 0.30 and newer) and `DARNER_NAME=value` (0.20 to 0.22),
+/// either of them also after `--set ` and between backticks, as copied from the log. They are
+/// passed as the `VICTORY_` switch of the same name, which those builds read as their own, so
+/// the line still goes over the build's table of the same switch. Until 0.5.2 such lines were
+/// passed over without a word, and a player who wrote what the log said changed nothing.
+fn player_switch(line: &str) -> Option<(String, String)> {
+    let line = line.trim().trim_matches('`').trim();
+    let line = line.strip_prefix("--set ").map_or(line, str::trim_start);
+    let (name, value) = line.split_once('=')?;
+    let name = name.trim();
+    let name = ["LARP_", "DARNER_"]
+        .iter()
+        .find_map(|prefix| name.strip_prefix(prefix))
+        .map_or_else(|| name.to_owned(), |rest| format!("VICTORY_{rest}"));
+    script_preset::is_switch_name(&name).then(|| (name, value.trim().to_owned()))
 }
 
 /// The runner's arguments for a start of the title in `game_dir`.
@@ -1571,6 +1585,34 @@ pub(crate) fn rollback(job: &Arc<Mutex<Job>>) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_players_lines_take_the_names_the_log_advises() {
+        let take = player_switch;
+        let set = |name: &str, value: &str| Some((name.to_owned(), value.to_owned()));
+        assert_eq!(take("VICTORY_D3D12_DRED=1"), set("VICTORY_D3D12_DRED", "1"));
+        assert_eq!(take("LARP_D3D12_DRED=1"), set("VICTORY_D3D12_DRED", "1"));
+        assert_eq!(
+            take("  DARNER_ARCHIVE_CHECK = 0 "),
+            set("VICTORY_ARCHIVE_CHECK", "0")
+        );
+        assert_eq!(
+            take("--set LARP_TITLE_WATCHDOG=0"),
+            set("VICTORY_TITLE_WATCHDOG", "0")
+        );
+        assert_eq!(
+            take("`--set DARNER_ARCHIVE_CHECK=0`"),
+            set("VICTORY_ARCHIVE_CHECK", "0")
+        );
+        assert_eq!(take("VICTORY_LOD_SCALE="), set("VICTORY_LOD_SCALE", ""));
+        // What sets nothing stays out.
+        assert_eq!(take("LARP_=1"), None);
+        assert_eq!(take("larp_d3d12_dred=1"), None);
+        assert_eq!(take("PATH=C:\\"), None);
+        assert_eq!(take("LARP_D3D12_DRED"), None);
+        assert_eq!(take(""), None);
+        assert_eq!(take("KLBF_LAUNCHER=1"), None);
+    }
 
     /// A case line of the fixture: `case dlss=balanced framegen=off nvidia=1 ...`.
     fn case(line: &str) -> (Mode, bool) {

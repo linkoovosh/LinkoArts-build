@@ -6,6 +6,7 @@ import { useT } from "@/i18n"
 import { useDraft } from "@/lib/hooks"
 import { run } from "@/lib/store"
 import type { Project } from "@/lib/types"
+import { lineFates } from "./player-switches"
 
 /**
  * The switches the reference lists, with an example line each (the runner's names as the launcher
@@ -49,15 +50,28 @@ export function LaunchTab({ project: p }: { project: Project }) {
     <div className="max-w-[760px] space-y-8">
       <Group title={t("library.launch.switches")} description={t("linko.own.switchesHint")}>
         <Row stacked label={t("linko.own.yourSwitches")}>
-          <Textarea
-            value={switches}
-            onChange={(e) => setSwitches(e.target.value)}
-            // i18n-ignore: an environment variable, as it is written
-            placeholder="VICTORY_NAME=value"
-            className="font-mono text-secondary"
-            rows={4}
-            aria-label={t("library.launch.switchesLabel")}
-          />
+          <div className="w-full">
+            <Textarea
+              value={switches}
+              onChange={(e) => setSwitches(e.target.value)}
+              // i18n-ignore: an environment variable, as it is written
+              placeholder="VICTORY_NAME=value"
+              className="font-mono text-secondary"
+              rows={4}
+              aria-label={t("library.launch.switchesLabel")}
+            />
+            {/* How the launcher reads what is written: lines it passes under another name, and lines it skips. */}
+            {lineFates(switches).map((fate, index) => (
+              <p
+                key={`${index}:${fate.line}`}
+                className={`mt-1.5 break-words font-mono text-caption ${fate.kind === "skipped" ? "text-warn" : "text-fg-3"}`}
+              >
+                {fate.kind === "skipped"
+                  ? t("linko.own.skippedLine", { line: fate.line })
+                  : t("linko.own.renamedLine", { line: fate.line, name: fate.name })}
+              </p>
+            ))}
+          </div>
         </Row>
       </Group>
       <Group title={t("library.launch.args")} description={t("linko.own.argsHint")}>

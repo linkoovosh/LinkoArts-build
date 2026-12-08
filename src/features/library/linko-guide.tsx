@@ -6,7 +6,7 @@ import { useStore } from "@/lib/store"
 /** The steps from install to play, in order (keys under `linko.guide.steps`). */
 const STEPS = ["install", "game", "nvidia", "pagefile", "shaders", "mode", "controls", "play"] as const
 /** What to check when something goes wrong, most common first (keys under `linko.guide.fixes`). */
-const FIXES = ["pagefile", "code3", "dlssStart", "ram16", "mouse", "slow", "pauses", "update", "nothing"] as const
+const FIXES = ["pagefile", "code3", "dlssStart", "ram16", "mouse", "slow", "param", "pauses", "update", "nothing"] as const
 
 /**
  * LinkoArts build's Overview: how to start, step by step, and what to check before writing to the
