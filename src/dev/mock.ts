@@ -390,6 +390,8 @@ async function act(a: Action): Promise<unknown> {
     case "linko_menu":
       return {
         state: "ready",
+        // `?larp=1`: a build on larp (0.30 and newer), whose F10 keeps settings.ini.
+        ...(params.has("larp") ? { format: "larp-ini" } : {}),
         items: [
           {
             var: "DARNER_TEXTURE_QUALITY",
