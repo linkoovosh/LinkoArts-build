@@ -14,7 +14,12 @@
   crash (#4293).
 - **The pipelines' warm manifest** is kept when a diagnostic switch is set and knows modules by their content (#3772, #3062).
 - **Shaders are translated once more at the first start:** the translator changed again.
-- **Linkomods, a new F10 tab** (classic panel): the mods switched on in LinkoArts Launcher (0.6.5 or newer), in its
+- **F10 in LinkoArts Launcher's style, with the mouse:** the "new look" is now the default, in the launcher's dark
+  colours with its violet accent and Segoe UI, words as written. Point and click tabs, rows, the arrows of a value,
+  a value in the list on the right and the buttons at the foot; the wheel moves through the rows; the right mouse
+  button goes back. Pads work as before (LB/RB, A/B/X/Y). The classic panel is still one row away (Menu style).
+- **The camera following a car and the mouse rows change at once in the new look too** (they said "at the next start").
+- **Linkomods, a new F10 tab** (both looks): the mods switched on in LinkoArts Launcher (0.6.5 or newer), in its
   order, with their keys and the settings that can be changed in game; with only the multiplayer on, only its
   settings are there. A change goes into the mod's own file at once; Kerosene Multi takes "Online" and the
   position rate while playing, the rest at the next start (the tab says which).
@@ -203,7 +208,12 @@
 - **Исправления перевода шейдеров:** интерполяция половинной точности (#4584), большие коды VALU отклоняются вместо вылета (#4293).
 - **Манифест предзагрузки конвейеров** не теряется при диагностических переключателях и узнаёт модули по содержимому (#3772, #3062).
 - **При первом запуске шейдеры снова переводятся заново:** переводчик опять изменился.
-- **Linkomods — новая вкладка F10** (классическая панель): моды, включённые в LinkoArts Launcher (0.6.5 и новее),
+- **F10 в стиле LinkoArts Launcher и с мышью:** «новый вид» теперь по умолчанию, в тёмных цветах лаунчера с его
+  фиолетовым акцентом, шрифт Segoe UI, без капса. Мышью: вкладки, строки, стрелки значения, вариант в списке справа и
+  кнопки внизу; колесо листает строки, правая кнопка — назад. Геймпад как раньше (LB/RB, A/B/X/Y). Классическая
+  панель — в строке «Стиль меню».
+- **Выравнивание камеры и настройки мыши в «новом виде» тоже меняются сразу** (там было «при следующем запуске»).
+- **Linkomods — новая вкладка F10** (в обоих видах): моды, включённые в LinkoArts Launcher (0.6.5 и новее),
   по его порядку, с их клавишами и настройками, которые можно менять в игре; если включён только мультиплеер — там
   только его настройки. Изменение сразу пишется в файл мода; Kerosene Multi берёт «Онлайн» и частоту позиций прямо
   в игре, остальное — со следующего запуска (вкладка это показывает).

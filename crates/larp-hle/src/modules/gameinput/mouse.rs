@@ -2578,6 +2578,39 @@ fn should_hide_pad_cursor(message: u32, lparam: isize, foreground: bool) -> bool
     message == wm::WM_SETCURSOR && foreground && (lparam as u16) == wm::HTCLIENT as u16
 }
 
+/// LinkoArts: a mouse message over the window as the F10 menu takes it, the position as parts
+/// of the client area's width and height (the menu's picture covers the output).
+#[cfg(windows)]
+fn menu_mouse_event(
+    hwnd: windows_sys::Win32::Foundation::HWND,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+) -> Option<crate::settings::MouseEvent> {
+    use crate::settings::MouseEvent;
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging as wm;
+    if !matches!(
+        message,
+        wm::WM_MOUSEMOVE | wm::WM_LBUTTONDOWN | wm::WM_RBUTTONDOWN | wm::WM_XBUTTONDOWN | wm::WM_MOUSEWHEEL
+    ) {
+        return None;
+    }
+    let mut rc = RECT::default();
+    if unsafe { wm::GetClientRect(hwnd, &mut rc) } == 0 {
+        return None;
+    }
+    let (w, h) = ((rc.right - rc.left).max(1) as f32, (rc.bottom - rc.top).max(1) as f32);
+    let x = f32::from((lparam & 0xFFFF) as u16 as i16) / w;
+    let y = f32::from(((lparam >> 16) & 0xFFFF) as u16 as i16) / h;
+    Some(match message {
+        wm::WM_MOUSEMOVE => MouseEvent::Move { x, y },
+        wm::WM_LBUTTONDOWN => MouseEvent::Click { x, y },
+        wm::WM_MOUSEWHEEL => MouseEvent::Wheel(i32::from(((wparam >> 16) & 0xFFFF) as u16 as i16)),
+        _ => MouseEvent::Back,
+    })
+}
+
 #[cfg(windows)]
 pub fn handle_window_message(
     hwnd: windows_sys::Win32::Foundation::HWND,
@@ -2600,6 +2633,17 @@ pub fn handle_window_message(
             MAP_RELEASED.store(false, Ordering::Relaxed);
             MENU_CAPTURE.store(MENU_CAP_IDLE, Ordering::Relaxed);
             set_capture(hwnd, false);
+        }
+        // LinkoArts: the F10 menu takes the mouse while it is open, with a pad too: the
+        // pointer shows, and clicks and the wheel go to the menu.
+        if crate::settings::is_open() {
+            if let Some(ev) = menu_mouse_event(hwnd, message, wparam, lparam) {
+                crate::settings::push_mouse(ev);
+                return message != wm::WM_MOUSEMOVE;
+            }
+            if message == wm::WM_SETCURSOR {
+                return false;
+            }
         }
         let foreground = !hwnd.is_null() && unsafe { wm::GetForegroundWindow() == hwnd };
         if should_hide_pad_cursor(message, lparam, foreground) {
@@ -2640,6 +2684,13 @@ pub fn handle_window_message(
             && owns_window_focus(capture_hwnd(), raw_input_hwnd(), target)
         {
             MENU_CAPTURE.store(MENU_CAP_OPEN, Ordering::Relaxed);
+        }
+        // LinkoArts: the menu's own mouse (hover, clicks, the wheel, right click back).
+        if !REBIND_CAPTURING.load(Ordering::Relaxed)
+            && let Some(ev) = menu_mouse_event(hwnd, message, wparam, lparam)
+        {
+            crate::settings::push_mouse(ev);
+            return message != wm::WM_MOUSEMOVE;
         }
     }
     if on_map {

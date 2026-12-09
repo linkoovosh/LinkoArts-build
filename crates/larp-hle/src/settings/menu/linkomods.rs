@@ -35,29 +35,29 @@ use super::*;
 pub(super) const TAB_MODS: usize = 3;
 
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Choice {
-    value: String,
+pub(in crate::settings) struct Choice {
+    pub(in crate::settings) value: String,
     ru: String,
     en: String,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Setting {
+pub(in crate::settings) struct Setting {
     file: PathBuf,
     key: String,
-    label: [String; 2],
-    about: [String; 2],
+    pub(in crate::settings) label: [String; 2],
+    pub(in crate::settings) about: [String; 2],
     /// Taken while playing (`now`) or at the next start.
-    now: bool,
+    pub(in crate::settings) now: bool,
     default: String,
-    choices: Vec<Choice>,
+    pub(in crate::settings) choices: Vec<Choice>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Mod {
-    name: String,
-    keys: [String; 2],
-    settings: Vec<Setting>,
+pub(in crate::settings) struct Mod {
+    pub(in crate::settings) name: String,
+    pub(in crate::settings) keys: [String; 2],
+    pub(in crate::settings) settings: Vec<Setting>,
 }
 
 /// One line of the page.
@@ -70,7 +70,7 @@ enum Line {
 }
 
 /// The text in the menu's language: `[ru, en]`, English when the Russian is missing.
-fn pick_text(texts: &[String; 2]) -> &str {
+pub(in crate::settings) fn pick_text(texts: &[String; 2]) -> &str {
     if russian() && !texts[0].is_empty() {
         &texts[0]
     } else {
@@ -171,7 +171,7 @@ fn parse(text: &str) -> Vec<Mod> {
     mods
 }
 
-fn mods() -> Vec<Mod> {
+pub(in crate::settings) fn mods() -> Vec<Mod> {
     manifest_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
         .map(|text| parse(&text))
@@ -231,7 +231,7 @@ fn ini_set(text: &str, key: &str, value: &str) -> String {
 }
 
 /// The index among its choices of what the setting's file says now.
-fn current(s: &Setting) -> usize {
+pub(in crate::settings) fn current(s: &Setting) -> usize {
     let now = std::fs::read_to_string(&s.file)
         .ok()
         .and_then(|text| ini_get(&text, &s.key))
@@ -247,11 +247,16 @@ fn current(s: &Setting) -> usize {
         .unwrap_or(0)
 }
 
-fn choice_text(c: &Choice) -> &str {
+pub(in crate::settings) fn choice_text(c: &Choice) -> &str {
     if russian() { &c.ru } else { &c.en }
 }
 
-fn write(s: &Setting, idx: usize) -> Result<(), String> {
+/// The index of the setting's default among its choices.
+pub(in crate::settings) fn default_index(s: &Setting) -> usize {
+    s.choices.iter().position(|c| c.value.eq_ignore_ascii_case(&s.default)).unwrap_or(0)
+}
+
+pub(in crate::settings) fn write(s: &Setting, idx: usize) -> Result<(), String> {
     let Some(c) = s.choices.get(idx) else {
         return Err("no such choice".into());
     };

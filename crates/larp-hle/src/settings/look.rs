@@ -14,7 +14,7 @@
 
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use larp_game::settings::{Page, When};
 
@@ -59,10 +59,16 @@ pub(super) enum Item {
     Restart,
     /// Keyboard driving (takes effect after a restart).
     KeyboardDriving,
+    /// LinkoArts: a mod LinkoArts Launcher switched on (`menu::linkomods`): its keys
+    /// (`usize::MAX`: none is on).
+    Mod(usize),
+    /// One of that mod's settings, kept in the mod's own file: mod, setting.
+    ModSetting(usize, usize),
 }
 
 struct Section {
-    title: &'static str,
+    /// The heading as shown (translated, or a mod's name).
+    title: String,
     items: Vec<Item>,
 }
 
@@ -159,7 +165,7 @@ fn tabs(s: &State) -> Vec<Tab> {
             sections: sections
                 .iter()
                 .map(|(title, keys)| Section {
-                    title,
+                    title: t(title).to_owned(),
                     items: keys
                         .iter()
                         .filter_map(|&k| {
@@ -207,7 +213,22 @@ fn tabs(s: &State) -> Vec<Tab> {
         .filter(|&o| !placed[o] && s.opts[o].def.page == Page::Picture)
         .map(Item::Opt)
         .collect();
-    tabs[0].sections.push(Section { title: "look.section.other", items: other });
+    tabs[0].sections.push(Section { title: t("look.section.other").to_owned(), items: other });
+    // LinkoArts: the mods LinkoArts Launcher switched on, each with its keys and settings, as
+    // the second tab (`menu::linkomods`).
+    let mods = menu::linkomods::mods();
+    let mut mod_sections: Vec<Section> = mods
+        .iter()
+        .enumerate()
+        .map(|(i, m)| Section {
+            title: m.name.clone(),
+            items: std::iter::once(Item::Mod(i)).chain((0..m.settings.len()).map(|j| Item::ModSetting(i, j))).collect(),
+        })
+        .collect();
+    if mod_sections.is_empty() {
+        mod_sections.push(Section { title: "Linkomods".to_owned(), items: vec![Item::Mod(usize::MAX)] });
+    }
+    tabs.insert(1.min(tabs.len()), Tab { name: "Linkomods", sections: mod_sections });
     let mut untested: Vec<Vec<Item>> = vec![Vec::new(); UNTESTED_TABS.len()];
     for (o, opt) in s.opts.iter().enumerate() {
         if opt.def.page == Page::Untested {
@@ -215,7 +236,7 @@ fn tabs(s: &State) -> Vec<Tab> {
         }
     }
     for (name, items) in UNTESTED_TABS.iter().zip(untested) {
-        tabs.push(Tab { name, sections: vec![Section { title: "look.section.untested", items }] });
+        tabs.push(Tab { name, sections: vec![Section { title: t("look.section.untested").to_owned(), items }] });
     }
     for t in &mut tabs {
         t.sections.retain(|s| !s.items.is_empty());
@@ -248,6 +269,11 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
+        Item::ModSetting(i, j) => {
+            let mods = menu::linkomods::mods();
+            let st = mods.get(i)?.settings.get(j)?;
+            Some((st.choices.len(), menu::linkomods::current(st)))
+        }
         _ => None,
     }
 }
@@ -285,7 +311,22 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             }
         }
         Item::KeyboardDriving => menu::set_keyboard_driving(s, to != 0),
-        Item::Restart | Item::Export | Item::Import => {}
+        Item::ModSetting(i, j) => {
+            let mods = menu::linkomods::mods();
+            if let Some(st) = mods.get(i).and_then(|m| m.settings.get(j))
+                && let Some(c) = st.choices.get(to)
+            {
+                s.menu.note = Some(match menu::linkomods::write(st, to) {
+                    Ok(()) => format!(
+                        "{}: {}",
+                        menu::linkomods::pick_text(&st.label),
+                        menu::linkomods::choice_text(c)
+                    ),
+                    Err(e) => e,
+                });
+            }
+        }
+        Item::Restart | Item::Export | Item::Import | Item::Mod(_) => {}
     }
 }
 
@@ -439,6 +480,15 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                     menu::set_keyboard_driving(s, to != 0);
                 }
             }
+            Some(&Item::ModSetting(i, j)) => {
+                if let Some((n, now)) = values_of(s, &Item::ModSetting(i, j)) {
+                    let mods = menu::linkomods::mods();
+                    let first = mods.get(i).and_then(|m| m.settings.get(j)).map_or(0, menu::linkomods::default_index);
+                    let to = if act & RESET != 0 { first } else if back { (now + n - 1) % n } else { (now + 1) % n };
+                    set_to(s, Item::ModSetting(i, j), to);
+                }
+            }
+            Some(Item::Mod(_)) => {}
             Some(&Item::Opt(o)) => match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
                 Some(var) => s.menu.note = Some(larp_core::i18n::format("menu.note.fixed_by_env", &[&var])),
                 None if act & RESET != 0 => menu::change(s, o, None),
@@ -508,8 +558,10 @@ struct Words {
     no: String,
 }
 
+/// LinkoArts: words as written, as LinkoArts Launcher shows them (Darner's look was capitals).
 fn upper(text: &str, chinese: bool) -> String {
-    if chinese { text.to_owned() } else { text.to_uppercase() }
+    let _ = chinese;
+    text.to_owned()
 }
 
 /// The sizes of the new look's text: kept value, message key, scale (as Darner's).
@@ -550,12 +602,14 @@ fn view(s: &State) -> View {
     let at = s.menu.look.row.get(tab).copied().unwrap_or(0).min(list.len().saturating_sub(1));
     let style_words = [t("look.menu_style.new").to_owned(), t("look.menu_style.classic").to_owned()];
     let console_words = [console_name(false).to_owned(), console_name(true).to_owned()];
+    let mods = menu::linkomods::mods();
+    let ru = larp_core::i18n::language() == "ru";
     let mut lines = Vec::new();
     let mut picked = 0;
     let mut n = 0;
     let mut pending_any = false;
     for section in &tabs[tab].sections {
-        lines.push(Line::Heading(upper(t(section.title), chinese)));
+        lines.push(Line::Heading(upper(&section.title, chinese)));
         for item in &section.items {
             if n == at {
                 picked = lines.len();
@@ -605,6 +659,41 @@ fn view(s: &State) -> View {
                         control: Control::Switch(on),
                         dim: false,
                         pending,
+                    }
+                }
+                Item::Mod(i) => {
+                    let keys = mods.get(i).map_or_else(
+                        || (if ru { "включите моды в лаунчере" } else { "switch mods on in the launcher" }).to_owned(),
+                        |m| menu::linkomods::pick_text(&m.keys).to_owned(),
+                    );
+                    Line::Row {
+                        label: (if mods.get(i).is_some() {
+                            if ru { "Клавиши" } else { "Keys" }
+                        } else if ru {
+                            "Нет модов"
+                        } else {
+                            "No mods"
+                        })
+                        .to_owned(),
+                        value: keys.clone(),
+                        values: vec![keys],
+                        control: Control::Choice,
+                        dim: true,
+                        pending: false,
+                    }
+                }
+                Item::ModSetting(i, j) => {
+                    let st = &mods[i].settings[j];
+                    let now = menu::linkomods::current(st);
+                    let values: Vec<String> = st.choices.iter().map(|c| menu::linkomods::choice_text(c).to_owned()).collect();
+                    let off_on = st.choices.len() == 2 && st.choices.iter().all(|c| c.value == "0" || c.value == "1");
+                    Line::Row {
+                        label: menu::linkomods::pick_text(&st.label).to_owned(),
+                        value: values.get(now).cloned().unwrap_or_default(),
+                        control: if off_on { Control::Switch(st.choices.get(now).is_some_and(|c| c.value == "1")) } else { Control::Choice },
+                        values,
+                        dim: false,
+                        pending: false,
                     }
                 }
                 Item::Text => Line::Row {
@@ -760,6 +849,10 @@ fn view(s: &State) -> View {
             let mut notes = if matches!(
                 o.key,
                 "display_mode"
+                    | "vehicle_auto_center"
+                    | "sensitivity"
+                    | "invert_y"
+                    | "wheel_invert"
                     | "graphics_preset"
                     | "ds_trigger_strength"
                     | "ds_lightbar"
@@ -849,9 +942,51 @@ fn view(s: &State) -> View {
             }
             (menu::setting_label(opt.def).to_owned(), menu::setting_about(opt.def).to_owned(), options, notes)
         }
+        Some(&Item::Mod(i)) => match mods.get(i) {
+            Some(m) => (
+                m.name.clone(),
+                menu::linkomods::pick_text(&m.keys).to_owned(),
+                Vec::new(),
+                vec![format!(
+                    "\t{}",
+                    if ru {
+                        "Включён в LinkoArts Launcher. Настройки ниже пишутся в файл мода."
+                    } else {
+                        "Switched on in LinkoArts Launcher. The settings below go into the mod's own file."
+                    }
+                )],
+            ),
+            None => (
+                "Linkomods".to_owned(),
+                (if ru {
+                    "Здесь моды, включённые в LinkoArts Launcher (0.6.5 и новее), по порядку: их клавиши и настройки. Сейчас ни один не включён или игра запущена не из лаунчера."
+                } else {
+                    "The mods switched on in LinkoArts Launcher (0.6.5 or newer), in order: their keys and settings. None is on, or the game was not started from the launcher."
+                })
+                .to_owned(),
+                Vec::new(),
+                Vec::new(),
+            ),
+        },
+        Some(&Item::ModSetting(i, j)) => {
+            let st = &mods[i].settings[j];
+            let now = menu::linkomods::current(st);
+            let when = match (st.now, ru) {
+                (true, true) => "Применяется сразу.",
+                (true, false) => "Takes effect at once.",
+                (false, true) => "Применяется со следующего запуска игры.",
+                (false, false) => "Takes effect at the next start.",
+            };
+            (
+                menu::linkomods::pick_text(&st.label).to_owned(),
+                menu::linkomods::pick_text(&st.about).to_owned(),
+                st.choices.iter().enumerate().map(|(k, c)| (menu::linkomods::choice_text(c).to_owned(), k == now)).collect(),
+                vec![format!("{when}\t")],
+            )
+        }
         None => (String::new(), String::new(), Vec::new(), Vec::new()),
     };
-    if tabs[tab].sections.iter().any(|s| s.title == "look.section.untested") {
+    if tabs[tab].sections.iter().any(|s| s.title == t("look.section.untested")) {
         notes.push(format!("\t{}", t("menu.page_about.untested")));
     }
     let foot_note = match &s.menu.note {
@@ -975,24 +1110,186 @@ pub(super) fn show(s: &State) -> bool {
     true
 }
 
+// ---------------------------------------------------------------- the mouse
+//
+// LinkoArts: the menu is used with the mouse as LinkoArts Launcher is. The painting leaves
+// where each tab, row, arrow, value and button of the last picture is (`HITS`, as parts of the
+// picture's width and height); the window's mouse messages come in as `MouseEvent`s
+// (`gameinput::mouse`) and are taken at the next poll of the menu (`menu::input_with_state`).
+
+/// What the mouse did over the window while the menu is open; positions as parts of the
+/// client area's width and height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MouseEvent {
+    Move { x: f32, y: f32 },
+    Click { x: f32, y: f32 },
+    /// The right (or a side) button: back, as Esc.
+    Back,
+    /// The wheel, in its own units (120 a notch, up positive).
+    Wheel(i32),
+}
+
+/// A place of the picture the mouse can mean.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spot {
+    Tab(usize),
+    /// A row of the tab, by its place among the tab's rows.
+    Row(usize),
+    /// The arrows of a row's value.
+    Left(usize),
+    Right(usize),
+    /// A value in the list on the right.
+    Value(usize),
+    /// A button of the foot, by its key (`A`, `B`, `X`, `Y`, `T`), or the tab keys (`Q`, `E`).
+    Button(char),
+}
+
+static HITS: Mutex<Hits> = Mutex::new(Vec::new());
+static MOUSE: Mutex<Vec<MouseEvent>> = Mutex::new(Vec::new());
+
+/// Queues what the mouse did for the menu's next poll.
+pub fn push_mouse(ev: MouseEvent) {
+    if let Ok(mut q) = MOUSE.lock() {
+        // Moves only matter where they end.
+        if matches!(ev, MouseEvent::Move { .. })
+            && let Some(last @ MouseEvent::Move { .. }) = q.last_mut()
+        {
+            *last = ev;
+            return;
+        }
+        if q.len() < 64 {
+            q.push(ev);
+        }
+    }
+}
+
+pub(super) fn take_mouse() -> Vec<MouseEvent> {
+    MOUSE.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
+}
+
+/// What is at `x`, `y` of the last picture: the last thing painted there.
+fn spot_at(x: f32, y: f32) -> Option<Spot> {
+    spot_in(&HITS.lock().ok()?, x, y)
+}
+
+fn spot_in(hits: &Hits, x: f32, y: f32) -> Option<Spot> {
+    hits.iter().rev().find(|(r, _)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]).map(|(_, s)| *s)
+}
+
+/// The row of the tab shown becomes `r`. Whether it changed.
+fn pick_row(s: &mut State, r: usize) -> bool {
+    let tab = s.menu.look.tab;
+    if s.menu.look.row.len() <= tab {
+        s.menu.look.row.resize(tab + 1, 0);
+    }
+    let changed = s.menu.look.row[tab] != r;
+    s.menu.look.row[tab] = r;
+    changed
+}
+
+/// Takes `ev` in the new look. Whether the picture changed.
+pub(super) fn mouse(s: &mut State, ev: MouseEvent) -> bool {
+    let busy = s.menu.look.ask_reset;
+    match ev {
+        MouseEvent::Back => {
+            act_on(s, BACK);
+            true
+        }
+        MouseEvent::Wheel(d) if d != 0 => {
+            act_on(s, if d > 0 { UP } else { DOWN });
+            true
+        }
+        MouseEvent::Wheel(_) => false,
+        MouseEvent::Move { x, y } => match spot_at(x, y) {
+            Some(Spot::Row(r) | Spot::Left(r) | Spot::Right(r)) if !busy && s.menu.look.choosing.is_none() => pick_row(s, r),
+            Some(Spot::Value(n)) if !busy && s.menu.look.choosing.is_some() => {
+                let changed = s.menu.look.choosing != Some(n);
+                s.menu.look.choosing = Some(n);
+                changed
+            }
+            _ => false,
+        },
+        MouseEvent::Click { x, y } => {
+            s.menu.look.pad = false;
+            let Some(spot) = spot_at(x, y) else { return false };
+            if busy {
+                // The reset question: its two buttons only.
+                match spot {
+                    Spot::Button('A') => act_on(s, CONFIRM),
+                    Spot::Button('B') => act_on(s, BACK),
+                    _ => return false,
+                }
+                return true;
+            }
+            match spot {
+                Spot::Tab(i) => {
+                    s.menu.look.tab = i;
+                    s.menu.look.choosing = None;
+                }
+                Spot::Row(r) => {
+                    pick_row(s, r);
+                    s.menu.look.choosing = None;
+                    act_on(s, CONFIRM);
+                }
+                Spot::Left(r) | Spot::Right(r) => {
+                    pick_row(s, r);
+                    s.menu.look.choosing = None;
+                    act_on(s, if matches!(spot, Spot::Left(_)) { LEFT } else { RIGHT });
+                }
+                Spot::Value(n) => {
+                    let tabs = tabs(s);
+                    let tab = s.menu.look.tab.min(tabs.len() - 1);
+                    let list = rows(&tabs[tab]);
+                    let at = s.menu.look.row.get(tab).copied().unwrap_or(0);
+                    if let Some(&item) = list.get(at)
+                        && values_of(s, &item).is_some_and(|(count, _)| n < count)
+                    {
+                        set_to(s, item, n);
+                    }
+                    s.menu.look.choosing = None;
+                }
+                Spot::Button(k) => {
+                    let act = match k {
+                        'A' => CONFIRM,
+                        'B' => BACK,
+                        'X' => RESET,
+                        'Y' => RESET_ALL,
+                        'T' | 'E' => NEXT_PAGE,
+                        'Q' => PREV_PAGE,
+                        _ => 0,
+                    };
+                    if act != 0 {
+                        act_on(s, act);
+                    }
+                }
+            }
+            true
+        }
+    }
+}
+
 // ---------------------------------------------------------------- painting
 
 type Rgb = (u8, u8, u8);
 
-const PLUM_TL: Rgb = (0x5A, 0x2E, 0x63);
-const PLUM_BL: Rgb = (0x45, 0x24, 0x56);
-const PLUM_TR: Rgb = (0x92, 0x4D, 0x8A);
-const PLUM_BR: Rgb = (0x5B, 0x25, 0x65);
+// LinkoArts: LinkoArts Launcher's colours, a near-black ground with a violet tint and its violet
+// accent (the names are Darner's: PINK is the accent, IVORY to LILAC the picked row).
+const PLUM_TL: Rgb = (0x17, 0x14, 0x24);
+const PLUM_BL: Rgb = (0x0C, 0x0B, 0x12);
+const PLUM_TR: Rgb = (0x1F, 0x19, 0x36);
+const PLUM_BR: Rgb = (0x0E, 0x0C, 0x17);
 const WHITE: Rgb = (0xFF, 0xFF, 0xFF);
-const IVORY: Rgb = (0xFB, 0xF3, 0xED);
-const LILAC: Rgb = (0xD5, 0xA2, 0xD4);
-const INK: Rgb = (0x24, 0x00, 0x38);
-const PINK: Rgb = (0xFD, 0x74, 0xAF);
-const DIM: Rgb = (0xB8, 0x9C, 0xC0);
+const IVORY: Rgb = (0x7C, 0x5C, 0xFF);
+const LILAC: Rgb = (0x5A, 0x43, 0xD8);
+const INK: Rgb = (0xFF, 0xFF, 0xFF);
+const PINK: Rgb = (0x8B, 0x6C, 0xFF);
+const DIM: Rgb = (0x9A, 0x96, 0xAE);
+/// The ground of a dialog over the menu.
+const DIALOG: Rgb = (0x14, 0x11, 0x1E);
 
-const TITLE_FACE: &str = "Bahnschrift SemiBold Condensed";
-const HEAD_FACE: &str = "Bahnschrift SemiBold Condensed";
-const BODY_FACE: &str = "Verdana";
+const TITLE_FACE: &str = "Segoe UI Semibold";
+const HEAD_FACE: &str = "Segoe UI Semibold";
+const BODY_FACE: &str = "Segoe UI";
 const CHINESE_FACE: &str = "Microsoft YaHei UI";
 
 #[repr(C)]
@@ -1380,11 +1677,11 @@ fn draw_control(
         Control::Switch(on) => {
             // The word, then the switch at the right.
             let (x, wd, ht) = (geo.x(875.0), geo.s(61.0), geo.s(28.0));
-            let track = if on { PINK } else if picked { (0xB9, 0xA6, 0xBE) } else { (0x8F, 0x7B, 0x96) };
+            let track = if on { if picked { WHITE } else { PINK } } else if picked { (0x9C, 0x8C, 0xF0) } else { (0x3A, 0x37, 0x48) };
             c.capsule(x, mid - ht / 2.0, wd, ht, track);
             let r = ht / 2.0 - geo.s(3.0);
             let cx = if on { x + wd - ht / 2.0 } else { x + ht / 2.0 };
-            c.disc(cx, mid, r, IVORY);
+            c.disc(cx, mid, r, if on && picked { IVORY } else { WHITE });
             c.text_right(geo.x(855.0), mid, if on { yes_no.0 } else { yes_no.1 }, font, ink);
         }
         Control::Choice => {
@@ -1450,14 +1747,29 @@ fn foot_button(c: &mut Canvas, geo: Geo, right: f32, mid: f32, word: &str, key: 
     x
 }
 
-/// The picture of `v` for an output `w` x `h`.
+/// The picture of `v` for an output `w` x `h`; what the mouse can mean in it is kept for the
+/// next click (`HITS`).
 fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
+    let (picture, hits) = paint_with_hits(v, w, h)?;
+    if let Ok(mut kept) = HITS.lock() {
+        *kept = hits;
+    }
+    Some(picture)
+}
+
+/// Hits: where on the picture (parts of its width and height) each spot is.
+type Hits = Vec<([f32; 4], Spot)>;
+
+/// [`paint`]'s picture and its hits.
+fn paint_with_hits(v: &View, w: u32, h: u32) -> Option<((u32, u32, Vec<[u8; 4]>), Hits)> {
     if w < 64 || h < 36 {
         return None;
     }
     let mut c = Canvas::new(w, h, v.chinese)?;
     let k = (w as f32 / 1920.0).min(h as f32 / 1080.0);
     let geo = Geo { k, ox: (w as f32 - 1920.0 * k) / 2.0, oy: (h as f32 - 1080.0 * k) / 2.0, text: v.text };
+    // Where each part the mouse can mean is painted, in pixels (made parts at the end).
+    let mut hits: Vec<([f32; 4], Spot)> = Vec::new();
     // The background: the plum gradient (darkest bottom left, lightest top right), see-through.
     {
         let alpha = (255.0 * (1.0 - f32::from(v.see) / 100.0)).round() as u8;
@@ -1524,12 +1836,13 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
         let active = i == v.tab;
         let (hh, s) = (ty1 - ty0, slant);
         // Both sides lean as "/": the bottom further left than the top.
-        c.shape((x0 - s, ty0, x1 + s, ty1), WHITE, if active { 1.0 } else { 0.16 }, !active, |px, py| {
+        c.shape((x0 - s, ty0, x1 + s, ty1), if active { PINK } else { WHITE }, if active { 1.0 } else { 0.08 }, !active, |px, py| {
             let off = s * ((py - ty0) / hh - 0.5);
             (x0 - off - px).max(px - (x1 - off)).max(ty0 - py).max(py - ty1)
         });
         let tw = c.width(name, tab_font);
-        c.text(x0 + (widths[i] - tw) / 2.0, tmid, name, tab_font, if active { INK } else { WHITE });
+        c.text(x0 + (widths[i] - tw) / 2.0, tmid, name, tab_font, if active { WHITE } else { DIM });
+        hits.push(([x0.max(room0), ty0, x1.min(room1), ty1], Spot::Tab(i)));
     }
     // Past the ends: the ground again; just inside an end with more hidden past it, a fade to it.
     let (hidden_l, hidden_r) = (shift > 0.5, row_len - shift > room + 0.5);
@@ -1564,8 +1877,10 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
         let kf = (HEAD_FACE, geo.px(19.0), 700);
         let kw = c.width(kname, kf);
         let (bw, bh) = ((kw + geo.s(12.0)).max(geo.s(30.0)), geo.s(22.0));
-        c.rect(kx - bw / 2.0, tmid - bh / 2.0, kx + bw / 2.0, tmid + bh / 2.0, WHITE, 1.0, true);
-        c.text(kx - kw / 2.0, tmid, kname, kf, INK);
+        c.rect(kx - bw / 2.0, tmid - bh / 2.0, kx + bw / 2.0, tmid + bh / 2.0, WHITE, 0.14, true);
+        c.text(kx - kw / 2.0, tmid, kname, kf, WHITE);
+        let key = if kx < room0 { 'Q' } else { 'E' };
+        hits.push(([kx - bw, tmid - bh, kx + bw, tmid + bh], Spot::Button(key)));
     }
 
     // The list: rows always 68 high (the list scrolls), a heading 68 high with 30 before it.
@@ -1629,6 +1944,14 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
                 c.text(geo.x(lx0 + 16.0), mid, &label, label_font, ink);
                 let label_end = geo.x(lx0 + 16.0) + c.width(&label, label_font);
                 draw_control(&mut c, geo, *control, value, values, mid, arrow_right, picked, *dim, label_font, label_end, yes_no);
+                let row = counter.1 - 1;
+                hits.push(([geo.x(lx0), geo.y(y0), geo.x(lx1), geo.y(y1)], Spot::Row(row)));
+                if matches!(control, Control::Choice) && values.len() > 1 {
+                    let (half, tall) = (geo.s(22.0), geo.s(30.0));
+                    let (left, right) = (geo.x(arrow_right - 36.0), geo.x(arrow_right));
+                    hits.push(([left - half, mid - tall, left + half * 0.6, mid + tall], Spot::Left(row)));
+                    hits.push(([right - half * 0.6, mid - tall, right + half, mid + tall], Spot::Right(row)));
+                }
             }
         }
     }
@@ -1676,6 +1999,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
                 c.rect(geo.x(hx0), geo.y(hy - 19.0), geo.x(hx0 + 6.0), geo.y(hy + 19.0), PINK, 0.9, true);
             }
             c.text(geo.x(hx0 + 26.0), geo.y(hy), o, if *current { help_strong } else { help_font }, if *current { IVORY } else { WHITE });
+            hits.push(([geo.x(hx0), geo.y(hy - 19.0), geo.x(hx1), geo.y(hy + 19.0)], Spot::Value(n)));
             hy += 38.0;
         }
     }
@@ -1701,7 +2025,9 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
     let foot_px = geo.px(30.0);
     let mut right = geo.x(1884.0);
     for (word, key) in v.words.buttons.iter().rev() {
+        let end = right;
         right = foot_button(&mut c, geo, right, foot_mid, word, *key, v.pad, foot_px);
+        hits.push(([right - geo.s(8.0), foot_mid - geo.s(26.0), end + geo.s(8.0), foot_mid + geo.s(26.0)], Spot::Button(*key)));
         right -= geo.s(36.0);
     }
     if let Some(note) = &v.foot_note {
@@ -1714,7 +2040,7 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
 
     // Reset the tab? Over all of it.
     if v.ask_reset {
-        c.rect(0.0, 0.0, w as f32, h as f32, (0x72, 0x3A, 0x60), 1.0, true);
+        c.rect(0.0, 0.0, w as f32, h as f32, DIALOG, 1.0, true);
         let big = (HEAD_FACE, geo.px(80.0), 400);
         let mut yy = 448.0;
         for l in c.wrap(&v.words.reset_title, big, geo.s(900.0)) {
@@ -1722,18 +2048,25 @@ fn paint(v: &View, w: u32, h: u32) -> Option<(u32, u32, Vec<[u8; 4]>)> {
             yy += 86.0;
         }
         let ly = yy - 86.0 + 53.0;
-        c.gradient(geo.x(480.0), geo.y(ly), geo.x(1130.0), geo.y(ly) + geo.s(2.0).max(1.0), PINK, mix_rgb(PINK, (0x72, 0x3A, 0x60), 0.8));
+        c.gradient(geo.x(480.0), geo.y(ly), geo.x(1130.0), geo.y(ly) + geo.s(2.0).max(1.0), PINK, mix_rgb(PINK, DIALOG, 0.8));
         let mut ty = ly + 45.0;
         for l in c.wrap(&v.words.reset_text, help_font, geo.s(620.0)) {
             c.text(geo.x(480.0), geo.y(ty), &l, help_font, WHITE);
             ty += 39.0;
         }
+        hits.clear();
         let mut right = geo.x(1884.0);
+        let end = right;
         right = foot_button(&mut c, geo, right, foot_mid, &v.words.no, 'B', v.pad, foot_px);
+        hits.push(([right - geo.s(8.0), foot_mid - geo.s(26.0), end + geo.s(8.0), foot_mid + geo.s(26.0)], Spot::Button('B')));
         right -= geo.s(36.0);
-        foot_button(&mut c, geo, right, foot_mid, &v.words.yes, 'A', v.pad, foot_px);
+        let end = right;
+        let start = foot_button(&mut c, geo, right, foot_mid, &v.words.yes, 'A', v.pad, foot_px);
+        hits.push(([start - geo.s(8.0), foot_mid - geo.s(26.0), end + geo.s(8.0), foot_mid + geo.s(26.0)], Spot::Button('A')));
     }
-    Some((w, h, c.finish()))
+    let (fw, fh) = (w as f32, h as f32);
+    let hits = hits.into_iter().map(|(r, s)| ([r[0] / fw, r[1] / fh, r[2] / fw, r[3] / fh], s)).collect();
+    Some(((w, h, c.finish()), hits))
 }
 
 #[cfg(test)]
@@ -1811,6 +2144,157 @@ mod tests {
         // The background is see-through.
         let (_, _, px) = paint(&sample(false), 1280, 720).unwrap();
         assert!(px.iter().any(|p| p[3] == 204));
+    }
+
+    /// `px` (BGRA, as painted) as a 32-bit .bmp file.
+    fn bmp(w: u32, h: u32, px: &[[u8; 4]]) -> Vec<u8> {
+        let size = 54 + w * h * 4;
+        let mut out = Vec::with_capacity(size as usize);
+        out.extend_from_slice(b"BM");
+        out.extend_from_slice(&size.to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&54u32.to_le_bytes());
+        out.extend_from_slice(&40u32.to_le_bytes());
+        out.extend_from_slice(&(w as i32).to_le_bytes());
+        out.extend_from_slice(&(-(h as i32)).to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&32u16.to_le_bytes());
+        out.extend_from_slice(&[0; 24]);
+        for p in px {
+            // Over a dark game-like ground, as the overlay blends it.
+            let a = f32::from(p[3]) / 255.0;
+            let under = [0x30u8, 0x3A, 0x2E];
+            for b in 0..3 {
+                out.push((f32::from(p[b]) * a + f32::from(under[b]) * (1.0 - a)).round() as u8);
+            }
+            out.push(255);
+        }
+        out
+    }
+
+    /// LinkoArts: the menu as the build paints it, with Russian words, into `LARP_MENU_SHOT`
+    /// (a folder): the Linkomods tab and the camera row, and the hit map is filled.
+    #[test]
+    #[ignore = "writes pictures; run with LARP_MENU_SHOT"]
+    fn linkoarts_menu_pictures() {
+        let Some(dir) = std::env::var_os("LARP_MENU_SHOT") else { return };
+        let dir = std::path::PathBuf::from(dir);
+        let row = |label: &str, value: &str, values: &[&str], control| Line::Row {
+            label: label.into(),
+            value: value.into(),
+            values: values.iter().map(|v| (*v).to_owned()).collect(),
+            control,
+            dim: false,
+            pending: false,
+        };
+        let words = Words {
+            options: "Варианты".into(),
+            buttons: [('Y', "Сбросить вкладку"), ('X', "По умолчанию"), ('T', "Вкладка"), ('A', "Выбрать"), ('B', "Назад")]
+                .map(|(k, w)| (w.to_owned(), k)),
+            reset_title: "Сбросить вкладку?".into(),
+            reset_text: "Все настройки вкладки вернутся к значениям по умолчанию.".into(),
+            yes: "Да".into(),
+            no: "Нет".into(),
+        };
+        let tabs: Vec<String> =
+            ["Экран", "Linkomods", "Управление", "Интерфейс", "Память", "Апскейлинг", "Кадры", "Качество"].map(String::from).to_vec();
+        let mods = View {
+            chinese: false,
+            title: "НАСТРОЙКИ LINKOARTS".into(),
+            tabs: tabs.clone(),
+            tab: 1,
+            lines: vec![
+                Line::Heading("Kerosene".into()),
+                Line::Row {
+                    label: "Клавиши".into(),
+                    value: "F5 - меню (геймпад: RB + влево), Page Up - призрак, F11 - noclip".into(),
+                    values: vec![],
+                    control: Control::Choice,
+                    dim: true,
+                    pending: false,
+                },
+                Line::Heading("Kerosene Multi".into()),
+                Line::Row {
+                    label: "Клавиши".into(),
+                    value: "1 - страница мультиплеера, F3 - строка статуса".into(),
+                    values: vec![],
+                    control: Control::Choice,
+                    dim: true,
+                    pending: false,
+                },
+                row("Онлайн", "вкл", &["выкл", "вкл"], Control::Switch(true)),
+                row("Частота позиций", "10", &["10", "20", "30"], Control::Choice),
+                row("Улица хоста", "вкл", &["вкл", "выкл"], Control::Switch(true)),
+                row("Радиус улицы", "80 м", &["80 м", "150 м", "300 м"], Control::Choice),
+                row("Свой город у гостя", "выкл", &["выкл", "вкл"], Control::Switch(false)),
+                row("Люди ходят сами", "вкл", &["вкл", "выкл"], Control::Switch(true)),
+                row("Водители в машинах", "вкл", &["вкл", "выкл"], Control::Switch(true)),
+            ],
+            picked: 4,
+            help_title: "Онлайн".into(),
+            help_text: "Выкл: ничего не отправляется и других игроков не видно. Лобби и имя - на странице мода (клавиша 1).".into(),
+            options: vec![("выкл".into(), false), ("вкл".into(), true)],
+            choosing: None,
+            notes: vec!["Применяется сразу.\t".into()],
+            foot_note: Some("Онлайн: вкл".into()),
+            pad: false,
+            ask_reset: false,
+            see: 20,
+            text: 1.0,
+            words: words.clone(),
+        };
+        let camera = View {
+            tab: 2,
+            lines: vec![
+                Line::Heading("Мышь".into()),
+                row("Чувствительность мыши", "1", &["1", "0.25", "0.5", "0.75", "1.25", "1.5", "2", "3"], Control::Choice),
+                row("Инвертировать мышь по Y", "выкл", &["выкл", "вкл"], Control::Switch(false)),
+                row("Инвертировать колесо", "выкл", &["выкл", "вкл"], Control::Switch(false)),
+                Line::Heading("Камера".into()),
+                row("Вид от первого лица", "выкл", &["выкл", "вкл"], Control::Switch(false)),
+                row("Выравнивание камеры в машине", "выкл", &["вкл", "авто", "выкл"], Control::Choice),
+                Line::Heading("Машина".into()),
+                row("Вождение с клавиатуры", "выкл", &["выкл", "вкл"], Control::Switch(false)),
+            ],
+            picked: 6,
+            help_title: "Выравнивание камеры в машине".into(),
+            help_text: "Возвращает ли камера сама за машину: вкл - как в игре, авто - через 1,5 с после мыши, выкл - камера остаётся там, куда вы её повернули.".into(),
+            options: vec![("вкл".into(), false), ("авто".into(), false), ("выкл".into(), true)],
+            choosing: Some(2),
+            notes: vec!["Применяется сразу.\t".into()],
+            foot_note: None,
+            ..mods.clone()
+        };
+        for (name, v) in [("f10-linkomods", &mods), ("f10-kamera", &camera)] {
+            let ((w, h, px), hits) = paint_with_hits(v, 1920, 1080).expect("painted");
+            std::fs::write(dir.join(format!("{name}.bmp")), bmp(w, h, &px)).unwrap();
+            assert!(hits.iter().any(|(_, s)| *s == Spot::Tab(1)));
+            assert!(hits.iter().any(|(_, s)| matches!(s, Spot::Row(_))));
+            assert!(hits.iter().any(|(_, s)| *s == Spot::Button('B')));
+        }
+    }
+
+    #[test]
+    fn a_click_finds_what_was_painted_there() {
+        let (_, hits) = paint_with_hits(&sample(false), 1280, 720).unwrap();
+        for (r, s) in &hits {
+            assert!(r[0] >= 0.0 && r[2] <= 1.01 && r[1] >= 0.0 && r[3] <= 1.01 && r[0] < r[2] && r[1] < r[3], "{s:?} {r:?}");
+        }
+        let (r, _) = hits.iter().find(|(_, s)| *s == Spot::Row(0)).expect("a row");
+        // The middle of the first row, away from its arrows, is that row.
+        let x = r[0] + (r[2] - r[0]) * 0.2;
+        assert_eq!(spot_in(&hits, x, (r[1] + r[3]) / 2.0), Some(Spot::Row(0)));
+        assert!(hits.iter().any(|(_, s)| *s == Spot::Right(0)));
+        assert!(hits.iter().any(|(_, s)| *s == Spot::Value(1)));
+        // The tab keys at both ends of the strip.
+        assert!(hits.iter().any(|(_, s)| *s == Spot::Button('Q')));
+        assert!(hits.iter().any(|(_, s)| *s == Spot::Button('E')));
+        // Moves are folded: only where the pointer ended counts.
+        take_mouse();
+        push_mouse(MouseEvent::Move { x: 0.1, y: 0.1 });
+        push_mouse(MouseEvent::Move { x: 0.2, y: 0.2 });
+        push_mouse(MouseEvent::Click { x: 0.2, y: 0.2 });
+        assert_eq!(take_mouse(), [MouseEvent::Move { x: 0.2, y: 0.2 }, MouseEvent::Click { x: 0.2, y: 0.2 }]);
     }
 
     /// A picture of the look in `LARP_MENU_SHOT` (a .ppm file), to compare with Darner's.

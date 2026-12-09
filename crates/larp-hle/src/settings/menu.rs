@@ -100,7 +100,7 @@ const TAB_PICTURE: usize = 0;
 const TAB_CONTROLS: usize = 1;
 const TAB_UNTESTED: usize = 2;
 // LinkoArts: the mods the launcher switched on, their keys and settings.
-mod linkomods;
+pub(super) mod linkomods;
 use linkomods::TAB_MODS;
 
 /// Look sensitivity multiplier presets offered in `F10 -> Controls`.
@@ -212,7 +212,8 @@ pub(super) fn set_value(s: &mut State, key: &str, to: Option<&str>) {
 
 /// Whether the classic panel is shown: it is unless the menu file asks for the new look.
 pub(super) fn classic(s: &State) -> bool {
-    value(s, "style").as_deref() != Some("new")
+    // LinkoArts: the new look (in LinkoArts Launcher's colours, with the mouse) is the default.
+    value(s, "style").as_deref() == Some("classic")
 }
 
 /// The console chosen for the next start (true: Series S).
@@ -529,6 +530,20 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
             s.menu.repeat = Some((d, now + REPEAT_EVERY));
         }
         _ => {}
+    }
+    // LinkoArts: what the mouse did over the menu since the last poll (the new look's).
+    let clicks = super::look::take_mouse();
+    if s.menu.open && !classic(s) && !clicks.is_empty() {
+        let mut changed = false;
+        for ev in clicks {
+            changed |= super::look::mouse(s, ev);
+            if !s.menu.open {
+                break;
+            }
+        }
+        if changed && s.menu.open {
+            show(s);
+        }
     }
     if act != 0 {
         act_on(s, act);

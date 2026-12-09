@@ -375,6 +375,15 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
         );
         return;
     }
+    // LinkoArts: the mouse and the car camera change while playing, as the classic panel's
+    // Controls rows do (players asked for the camera; the row said "at the next start").
+    if let Some(live) = live_controls(o.key, value) {
+        match live {
+            Ok(_) => println!("settings       menu: {} -> {} (at once)", o.key, name(o.values[to].1)),
+            Err(e) => println!("settings       menu: {} not applied ({e})", o.key),
+        }
+        return;
+    }
     if o.key == "haptics_gain" {
         if let Ok(db) = value.parse::<f32>() {
             crate::modules::gameinput::set_dualsense_haptics_gain_db(db);
@@ -383,6 +392,19 @@ pub(super) fn set(s: &mut State, i: usize, to: usize) {
         return;
     }
     println!("settings       menu: {} at the next start -> {}", o.key, name(o.values[to].1));
+}
+
+/// The Controls rows the mouse code takes while the game runs, applied (and kept in
+/// `controls.ini`) at once; `None` for another key.
+pub(super) fn live_controls(key: &str, value: &str) -> Option<Result<PathBuf, String>> {
+    use crate::modules::gameinput::mouse;
+    Some(match key {
+        "vehicle_auto_center" => mouse::set_vehicle_auto_center_mode(mouse::AutoCenterMode::parse(value)?),
+        "sensitivity" => mouse::set_sensitivity(value.parse().ok()?),
+        "invert_y" => mouse::set_invert_y(value == "1"),
+        "wheel_invert" => mouse::set_wheel_invert(value == "1"),
+        _ => return None,
+    })
 }
 
 /// Alt+Enter switched the window (`larp_gpu::on_alt_enter`): the display
