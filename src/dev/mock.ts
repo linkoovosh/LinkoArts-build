@@ -6,7 +6,7 @@
 // ?lang=ru or ?lang=en starts in that language, as if the player had chosen it.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
-import type { Action, Graphics, LinkoMode, LogView, MacRunner, ModsView, ModView, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, CleanupPart, CleanupView, Graphics, LinkoMode, LogView, MacRunner, ModsView, ModView, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 const REPO = "linkoovosh/LinkoArts-build"
 
@@ -354,6 +354,16 @@ async function act(a: Action): Promise<unknown> {
     case "dismiss_crash":
       state.crash = null
       break
+    case "cleanup":
+      return cleanupView()
+    case "clear_part": {
+      const part = a.part
+      const gone: CleanupPart[] = part === "all" ? ["old", "images", "dstorage", "shaders", "pipelines", "all"] : [part]
+      for (const id of gone) mockCleanup.sizes[id] = 0
+      if (part !== "all" && part !== "logs") mockCleanup.sizes.all = Math.max(0, mockCleanup.sizes.all - 1)
+      mockCleanup.done = part
+      return cleanupView()
+    }
     case "mods":
       return modsView()
     case "install_mod": {
@@ -574,4 +584,21 @@ export const mockBackend = {
     listeners.add(listener)
     return () => listeners.delete(listener)
   },
+}
+
+const mockCleanup: { sizes: Record<CleanupPart, number>; done: CleanupPart | null } = {
+  sizes: { old: 2_400_000_000, images: 122_000_000, dstorage: 890_000_000, shaders: 640_000_000, pipelines: 3_100_000_000, all: 7_150_000_000, logs: 1_200_000 },
+  done: null,
+}
+
+function cleanupView(): CleanupView {
+  return {
+    parts: (Object.keys(mockCleanup.sizes) as CleanupPart[]).map((id) => ({ id, size: mockCleanup.sizes[id] })),
+    cache_dir: String.raw`C:\Users\you\AppData\Local\VIctory\cache-larp-030`,
+    logs_dir: String.raw`C:\Users\you\AppData\Local\LinkoArts\logs`,
+    measuring: false,
+    clearing: null,
+    done: mockCleanup.done,
+    error: null,
+  }
 }

@@ -11,6 +11,7 @@ import { ControllerKeysGroup } from "@/features/settings/controller-keys"
 import { LinkoControls } from "@/features/settings/linko-controls"
 import { LinkoMfgUnlocker } from "@/features/settings/linko-mfg"
 import { LinkoInput } from "@/features/settings/linko-input"
+import { LinkoCleanup } from "@/features/settings/linko-cleanup"
 import { LanguageSelect } from "@/features/shared/language-select"
 import { formatBytes, formatList, Trans, useT } from "@/i18n"
 import { openUrl, pickFile, pickFolder } from "@/lib/api"
@@ -127,6 +128,7 @@ export function SettingsView() {
                     <Button size="sm" onClick={() => void run({ type: "open", what: "backgrounds" })}><FolderOpen /> {t("common.openFolder")}</Button>
                   </Row>
                 </Group>
+                <LinkoCleanup />
                 <DiskSpace />
             </Section>
           </>

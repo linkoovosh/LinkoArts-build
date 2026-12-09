@@ -393,6 +393,22 @@ export interface MultiStatus {
   note: string
 }
 
+/** A part of the build's cache Settings can clear (src-tauri/src/launcher/cleanup.rs). */
+export type CleanupPart = "old" | "images" | "dstorage" | "shaders" | "pipelines" | "all" | "logs"
+
+export interface CleanupView {
+  /** Each part with its size in bytes; null while it is measured. */
+  parts: { id: CleanupPart; size: number | null }[]
+  cache_dir: string
+  logs_dir: string
+  measuring: boolean
+  /** The part being cleared now. */
+  clearing: CleanupPart | null
+  /** The part the last clearing finished without an error. */
+  done: CleanupPart | null
+  error: { part: CleanupPart; text: string } | null
+}
+
 export interface ModsView {
   mods: ModView[]
   build_installed: boolean
@@ -528,6 +544,8 @@ export type Action =
   | { type: "import_build_zip"; path: string }
   | { type: "dismiss_import_error" }
   | { type: "dismiss_crash" }
+  | { type: "cleanup" }
+  | { type: "clear_part"; part: CleanupPart }
   | { type: "mods" }
   | { type: "install_mod"; id: string }
   | { type: "set_mod_enabled"; id: string; enabled: boolean }

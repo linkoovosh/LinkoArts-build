@@ -6,6 +6,14 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.1
+
+### Added
+- **Clearing in Settings (Folders and disk space).** Each part of LinkoArts build's cache with its size, what it holds, and what the next start costs once it is cleared, marked from "Nothing lost" to "Longest start"; a second step asks before anything is deleted, and saves are never touched. The parts: old caches (cache folders of earlier build versions and the pipelines compiled for an earlier graphics driver, which the build no longer reads), the copy of the game program the build prepares before each start (a few seconds to make again; this also helps with the error "creating …\images"), the unpacked textures, the translated shaders, the compiled cache (the driver's pipelines and the list of what the game creates while loading: clearing it makes the first start the longest, minutes on a weak CPU, and new places stutter until it is rebuilt), the whole cache at once, and the launcher's logs. Sizes are measured in the background; nothing can be cleared while the game runs, and Play waits until a clearing ends.
+
+### Not checked yet
+- Clearing was tried in the window's browser preview with made-up sizes only; GitHub builds this version and runs its tests, including the clearing's own.
+
 ## 0.6.0
 
 ### Added

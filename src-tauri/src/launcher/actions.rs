@@ -163,6 +163,12 @@ pub(crate) enum Action {
     RemoveMod {
         id: String,
     },
+    /// Settings: Clearing: the parts of the build's cache and their sizes (`cleanup::view`).
+    Cleanup,
+    /// Clears one part (`old`, `images`, `dstorage`, `shaders`, `pipelines`, `all`, `logs`).
+    ClearPart {
+        part: String,
+    },
     /// Kerosene Multi: its switch, the lobby code and the player's name.
     SetMulti {
         enabled: bool,
@@ -552,6 +558,9 @@ impl App {
                 if self.job_running().0 {
                     return Err(msg_str!("Wait for the current job to finish.").into());
                 }
+                if super::cleanup::busy() {
+                    return Err(msg_str!("Wait until clearing finishes.").into());
+                }
                 let launch = self.saved.project_launch.get(&project_key(&p.repo));
                 // LinkoArts build has its mode (the Mode tab) in place of launch presets.
                 let picker = if linko::is(&p.repo) {
@@ -825,6 +834,14 @@ impl App {
             } => {
                 super::mods::set_multi(enabled, &lobby_code, &name)?;
                 super::mods::view()
+            }
+            Action::Cleanup => super::cleanup::view(),
+            Action::ClearPart { part } => {
+                if self.job_running().0 {
+                    return Err(msg_str!("Close the game first.").into());
+                }
+                super::cleanup::clear(&part)?;
+                super::cleanup::view()
             }
             Action::InstallTools => {
                 self.start_tools(&ctx);

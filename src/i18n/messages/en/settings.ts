@@ -216,6 +216,63 @@ export default {
     legal: "Legal notice",
     legalHint: "You provide your own copy of the game, and you are responsible for what you install and run. LinkoArts Launcher only manages the build.",
   },
+  cleanup: {
+    title: "Clearing",
+    description: "The build keeps a cache so later starts are faster. Clearing frees space and helps when the cache is damaged: after a crash, an antivirus or a full drive. Saves are never deleted.",
+    measuring: "Measuring…",
+    nothing: "Empty",
+    clear: "Clear",
+    confirm: "Yes, clear",
+    clearing: "Clearing…",
+    done: "Cleared.",
+    closeGame: "Close the game to clear.",
+    ask: "Clear “{name}”?",
+    folder: "Cache folder: {path}",
+    cost: {
+      none: "Nothing lost",
+      seconds: "Almost nothing lost",
+      slower: "Longer loading",
+      long: "Long start",
+      longest: "Longest start",
+    },
+    parts: {
+      old: {
+        name: "Old caches",
+        what: "Caches of earlier versions of the build and pipelines compiled for an earlier graphics driver. The build no longer reads them.",
+        after: "Nothing is lost: starting does not get longer.",
+      },
+      images: {
+        name: "Copy of the game program",
+        what: "The copy the build prepares before each start (the images folder).",
+        after: "The next start takes a few seconds longer. Helps with the error “creating …\\images”.",
+      },
+      dstorage: {
+        name: "Unpacked textures",
+        what: "Textures the build has already unpacked (the dstorage folder).",
+        after: "The build unpacks them again as you play: loading takes longer and textures appear late for a while.",
+      },
+      shaders: {
+        name: "Translated shaders",
+        what: "The game's shaders the build translated for your graphics card (the shaders folder).",
+        after: "The first start takes noticeably longer, and the game stutters in places you have not been until the shaders are translated again.",
+      },
+      pipelines: {
+        name: "Compiled cache",
+        what: "Pipelines the graphics driver compiled from the shaders, and the list of everything the game creates while loading (the pipelines folder). The most valuable part of the cache.",
+        after: "The first start after clearing is the longest: the driver compiles tens of thousands of pipelines again, several minutes or more on a weak CPU. Then new places stutter until the cache is rebuilt. Clear it only if the cache is damaged.",
+      },
+      all: {
+        name: "The whole build cache",
+        what: "Everything at once: the whole cache folder and the old caches.",
+        after: "As after clearing the compiled cache: the longest first start and stutters while the cache is rebuilt. Saves stay.",
+      },
+      logs: {
+        name: "Launcher logs",
+        what: "Logs of the launcher's starts and actions.",
+        after: "Does not affect the game, but the log of the last start is gone. If you want to report a crash, send the log first.",
+      },
+    },
+  },
   disk: {
     title: "Disk space",
     description: "What the launcher and the build keep on this PC. Saves are always kept. Clearing the shader cache makes the next Play prepare the shaders again.",
