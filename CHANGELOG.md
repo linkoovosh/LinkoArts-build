@@ -6,6 +6,14 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.5.4
+
+### Fixed
+- **Apply recommended on build 0.36 and newer no longer says "lod_scale is not a setting of the build's menu".** larp renamed that F10 setting to object_detail_distance (Object detail distance), so the recommended set's last row was refused and the distance stayed as it was; the other rows and the DLSS mode were written. The launcher now writes a renamed setting under the name the installed build lists, older or newer, and takes out a line under the other name so the file does not say it twice.
+
+### Not checked yet
+- GitHub builds this version and runs its tests. Apply recommended was not pressed with build 0.37 installed before the release.
+
 ## 0.5.3
 
 ### Added
