@@ -8,7 +8,7 @@ import { useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
 import { SettingsView } from "@/features/settings/settings-view"
 import { ModsView } from "@/features/mods/mods-view"
-import { MurchatJoin } from "@/features/mods/murchat-panel"
+import { MurchatJoin, MurchatReportAsk } from "@/features/mods/murchat-panel"
 import { act, getBackend, platformName } from "@/lib/api"
 import { scheduleRefresh, useStore } from "@/lib/store"
 
@@ -45,6 +45,7 @@ export function App() {
       </div>
       <Dialogs />
       <MurchatJoin />
+      <MurchatReportAsk />
       <Toaster
         position="bottom-right"
         theme="dark"

@@ -98,6 +98,9 @@ const state = {
         ]
       : [],
     join: null,
+    reports: "ask",
+    report_ask: params.has("crashreport") ? { seq: 1, summary: "device_removed 0x887a0005" } : null,
+    report_state: "",
   } as ModsView["murchat"],
   multi: { enabled: params.has("mods"), lobby_code: "", name: "Linko", status: params.has("mods") ? { state: "connected", role: "host", node: "ROCKNITE EU-FR 1", code: "K7Q2ZP", players: 3, ping: 41, note: "Multi: lobby K7Q2ZP" } : null } as ModsView["multi"],
   wanted: null as string | null,
@@ -416,6 +419,7 @@ async function act(a: Action): Promise<unknown> {
       if (a.what === "nick") m.use_nick = Boolean(a.on)
       if (a.what === "invite") for (const f of m.friends) if (a.ids?.includes(f.id)) f.invite = "sent"
       if (a.what === "clear_party") for (const f of m.friends) f.invite = null
+      if (a.what === "reports_ask" || a.what === "reports_always" || a.what === "reports_never") m.reports = a.what.slice(8) as typeof m.reports
       return modsView()
     }
     case "set_multi":

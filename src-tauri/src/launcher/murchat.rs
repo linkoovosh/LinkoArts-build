@@ -62,6 +62,17 @@ struct Link {
     presence: String,
     /// The F10 file as last written.
     f10: String,
+    /// Crash reports to the developer through MurCHAT: `ask` (the default: nothing goes until the
+    /// player says), `always`, `never`. Kept in `link.json`.
+    reports: String,
+    /// A report made after a crash, waiting for the player's yes (or for MurCHAT, once said).
+    report: Option<Value>,
+    /// The player said yes to this one (or `always`): it goes when MurCHAT is there.
+    report_ok: bool,
+    /// The window asks about the report with this number.
+    report_ask: Option<(u64, String)>,
+    /// How the last report went: `sending`, `sent`, `failed:<why>`.
+    report_state: String,
 }
 
 static LINK: Mutex<Option<Link>> = Mutex::new(None);
@@ -80,6 +91,7 @@ fn with<T>(f: impl FnOnce(&mut Link) -> T) -> T {
         Link {
             wanted: kept.0,
             use_nick: kept.1,
+            reports: kept.2,
             state: "off",
             ..Link::default()
         }
@@ -100,7 +112,7 @@ fn folder() -> PathBuf {
         .join("murchat")
 }
 
-fn load() -> (bool, bool) {
+fn load() -> (bool, bool, String) {
     let v: Value = std::fs::read_to_string(folder().join("link.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
@@ -108,6 +120,10 @@ fn load() -> (bool, bool) {
     (
         v["wanted"].as_bool().unwrap_or(false),
         v["use_nick"].as_bool().unwrap_or(true),
+        match v["reports"].as_str() {
+            Some(r @ ("always" | "never")) => r.to_owned(),
+            _ => "ask".to_owned(),
+        },
     )
 }
 
@@ -115,7 +131,8 @@ fn save(link: &Link) {
     let _ = std::fs::create_dir_all(folder());
     let _ = std::fs::write(
         folder().join("link.json"),
-        json!({ "wanted": link.wanted, "use_nick": link.use_nick }).to_string(),
+        json!({ "wanted": link.wanted, "use_nick": link.use_nick, "reports": link.reports })
+            .to_string(),
     );
 }
 
@@ -372,7 +389,7 @@ fn hello(link: &mut Link) {
         "app": "linkoarts",
         "name": "LinkoArts Launcher",
         "version": env!("CARGO_PKG_VERSION"),
-        "scopes": ["identity", "friends", "presence", "invites"],
+        "scopes": ["identity", "friends", "presence", "invites", "reports"],
         "scheme": SCHEME,
     });
     match load_key() {
@@ -470,6 +487,9 @@ fn take_line(link: &mut Link, line: &str) {
                 _ => link.state = "waiting",
             }
         }
+        if cmd == "report.send" {
+            link.report_state = format!("failed:{error}");
+        }
         // An invite that did not go: that friend's row says so.
         if let Some(to) = cmd.strip_prefix("invite.send:") {
             link.invites
@@ -479,6 +499,7 @@ fn take_line(link: &mut Link, line: &str) {
         return;
     }
     match cmd.as_str() {
+        "report.send" => link.report_state = "sent".into(),
         "hello" => {
             if let Some(key) = data["appKey"].as_str() {
                 save_key(key);
@@ -871,6 +892,15 @@ fn tick(link: &mut Link) -> bool {
             }
         }
     }
+    // A crash report the player let go.
+    if link.report_ok {
+        if let Some(report) = link.report.take() {
+            link.report_ok = false;
+            link.report_state = "sending".into();
+            send(link, "report.send", report);
+            changed = true;
+        }
+    }
     let game = super::mods::multi_lobby();
     // The status.
     let presence = match &game {
@@ -965,6 +995,127 @@ fn f10_text(link: &Link, lobby: Option<&str>) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Crash reports, only with the player's yes.
+
+/// `secs` since 1970 as ISO 8601 in UTC ("2026-12-09T23:41:05Z").
+fn iso_time(secs: u64) -> String {
+    let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
+    // Days to a civil date (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+/// What a report is called in MurCHAT's list: who, which build, what happened (sorted by build
+/// there, `build`).
+fn report_title(who: &str, build: &str, kind: &str, code: &str) -> String {
+    let who = if who.is_empty() {
+        "без MurCHAT"
+    } else {
+        who
+    };
+    let mut title = format!("{who} · LinkoArts build {build} · {kind}");
+    if !code.is_empty() {
+        title.push_str(&format!(" {code}"));
+    }
+    title.chars().take(120).collect()
+}
+
+/// After LinkoArts build crashed (`launcher::run`): a report is made of what happened, the PC's
+/// hardware and the end of the log (the player's name, folders and secrets taken out), and kept
+/// for the player's yes. With `never`, or without a MurCHAT link, nothing is made.
+pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: &[String]) {
+    if with(|l| !l.wanted || l.reports == "never") {
+        return;
+    }
+    let (kind, code, detail) = (
+        kind.to_owned(),
+        code.unwrap_or("").to_owned(),
+        detail.unwrap_or("").to_owned(),
+    );
+    let tail = tail.to_vec();
+    std::thread::spawn(move || {
+        let info = crate::system::detect();
+        let private = crate::report::private_text(&super::workspace(), Vec::<String>::new());
+        let mut log = crate::report::scrub(&tail.join("\n"), &private);
+        if log.len() > 64 * 1024 {
+            let mut cut = log.len() - 64 * 1024;
+            while !log.is_char_boundary(cut) {
+                cut += 1;
+            }
+            log = log[cut..].to_owned();
+        }
+        let build = super::linko::installed_tag()
+            .unwrap_or_default()
+            .trim_start_matches('v')
+            .to_owned();
+        let gpu = info.gpus.first();
+        let when = iso_time(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
+        );
+        let summary: String = format!("{kind} {code} {detail}")
+            .trim()
+            .chars()
+            .take(200)
+            .collect();
+        with(|l| {
+            let who =
+                l.me.as_ref()
+                    .map(|m| {
+                        format!(
+                            "{}#{}",
+                            m["username"].as_str().unwrap_or(""),
+                            m["discriminator"].as_str().unwrap_or("")
+                        )
+                    })
+                    .unwrap_or_default();
+            let report = json!({
+                "kind": "crash",
+                "title": report_title(&who, &build, &kind, &code),
+                "build": build,
+                "launcher": env!("CARGO_PKG_VERSION"),
+                "when": when,
+                "summary": summary,
+                "system": {
+                    "os": info.os_build.map(|b| format!("Windows build {b}")).unwrap_or_default(),
+                    "cpu": info.cpu.clone().unwrap_or_default(),
+                    "threads": info.cpu_cores.unwrap_or(0),
+                    "gpu": gpu.map(|g| g.name.clone()).unwrap_or_default(),
+                    "vram_mb": gpu.and_then(|g| g.vram_gb).map_or(0, |v| (v * 1024.0).round() as u64),
+                    "ram_mb": info.ram_gb.map_or(0, |v| (v * 1024.0).round() as u64),
+                },
+                "log": log,
+            });
+            let seq = l.report_ask.as_ref().map_or(1, |(n, _)| n + 1);
+            l.report = Some(report);
+            l.report_state.clear();
+            if l.reports == "always" {
+                l.report_ok = true;
+                l.report_ask = None;
+            } else {
+                l.report_ok = false;
+                l.report_ask = Some((seq, summary));
+            }
+        });
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
 // The window's side.
 
 /// What the Mods page shows: the link, the player, the friends and the party.
@@ -997,6 +1148,9 @@ pub(crate) fn view() -> Value {
             })),
             "friends": friends,
             "join": l.join.as_ref().map(|(n, who, lobby)| json!({ "seq": n, "from": who, "lobby": lobby })),
+            "reports": l.reports,
+            "report_ask": l.report.as_ref().and(l.report_ask.as_ref()).map(|(n, summary)| json!({ "seq": n, "summary": summary })),
+            "report_state": l.report_state,
         })
     })
 }
@@ -1022,6 +1176,35 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                 }
             }
             "clear_party" => l.invites.clear(),
+            // The report waiting: this one goes / never, and the standing choice.
+            "report_send" => {
+                l.report_ok = l.report.is_some();
+                l.report_ask = None;
+            }
+            "report_drop" => {
+                l.report = None;
+                l.report_ask = None;
+            }
+            "reports_ask" => l.reports = "ask".into(),
+            // Every report this player sent, deleted in MurCHAT.
+            "reports_delete" => {
+                if l.state == "on" {
+                    send(l, "report.deleteMine", json!({}));
+                    l.report_state = "deleted".into();
+                } else {
+                    return Err("MurCHAT is not connected.".into());
+                }
+            }
+            "reports_always" => {
+                l.reports = "always".into();
+                l.report_ok = l.report.is_some();
+                l.report_ask = None;
+            }
+            "reports_never" => {
+                l.reports = "never".into();
+                l.report = None;
+                l.report_ask = None;
+            }
             _ => return Err(format!("murchat: unknown action {what}")),
         }
         save(l);
@@ -1032,6 +1215,24 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_times_are_iso() {
+        assert_eq!(iso_time(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_time(1_796_861_465), "2026-12-10T00:11:05Z");
+    }
+
+    #[test]
+    fn a_reports_title_says_who_which_build_and_what() {
+        assert_eq!(
+            report_title("Kira#0042", "0.39", "device_removed", "0x887a0005"),
+            "Kira#0042 · LinkoArts build 0.39 · device_removed 0x887a0005"
+        );
+        assert_eq!(
+            report_title("", "0.39", "crash", ""),
+            "без MurCHAT · LinkoArts build 0.39 · crash"
+        );
+    }
 
     #[test]
     fn lobbies_are_the_agreed_forms_only() {

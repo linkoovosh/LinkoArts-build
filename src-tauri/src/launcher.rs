@@ -5030,6 +5030,13 @@ fn play(
             crash.kind,
             crash.code.as_deref().unwrap_or("none")
         ));
+        // MurCHAT: a report for the developer, sent only with the player's yes.
+        murchat::crash(
+            crash.kind,
+            crash.code.as_deref(),
+            crash.detail.as_deref(),
+            &tail,
+        );
         j.crash = Some(crash);
         drop(j);
         ctx.request_repaint();

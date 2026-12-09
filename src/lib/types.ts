@@ -439,6 +439,12 @@ export interface MurchatView {
   friends: MurchatFriend[]
   /** The last invite the player took in MurCHAT: the window starts the game for it. */
   join: { seq: number; from: string; lobby: string } | null
+  /** Crash reports to the developer: ask (nothing goes until the player says), always, never. */
+  reports: "ask" | "always" | "never"
+  /** A report made after a crash, waiting for the player's yes. */
+  report_ask: { seq: number; summary: string } | null
+  /** sending, sent, deleted, failed:<why>, or empty. */
+  report_state: string
 }
 
 export interface ModsView {
@@ -584,7 +590,12 @@ export type Action =
   | { type: "set_mod_enabled"; id: string; enabled: boolean }
   | { type: "remove_mod"; id: string }
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
-  | { type: "murchat"; what: "connect" | "disconnect" | "nick" | "invite" | "clear_party"; on?: boolean; ids?: string[] }
+  | {
+      type: "murchat"
+      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete"
+      on?: boolean
+      ids?: string[]
+    }
   | { type: "install_tools" }
   | { type: "set_game_dir"; path: string }
   | { type: "find_game_files" }

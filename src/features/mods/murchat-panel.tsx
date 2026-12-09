@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { useT } from "@/i18n";
 import { playNow } from "@/features/library/primary-action";
 import { run, useStore } from "@/lib/store";
-import type { ModsView, MurchatFriend } from "@/lib/types";
+import type { Action, ModsView, MurchatFriend } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** The LinkoArts build's project, for "Play together". */
@@ -34,7 +34,7 @@ export function MurchatPanel({
   const m = mods.murchat;
   const [chosen, setChosen] = useState<string[]>([]);
   const act = async (
-    what: "connect" | "disconnect" | "nick" | "invite" | "clear_party",
+    what: Extract<Action, { type: "murchat" }>["what"],
     extra: { on?: boolean; ids?: string[] } = {},
   ) => {
     const view = await run<ModsView>({ type: "murchat", what, ...extra });
@@ -159,6 +159,44 @@ export function MurchatPanel({
           </Row>
         </>
       )}
+      <Row
+        stacked
+        label={t("mods.murchat.reports.title")}
+        hint={t("mods.murchat.reports.hint")}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {(["ask", "always", "never"] as const).map((r) => (
+            <Button
+              key={r}
+              size="sm"
+              variant={m.reports === r ? "primary" : "secondary"}
+              onClick={() => void act(`reports_${r}`)}
+            >
+              {t(`mods.murchat.reports.${r}`)}
+            </Button>
+          ))}
+          {m.state === "on" && (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void act("reports_delete")}
+            >
+              {t("mods.murchat.reports.deleteMine")}
+            </Button>
+          )}
+          {m.report_state && (
+            <span className="text-secondary text-fg-3">
+              {m.report_state.startsWith("failed:")
+                ? t("mods.murchat.reports.state.failed", {
+                    why: m.report_state.slice(7),
+                  })
+                : (t(
+                    `mods.murchat.reports.state.${m.report_state}` as never,
+                  ) as string)}
+            </span>
+          )}
+        </div>
+      </Row>
       {m.error && (
         <div className="px-4 py-2 text-secondary text-fg-3">{m.error}</div>
       )}
@@ -221,6 +259,31 @@ function FriendRow({
       </button>
     </li>
   );
+}
+
+/** Over every page: after a crash, the question whether the report goes to the developer (it
+ * goes only on "Send"; "Always" and "Never" are on the Mods page). */
+export function MurchatReportAsk() {
+  const t = useT();
+  const ask = useStore((s) => s.snap?.murchat?.report_ask ?? null);
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!ask || seen.current === ask.seq) return;
+    seen.current = ask.seq;
+    toast(t("mods.murchat.reports.question"), {
+      description: t("mods.murchat.reports.what", { summary: ask.summary }),
+      duration: Infinity,
+      action: {
+        label: t("mods.murchat.reports.send"),
+        onClick: () => void run({ type: "murchat", what: "report_send" }),
+      },
+      cancel: {
+        label: t("mods.murchat.reports.skip"),
+        onClick: () => void run({ type: "murchat", what: "report_drop" }),
+      },
+    });
+  }, [ask, t]);
+  return null;
 }
 
 /** Over every page: an invite taken in MurCHAT starts the game when it does not run (the lobby is
