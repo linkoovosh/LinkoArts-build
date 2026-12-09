@@ -173,6 +173,62 @@ fn measure() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Free space on the cache's drive, for the sidebar's Ready to play? list: a nearly full drive
+// leaves the build unable to write its cache (the error "creating …\images", or every start
+// compiling everything again). Asked of Windows in the background (`fsutil`), at most twice a
+// minute.
+
+/// Below this the sidebar warns: the build's cache alone is some 5 GB and grows while playing.
+pub(crate) const LOW_FREE: u64 = 10 * 1024 * 1024 * 1024;
+
+static FREE: Mutex<Option<(Instant, Option<u64>)>> = Mutex::new(None);
+static ASKING_FREE: Mutex<bool> = Mutex::new(false);
+
+/// The drive the cache is on ("C:"), and its free bytes as last asked (none until known).
+pub(crate) fn cache_free() -> (String, Option<u64>) {
+    let cache = cache_dir();
+    let drive = drive_of(&cache);
+    let (fresh, known) = match FREE.lock().unwrap().as_ref() {
+        Some((at, free)) => (at.elapsed() < Duration::from_secs(30), *free),
+        None => (false, None),
+    };
+    if !fresh {
+        let mut asking = ASKING_FREE.lock().unwrap();
+        if !*asking {
+            *asking = true;
+            std::thread::spawn(move || {
+                let free = crate::platform::free_bytes(&existing_part(&cache));
+                *FREE.lock().unwrap() = Some((Instant::now(), free));
+                *ASKING_FREE.lock().unwrap() = false;
+            });
+        }
+    }
+    (drive, known)
+}
+
+/// "C:" for a path on drive C (the path itself when it names no drive).
+fn drive_of(path: &Path) -> String {
+    match path.components().next() {
+        Some(std::path::Component::Prefix(prefix)) => {
+            prefix.as_os_str().to_string_lossy().into_owned()
+        }
+        _ => path.display().to_string(),
+    }
+}
+
+/// The nearest folder of `path` that is there (the cache folder is made at the first start).
+fn existing_part(path: &Path) -> PathBuf {
+    let mut at = path.to_path_buf();
+    while !at.exists() {
+        match at.parent() {
+            Some(parent) => at = parent.to_path_buf(),
+            None => break,
+        }
+    }
+    at
+}
+
+// ---------------------------------------------------------------------------------------------
 // Clearing.
 
 /// The part being cleared now, and how the last clearing ended.
@@ -337,6 +393,14 @@ mod tests {
             "the one in use is never old"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_drive_is_the_paths_first_part() {
+        let cache = Path::new(r"C:\Users\u\AppData\Local\VIctory\cache-larp-030");
+        assert_eq!(drive_of(cache), "C:");
+        assert_eq!(drive_of(Path::new(r"D:\LinkoCache")), "D:");
     }
 
     #[test]

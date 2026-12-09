@@ -121,7 +121,7 @@ export default {
   },
   metalfx: {
     title: "DLSS through MetalFX",
-    hint: "Runs the game's DLSS upscaling on Apple's MetalFX. Turn on DLSS in the game's F1 menu and, in CrossOver, DLSS in the bottle's settings. Frame generation stays off.",
+    hint: "Runs the game's DLSS upscaling on Apple's MetalFX. Turn on DLSS in the game's F10 menu and, in CrossOver, DLSS in the bottle's settings. Frame generation stays off.",
     needsRunner: "Choose a runner under Windows builds on this Mac first.",
     streamline: "NVIDIA's Streamline files",
     streamlineHint: "The game's DLSS path needs them. The launcher can check NVIDIA's signature only on Windows, so on a Mac choose the folder from your own download.",

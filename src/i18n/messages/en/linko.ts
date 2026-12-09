@@ -16,6 +16,10 @@ export default {
     nvidiaReady: "Ready for DLSS",
     nvidiaNotNeeded: "Not needed: DLSS is off",
     nvidiaMissing: "Not fetched: DLSS stays off",
+    disk: "Disk space",
+    diskFree: "{drive} {size} free",
+    diskLow: "Low on space: {drive} {size}",
+    diskUnknown: "Checking…",
     page: "The build on GitHub",
   },
   /** The Mode tab: the switches of the build's own play.ps1. */
@@ -173,32 +177,32 @@ export default {
         all: "The same, and textures get 70% of the card instead of 80-84%, big textures (2048 and up) at half size. For 8 GB cards with an older CPU or PCIe 3.0, where the video memory overflows and frames drop to single figures. Textures up close are a little softer.",
       },
     },
-    /** The F1 menu's settings, synced with the game (f1-settings.tsx). */
+    /** The F10 menu's settings, synced with the game (f1-settings.tsx). */
     f1: {
       titleF10: "Game settings (F10 menu)",
       descriptionF10: "The same settings as the F10 menu in the game, and the same file (settings.ini): what you change here the game shows in F10, and what you change in F10 shows here. Rows marked “live” can also be changed in the game at once with F10. DLSS, frame generation and the cap are set above; a value set there or in Launch options wins.",
-      title: "Game settings (F1 menu)",
-      description: "The same settings as the F1 menu in the game and the same file: what you change here the game shows in F1, what you change in F1 shows here. A change applies at the next start. Settings DLSS, frame generation, the frame cap, the panel and the mouse are set above.",
+      title: "Game settings (F10 menu)",
+      description: "The same settings as the F10 menu in the game and the same file: what you change here the game shows in F10, what you change in F10 shows here. A change applies at the next start. Settings DLSS, frame generation, the frame cap, the panel and the mouse are set above.",
       loading: "Asking the build for its settings…",
-      notInstalled: "Install the build to see its F1 settings.",
-      oldBuild: "This build cannot list its F1 settings for the launcher: that came with build 0.22. Update the build, or change them in the game with F1.",
-      running: "The game is running: a change here applies at its next start. To change a setting marked “at once” right now, use F1 in the game.",
-      restarts: "F1's “Save and restart”, “Prepare shaders” and “Clear shader cache” work through the launcher from build 0.22: the game closes and the launcher starts it again by itself, after preparing or clearing the shaders if asked.",
+      notInstalled: "Install the build to see its F10 settings.",
+      oldBuild: "This build cannot list its F10 settings for the launcher: that came with build 0.22. Update the build, or change them in the game with F10.",
+      running: "The game is running: a change here applies at its next start. To change a setting marked “at once” right now, use F10 in the game.",
+      restarts: "F10's “Save and restart”, “Prepare shaders” and “Clear shader cache” work through the launcher from build 0.22: the game closes and the launcher starts it again by itself, after preparing or clearing the shaders if asked.",
       search: "Find a setting",
       none: "No setting matches.",
       live: "at once",
       count: "{n} settings",
       changed: "changed",
       from: {
-        options: "Set in Launch options: that line wins over F1.",
-        f1: "Changed in F1 or here.",
+        options: "Set in Launch options: that line wins over F10.",
+        f1: "Changed in F10 or here.",
         build: "The build's own setting for your mode.",
         default: "The runner's default.",
       },
       reset: "Build's",
       resetHint: "Back to the build's own value",
-      resetAll: "Take all F1 changes back",
-      resetAllHint: "As F1's RESET: every setting changed in the menu or here goes back to the build's own.",
+      resetAll: "Take all F10 changes back",
+      resetAllHint: "As F10's RESET: every setting changed in the menu or here goes back to the build's own.",
     },
     /** NVIDIA's shader heap for the build (graphics-tab.tsx). */
     nv: {
@@ -429,7 +433,7 @@ export default {
       runner: {
         title: "The build stopped with an error",
         what: "This is not a crash of the game: the build could not start or go on. It wrote the reason to the log, shown below.",
-        steps: "1. Settings, Game files: it must say all the game's files were found.\n2. If an antivirus removed the build's files, press Reinstall on the build's page.\n3. The disk with the game must be connected and reachable.\n4. If you changed settings in F1, press Undo all F1 changes on the Mode tab.",
+        steps: "1. Settings, Game files: it must say all the game's files were found.\n2. If an antivirus removed the build's files, press Reinstall on the build's page.\n3. The disk with the game must be connected and reachable. The drive of the cache (usually C:) needs at least 10 GB free: a line “creating …” in the log often means it ran out. Free some space, or choose a cache folder on another drive in Settings, Folders and disk space.\n4. If you changed settings in F10, press Undo all F10 changes on the Mode tab.",
       },
       unknown: {
         title: "The cause of the crash is not known",
@@ -503,6 +507,7 @@ export default {
   },
   /** Texts the general ones are replaced by for LinkoArts build (it is not built here, and has a Mode tab). */
   own: {
+    pressEnter: "A plain grey or blue screen after the shaders are prepared is not a hang: the game waits for a press. Press Enter (Start or A on a controller) and the menu appears.",
     modeTab: "Mode",
     installNote: "Downloads the build from its releases on GitHub (about 7 MB) and checks it against GitHub's checksum. Nothing is built on this PC.",
     playNote: "Starts the build with your own game files, in the mode chosen on the Mode tab.",
@@ -518,11 +523,11 @@ export default {
   /** Launch options: what each switch means (launch-tab.tsx). Values as the runner reads them. */
   params: {
     title: "What can be written here",
-    description: "Most players need nothing here: the Mode tab and F1 set everything the build was measured with. These are the switches worth knowing, with what they do and on what PCs they help.",
+    description: "Most players need nothing here: the Mode tab and F10 set everything the build was measured with. These are the switches worth knowing, with what they do and on what PCs they help.",
     syntax: "How to write",
     syntaxLines: {
       one: "One switch per line: VICTORY_NAME=value, no spaces around =, no quotes.",
-      wins: "A line here wins over the Mode tab and over F1.",
+      wins: "A line here wins over the Mode tab and over F10.",
       empty: "VICTORY_NAME= with nothing after = turns the build's setting off.",
       prefix: "When the game's log advises a switch such as LARP_NAME=value or --set LARP_NAME=value, paste it here as it is: the launcher passes it as VICTORY_NAME. Other lines that do not begin with VICTORY_ are passed over; the field shows which.",
       args: "Arguments: most players leave them empty. They go after the runner's own; what follows -- goes to the game itself.",
@@ -542,12 +547,12 @@ export default {
         hardware: "8 GB cards that overflow (frames drop to single figures after a few minutes): 70.",
       },
       texture_quality: {
-        what: "Smaller textures: less video memory, a softer picture up close. The same as TEXTURE QUALITY in F1.",
+        what: "Smaller textures: less video memory, a softer picture up close. The same as TEXTURE QUALITY in F10.",
         values: "high (2048 and up at half), medium (1024 and up at half, 4096 and up at a quarter), half (all from 256), low (the least).",
         hardware: "6-8 GB cards: high or medium.",
       },
       vram_budget: {
-        what: "The most video memory the game takes, in MB, whatever Windows offers. The same as VIDEO MEMORY LIMIT in F1.",
+        what: "The most video memory the game takes, in MB, whatever Windows offers. The same as VIDEO MEMORY LIMIT in F10.",
         values: "2048 and more; empty: what Windows gives.",
         hardware: "When a stream, a browser or a model runs on the card beside the game: 6144 on an 8 GB card.",
       },
@@ -592,7 +597,7 @@ export default {
         hardware: "RTX 50: 3 or 4.",
       },
       menu_language: {
-        what: "The language of the F1 menu and the panels in the game. By default the system's.",
+        what: "The language of the F10 menu and the panels in the game. By default the system's.",
         values: "ru, en, zh-CN.",
         hardware: "Any PC.",
       },

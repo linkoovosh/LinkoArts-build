@@ -46,6 +46,11 @@ struct LinkoView {
     wanted: Option<String>,
     /// The mods that are on (their names), for the sidebar.
     mods: Vec<String>,
+    /// The drive of the build's cache ("C:") and its free bytes (none until Windows answered).
+    cache_drive: String,
+    cache_free: Option<u64>,
+    /// Below this many free bytes the sidebar warns.
+    low_free: u64,
 }
 
 #[derive(Serialize)]
@@ -414,6 +419,7 @@ impl App {
     /// Finished work taken in, then everything the window shows.
     pub(crate) fn snapshot(&mut self) -> Snapshot {
         self.tick();
+        let (cache_drive, cache_free) = super::cleanup::cache_free();
         let projects = self.projects.lock().unwrap().clone();
         if let Some(Ok(list)) = &projects {
             if !self.kept_synced {
@@ -534,6 +540,9 @@ impl App {
                 versions: linko::versions(),
                 wanted: linko::wanted_tag(),
                 mods: super::mods::enabled_names(),
+                cache_drive,
+                cache_free,
+                low_free: super::cleanup::LOW_FREE,
             },
         }
     }

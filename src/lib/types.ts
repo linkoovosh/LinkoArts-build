@@ -359,6 +359,11 @@ export interface Snapshot {
     wanted: string | null
     /** The mods that are on (their names), for the sidebar. */
     mods: string[]
+    /** The drive of the build's cache ("C:") and its free bytes (null until Windows answered). */
+    cache_drive: string
+    cache_free: number | null
+    /** Below this many free bytes the sidebar warns. */
+    low_free: number
   }
 }
 

@@ -174,7 +174,12 @@ export function ActionNote({ project: p }: { project: Project }) {
         )
       break
     case "stop":
-      text = <>{t("library.note.stop")} · {link(t("library.note.viewLog"), () => setTab("activity"))}</>
+      text = (
+        <>
+          {t("library.note.stop")} · {link(t("library.note.viewLog"), () => setTab("activity"))}
+          {p.kind === "release" && <span className="mt-1 block text-fg-2">{t("linko.own.pressEnter")}</span>}
+        </>
+      )
       break
     case "nothing":
       text = t("library.note.nothing")

@@ -6,6 +6,18 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.2
+
+### Changed
+- **The game's settings menu is called F10 everywhere, as it is in build 0.37.** The Mode tab, the crash advice and the hints still said F1, the key of the earlier builds, so players looked for an F1 menu or for "Take all F1 changes back" and did not find the reset they wanted.
+
+### Added
+- **Disk space in Ready to play?.** The drive of the build's cache and how much is free, marked when less than 10 GB is left: with the drive nearly full the build cannot write its cache (the error "creating …\images", or every start compiling everything again). Pressing it opens Settings, where the cache folder can be moved to another drive. The build-stopped advice says the same.
+- **While the game runs, a line under Stop says the plain grey or blue screen after the shaders are prepared is the game waiting for Enter (Start or A on a controller)**, not a hang: players waited at it for most of an hour.
+
+### Not checked yet
+- Tried in the window's browser preview with made-up data only; GitHub builds this version and runs its tests.
+
 ## 0.6.1
 
 ### Added

@@ -2,7 +2,7 @@ import { AlertTriangle, Check, ExternalLink, Gamepad2, Heart, MessageCircle, Min
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
-import { useT } from "@/i18n"
+import { formatBytes, useT } from "@/i18n"
 import { openUrl, platformName } from "@/lib/api"
 import { COMMUNITY_URL, SUPPORT_URL } from "@/lib/links"
 import { shortStage } from "@/lib/format"
@@ -160,7 +160,18 @@ function Checklist() {
   const project = shownProject?.kind === "release" ? shownProject : ours
   const state = useStore(
     useShallow((s) =>
-      s.snap ? { files: s.snap.files.ok, chosen: s.snap.files.chosen, nvidia: s.snap.linko.nvidia_ready, dlss: s.snap.linko.mode.dlss, installed: s.snap.linko.installed } : null,
+      s.snap
+        ? {
+            files: s.snap.files.ok,
+            chosen: s.snap.files.chosen,
+            nvidia: s.snap.linko.nvidia_ready,
+            dlss: s.snap.linko.mode.dlss,
+            installed: s.snap.linko.installed,
+            drive: s.snap.linko.cache_drive,
+            free: s.snap.linko.cache_free,
+            lowFree: s.snap.linko.low_free,
+          }
+        : null,
     ),
   )
   if (!state || !project) {
@@ -205,6 +216,17 @@ function Checklist() {
       value: state.nvidia ? t("linko.status.nvidiaReady") : state.dlss === "off" ? t("linko.status.nvidiaNotNeeded") : t("linko.status.nvidiaMissing"),
       level: state.nvidia ? "good" : state.dlss === "off" ? "good" : "warn",
       onClick: state.nvidia ? toMode : () => setView("settings"),
+    },
+    {
+      label: t("linko.status.disk"),
+      value:
+        state.free == null
+          ? t("linko.status.diskUnknown")
+          : state.free < state.lowFree
+            ? t("linko.status.diskLow", { drive: state.drive, size: formatBytes(state.free) })
+            : t("linko.status.diskFree", { drive: state.drive, size: formatBytes(state.free) }),
+      level: state.free == null ? "todo" : state.free < state.lowFree ? "warn" : "good",
+      onClick: () => setView("settings"),
     },
   ]
   return (
