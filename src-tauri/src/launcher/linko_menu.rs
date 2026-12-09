@@ -642,7 +642,60 @@ pub(crate) fn larp_table_into_ini(table: &BTreeMap<String, String>) -> (Vec<Stri
             }
         }
     }
+    // The key layout's file: what F10's Controls tab keeps there (the car camera's alignment).
+    let controls_path = linko::larp_controls_file();
+    let controls_text = std::fs::read_to_string(&controls_path).unwrap_or_default();
+    let (controls_new, controls_done) = controls_with_table(&controls_text, table);
+    if let Some(text) = controls_new {
+        if let Some(folder) = controls_path.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
+        match std::fs::write(&controls_path, text) {
+            Ok(()) => notes.push(format!(
+                "Into F10's controls file, where it had none: {}.",
+                controls_done.join(", ")
+            )),
+            Err(error) => {
+                notes.push(format!("Could not write F10's controls file: {error}"));
+                return (handled, notes);
+            }
+        }
+    }
+    handled.extend(controls_done.iter().map(|s| (*s).to_owned()));
     (handled, notes)
+}
+
+/// The launch table's switches a build on larp keeps in its key layout's file (`controls.ini`,
+/// F10 → Controls): a variable there fixed the row ("Set by LARP_VEHICLE_AUTO_CENTER"), so the
+/// player could not turn the car camera's alignment on or off.
+const LARP_CONTROLS_FIRST: [(&str, &str); 1] =
+    [("VICTORY_VEHICLE_AUTO_CENTER", "vehicle_auto_center")];
+
+/// `controls.ini` with the table's [`LARP_CONTROLS_FIRST`] values added where it has none
+/// (`None`: nothing to add), and the table's switches it now holds (left out of the start).
+fn controls_with_table(
+    text: &str,
+    table: &BTreeMap<String, String>,
+) -> (Option<String>, Vec<&'static str>) {
+    let have = menu_style_values(text);
+    let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = text.to_owned();
+    let mut added = false;
+    let mut done = Vec::new();
+    for (name, key) in LARP_CONTROLS_FIRST {
+        let Some(value) = table.get(name) else {
+            continue;
+        };
+        if !have.get(key).is_some_and(|v| !v.is_empty()) {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push_str(eol);
+            }
+            out.push_str(&format!("{key} = {value}{eol}"));
+            added = true;
+        }
+        done.push(name);
+    }
+    (added.then_some(out), done)
 }
 
 /// The launch table's switches a build on larp takes from its `settings.ini` instead: a value
@@ -675,7 +728,18 @@ const LARP_MENU_FIRST: [(&str, &str); 3] = [
 pub(crate) fn larp_ini_chosen() -> Vec<&'static str> {
     let settings = std::fs::read_to_string(linko::larp_settings_file()).unwrap_or_default();
     let menu = std::fs::read_to_string(linko::larp_menu_style_file()).unwrap_or_default();
-    chosen_in(&settings, &menu)
+    let mut chosen = chosen_in(&settings, &menu);
+    // And what F10 keeps in the key layout's file.
+    let controls = menu_style_values(
+        &std::fs::read_to_string(linko::larp_controls_file()).unwrap_or_default(),
+    );
+    chosen.extend(
+        LARP_CONTROLS_FIRST
+            .iter()
+            .filter(|(_, key)| controls.get(*key).is_some_and(|v| !v.is_empty()))
+            .map(|(name, _)| *name),
+    );
+    chosen
 }
 
 /// [`larp_ini_chosen`] from the texts of the settings file and the menu's own file.
@@ -1248,5 +1312,28 @@ mod tests {
             Some("grass_lod")
         );
         assert!(ini_row(&newer, "texture_lod").is_none());
+    }
+
+    #[test]
+    fn the_car_camera_goes_into_the_controls_file_once_and_f10_keeps_it() {
+        let table: BTreeMap<String, String> =
+            [("VICTORY_VEHICLE_AUTO_CENTER".to_owned(), "0".to_owned())].into();
+        // Nothing there yet: the build's value goes in, and the start leaves the variable out.
+        let (text, done) = controls_with_table("profile = classic\r\njump = E\r\n", &table);
+        assert_eq!(
+            text.as_deref(),
+            Some("profile = classic\r\njump = E\r\nvehicle_auto_center = 0\r\n")
+        );
+        assert_eq!(done, vec!["VICTORY_VEHICLE_AUTO_CENTER"]);
+        // F10 changed it: kept, nothing written, the variable still left out.
+        let (text, done) = controls_with_table("vehicle_auto_center = auto\n", &table);
+        assert_eq!(text, None);
+        assert_eq!(done, vec!["VICTORY_VEHICLE_AUTO_CENTER"]);
+        // No file at all.
+        let (text, _) = controls_with_table("", &table);
+        assert_eq!(text.as_deref(), Some("vehicle_auto_center = 0\n"));
+        // A table without it: nothing.
+        let (text, done) = controls_with_table("", &BTreeMap::new());
+        assert_eq!((text, done.len()), (None, 0));
     }
 }

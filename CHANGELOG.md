@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.6
+
+### Fixed
+- **The car camera's alignment can be changed in F10 again.** The build's table set `VICTORY_VEHICLE_AUTO_CENTER=0` at every start, and a start variable fixes F10's row ("Set by LARP_VEHICLE_AUTO_CENTER: not changed here"). Now the table's value goes into F10's controls file (`controls.ini`, beside its settings) once, where it has none, and the start leaves the variable out: F10 → Controls → the car camera row (on / auto / off) and F8 change it while playing, and the next start keeps what the player chose.
+
 ## 0.6.5
 
 ### Changed
