@@ -36,7 +36,7 @@ export default {
       otherMaker: "another maker",
       recommended: "Recommended for your PC",
       recommendedLine: "{maker} card: the set “{preset}”, game graphics “{detail}”.",
-      recommendedLarp: "{maker}: frame generation 6x (larp's MVFG), DLSS and the game's graphics set for your card's memory, in F10's settings.ini. Measured on an RTX 4060 8 GB: about 20-23 real frames a second.",
+      recommendedLarp: "{maker}: larp's MVFG frame generation 3x (2x on cards under 8 GB), DLSS and the game's graphics set for your card's memory and the RAM, in F10's settings.ini. Measured on an RTX 4060 8 GB: about 20-23 real frames a second.",
       recommendedApply: "Apply the recommendation",
       recommendedApplied: "Applied",
       suggested: "Suits your PC",

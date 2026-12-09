@@ -167,6 +167,17 @@ export function suggestedMemory(system: SystemInfo | null): LinkoMemory | null {
  */
 const LARP_6X = { frame_generation: "6x", frame_generator: "mvfg" }
 
+/**
+ * The frame generation a build on larp gets on this card (9 Dec 2026): larp's own MVFG, which handles it
+ * best of the three here and works on every card, while NVIDIA's DLSS frame generation needs an RTX 40 or
+ * 50 and video memory 8 GB cards lack. At 3x rather than the 6x measured on 7 Dec: players saw artifacts
+ * at 6x with few real frames. 2x below 8 GB of video memory.
+ */
+export function larpFrameGeneration(card: Card | null): Record<string, string> {
+  const vram = card?.vram_gb ?? null
+  return { frame_generation: vram != null && vram < 7.5 ? "2x" : "3x", frame_generator: "mvfg" }
+}
+
 export const LARP_SMALL: Record<string, string> = {
   ...LARP_6X,
   texture_detail: "2 levels down",
@@ -195,6 +206,12 @@ export const LARP_BIG: Record<string, string> = { ...LARP_6X, texture_detail: "f
 export function larpRecommended(system: SystemInfo | null): Record<string, string> | null {
   const card = cardOf(system)
   if (!card?.rtx) return null
+  const set = larpSetFor(card, system)
+  return { ...set, ...larpFrameGeneration(card) }
+}
+
+/** The F10 picture settings by the card's memory and the RAM (their frame generation replaced by the card's). */
+function larpSetFor(card: Card, system: SystemInfo | null): Record<string, string> {
   const vram = card.vram_gb
   if (vram != null && vram < 7.5) return LARP_SMALL
   if (vram != null && vram >= 11.5) return LARP_BIG

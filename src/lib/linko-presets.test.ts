@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cardOf, DETAILS, framegenHere, notesFor, PRESETS, presetOf, recommendedFor, suggestedDetail, suggestedPreset, withPreset, withRecommended } from "./linko-presets"
+import { cardOf, DETAILS, LARP_8GB, LARP_BIG, LARP_SMALL, larpRecommended, framegenHere, notesFor, PRESETS, presetOf, recommendedFor, suggestedDetail, suggestedPreset, withPreset, withRecommended } from "./linko-presets"
 import type { LinkoMode, SystemInfo } from "./types"
 
 const pc = (name: string, vram_gb: number | null, ram_gb: number | null, vendor: SystemInfo["gpus"][number]["vendor"] = "NVIDIA", over: Partial<SystemInfo> = {}): SystemInfo => ({
@@ -149,5 +149,24 @@ describe("the notes", () => {
 
   it("24 GB with a small page file", () => {
     expect(notesFor(pc("NVIDIA GeForce RTX 4060", 8, 24, "NVIDIA", { commit_limit_gb: 26 }))).toEqual(["smallPageFile"])
+  })
+})
+
+describe("larp recommendation from players' logs", () => {
+  it("is MVFG for every RTX card, 3x, and 2x below 8 GB", () => {
+    for (const card of [pc("NVIDIA GeForce RTX 4070", 12, 32), pc("NVIDIA GeForce RTX 3070", 8, 32), pc("NVIDIA GeForce RTX 5060", 8, 32)]) {
+      expect(larpRecommended(card)).toMatchObject({ frame_generator: "mvfg", frame_generation: "3x" })
+    }
+    expect(larpRecommended(pc("NVIDIA GeForce RTX 3050", 6, 16))).toMatchObject({ frame_generator: "mvfg", frame_generation: "2x" })
+  })
+
+  it("takes the set by the card's memory, and the lighter one for 8 GB with under 24 GB of RAM", () => {
+    expect(larpRecommended(pc("NVIDIA GeForce RTX 4070", 12, 32))?.texture_detail).toBe(LARP_BIG.texture_detail)
+    expect(larpRecommended(pc("NVIDIA GeForce RTX 4060", 8, 32))?.texture_detail).toBe(LARP_8GB.texture_detail)
+    expect(larpRecommended(pc("NVIDIA GeForce RTX 3070", 8, 16))?.texture_detail).toBe(LARP_SMALL.texture_detail)
+  })
+
+  it("has nothing for a card without RTX", () => {
+    expect(larpRecommended(pc("AMD Radeon RX 6700 XT", 12, 32, "AMD"))).toBeNull()
   })
 })

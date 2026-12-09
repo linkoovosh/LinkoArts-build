@@ -36,7 +36,7 @@ export default {
       otherMaker: "другой производитель",
       recommended: "Рекомендуем для вашего ПК",
       recommendedLine: "карта {maker}: набор «{preset}», графика игры «{detail}».",
-      recommendedLarp: "{maker}: генерация кадров ×6 (MVFG от larp), DLSS и графика игры под память вашей видеокарты — в settings.ini меню F10. Замер на RTX 4060 8 ГБ: около 20–23 настоящих кадров в секунду.",
+      recommendedLarp: "{maker}: генерация кадров MVFG от larp ×3 (×2 на картах меньше 8 ГБ), DLSS и графика игры под память видеокарты и оперативную память — в settings.ini меню F10. Замер на RTX 4060 8 ГБ: около 20–23 настоящих кадров в секунду.",
       recommendedApply: "Применить рекомендуемое",
       recommendedApplied: "Применено",
       suggested: "Подходит вашему ПК",
