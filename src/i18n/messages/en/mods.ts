@@ -25,9 +25,9 @@ export default {
   items: {
     "kerosene-multi": {
       title: "Multiplayer (Kerosene Multi)",
-      what: "Co-op in the open world: the players of a lobby see each other and get into cars together; time, weather, wanted level, people and cars around come from the lobby's host. Since 1.0.1 its author also syncs weapons, bullets and damage.",
-      keys: "1 opens the multiplayer page in the game: your own private and public lobbies, the list of public lobbies, joining by code, your name. F8: the status line. Hold Alt: the list of players.",
-      note: "Its author says 1.0.1 is not tried in the game yet (the new weapon and damage sync). While multiplayer is on, your position and name go through ROCKNITE's servers (third-party); nobody needs a server of their own. The mod's licence is CC BY-NC-SA 4.0: non-commercial use only.",
+      what: "Co-op in the open world: the players of a lobby see each other and get into cars together; time, weather, wanted level, people and cars around come from the lobby's host. Weapons, bullets and damage are synced too. LinkoArts' version: what Kerosene spawns is seen by the whole lobby, other players look as in their own game, and F10 → Party shows who plays, who joins and who lost the connection.",
+      keys: "1 opens the multiplayer page in the game: your own private and public lobbies, the list of public lobbies, joining by code, your name. F3: the status line (F8 is the car camera in the build). Hold Alt: the list of players.",
+      note: "Satanas1275's mod, LinkoArts' version (our fork on GitHub, free like the original). While multiplayer is on, your position and name go through ROCKNITE's servers (third-party); nobody needs a server of their own. The mod's licence is CC BY-NC-SA 4.0: non-commercial use only.",
     },
     kerosene: {
       title: "Kerosene (mod menu)",

@@ -107,15 +107,17 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
     ModDef {
         id: "kerosene-multi",
         name: "Kerosene Multi",
-        source: "https://github.com/Satanas1275/Kerosene-multiplayer",
-        // The author's own releases since 1.0.0 (9 Dec 2026); before, GitHub built it for us from
-        // his source (our mod-kerosene-multi-* releases).
-        release_repo: "Satanas1275/Kerosene-multiplayer",
-        tag_prefix: "",
-        asset_prefix: "kerosene-multiplayer-",
+        source: "https://github.com/linkoovosh/Kerosene-multiplayer",
+        // LinkoArts' version of Satanas1275's mod (branch `linkoarts` of our fork, CC BY-NC-SA 4.0,
+        // free): Kerosene spawns shared, players' states for F10's Party, the status line on F3.
+        // Releases v<author's version>-linkoarts.<n>, built by GitHub from the fork. Before 0.6.5:
+        // the author's own releases (1.0.0, 1.0.1), and before those our mod-kerosene-multi-*.
+        release_repo: "linkoovosh/Kerosene-multiplayer",
+        tag_prefix: "v",
+        asset_prefix: "kerosene-multi-",
         asset_suffix: ".zip",
-        // Only the mod: its ZIP also carries a Kerosene.asi and an optional ViceHook.dll, which the
-        // Kerosene mod brings in its own (newest) release.
+        // Only the mod (the author's own ZIPs also carried a Kerosene.asi and ViceHook.dll, which
+        // the Kerosene mod brings in its own newest release).
         take: &[
             Take::File {
                 ends: "Multi.asi",
@@ -1709,15 +1711,41 @@ mod tests {
         assert_eq!(found.asset, "Kerosene-0.10.0-alpha-larp.zip");
         assert_eq!(found.sha256.as_deref(), Some("ab"));
         let multi = find("kerosene-multi").unwrap();
-        assert!(pick(multi, vec![release("1.0.1", &["Archive.zip"])]).is_none());
+        assert!(pick(multi, vec![release("v1.0.1-linkoarts.1", &["Archive.zip"])]).is_none());
         assert_eq!(
             pick(
                 multi,
-                vec![release("1.0.1", &["kerosene-multiplayer-1.0.1.zip"])]
+                vec![release(
+                    "v1.0.1-linkoarts.1",
+                    &["kerosene-multi-1.0.1-linkoarts.1.zip"]
+                )]
             )
             .map(|found| found.asset)
             .as_deref(),
-            Some("kerosene-multiplayer-1.0.1.zip")
+            Some("kerosene-multi-1.0.1-linkoarts.1.zip")
+        );
+        // Our release's ZIP: the mod and its folder, nothing else.
+        let names: Vec<String> = [
+            "LICENSE",
+            "README.md",
+            "SOURCE.txt",
+            "mods/Multi.asi",
+            "mods/Multi/settings.ini",
+        ]
+        .iter()
+        .map(|n| n.to_string())
+        .collect();
+        let mut got = plan(multi, &names);
+        got.sort();
+        assert_eq!(
+            got,
+            vec![
+                ("mods/Multi.asi".to_owned(), "mods/Multi.asi".to_owned()),
+                (
+                    "mods/Multi/settings.ini".to_owned(),
+                    "mods/Multi/settings.ini".to_owned()
+                ),
+            ]
         );
     }
 
