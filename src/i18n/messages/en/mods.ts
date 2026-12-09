@@ -128,7 +128,7 @@ export default {
     disconnect: "Disconnect",
     state: {
       off: "Not connected.",
-      waiting: "Waiting for MurCHAT for PC: open it (version 1.4.6 or newer).",
+      waiting: "Start MurCHAT 1.4.6 or newer (Windows) — the launcher connects by itself.",
       asking: "MurCHAT asks you: press Allow in its window.",
       not_signed_in: "Sign in to MurCHAT.",
       on: "Connected.",
