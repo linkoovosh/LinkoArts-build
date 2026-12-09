@@ -38,6 +38,8 @@ pub(super) struct Place {
     pub(super) pad: bool,
     /// LinkoArts: a lobby code being typed (F10 → Linkomods → Join by code).
     pub(super) typing: Option<String>,
+    /// LinkoArts: whose open lobby "Join a friend" points at, among those open now.
+    pub(super) join_pick: usize,
 }
 
 /// A row of a tab: an option (an index into the state's) or the menu's style.
@@ -75,6 +77,8 @@ pub(super) enum Item {
     InvitePick,
     /// Join a private lobby by its code, typed here.
     JoinCode,
+    /// Ask a friend (or someone from a shared MurCHAT server) playing now to let us in.
+    JoinFriend,
     Member(usize),
     InviteAll,
     Offer(usize),
@@ -267,6 +271,9 @@ fn tabs(s: &State) -> Vec<Tab> {
         party.push(Item::Lobby);
         party.push(Item::InvitePick);
         party.push(Item::JoinCode);
+        if menu::linkomods::friends().is_some() {
+            party.push(Item::JoinFriend);
+        }
         let members = menu::linkomods::lobby().map(|l| l.members.len()).unwrap_or(0);
         party.extend((0..members).map(Item::Member));
     }
@@ -341,6 +348,10 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
             let st = mods.get(i)?.settings.get(j)?;
             Some((st.choices.len(), menu::linkomods::current(st)))
         }
+        Item::JoinFriend => {
+            let n = open_friends().len();
+            (n > 0).then(|| (n, s.menu.look.join_pick.min(n - 1)))
+        }
         _ => None,
     }
 }
@@ -402,6 +413,10 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             }
         }
         Item::KeyBind(_) | Item::KeyReset => {}
+        Item::JoinFriend => {
+            s.menu.look.join_pick = to;
+            join_friend(s);
+        }
         Item::Restart
         | Item::Export
         | Item::Import
@@ -577,6 +592,25 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             }
             Some(Item::Mod(_)) => {}
             Some(Item::Lobby | Item::Member(_)) => {}
+            Some(Item::JoinFriend) => {
+                let n = open_friends().len();
+                if n == 0 {
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(
+                        (if ru {
+                            "Сейчас никто из друзей и людей с ваших серверов MurCHAT не играет с открытым лобби."
+                        } else {
+                            "Nobody among friends and your MurCHAT servers plays with an open lobby now."
+                        })
+                        .to_owned(),
+                    );
+                } else if act & CONFIRM != 0 {
+                    join_friend(s);
+                } else {
+                    let now = s.menu.look.join_pick.min(n - 1);
+                    s.menu.look.join_pick = if back { (now + n - 1) % n } else { (now + 1) % n };
+                }
+            }
             Some(Item::JoinCode) => {
                 if act & (CONFIRM | RIGHT) != 0 {
                     s.menu.look.typing = Some(String::new());
@@ -674,9 +708,16 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                     && let Some(f) = friends.get(k)
                 {
                     let ru = larp_core::i18n::language() == "ru";
-                    s.menu.note = Some(match menu::linkomods::invite(&f.id) {
-                        Ok(()) => format!("{}: {}", if ru { "Зовём" } else { "Inviting" }, f.name),
-                        Err(e) => e,
+                    s.menu.note = Some(if f.open() && act & CONFIRM != 0 {
+                        match menu::linkomods::ask_join(&f.id) {
+                            Ok(()) => format!("{}: {}", if ru { "Просимся в лобби" } else { "Asking to join" }, f.name),
+                            Err(e) => e,
+                        }
+                    } else {
+                        match menu::linkomods::invite(&f.id) {
+                            Ok(()) => format!("{}: {}", if ru { "Зовём" } else { "Inviting" }, f.name),
+                            Err(e) => e,
+                        }
                     });
                 }
             }
@@ -976,6 +1017,24 @@ fn view(s: &State) -> View {
                         control: Control::Choice,
                         dim: false,
                         pending: s.menu.look.typing.is_some(),
+                    }
+                }
+                Item::JoinFriend => {
+                    let open = open_friends();
+                    let (value, values) = if open.is_empty() {
+                        let none = (if ru { "сейчас никто не играет" } else { "nobody plays now" }).to_owned();
+                        (none.clone(), vec![none])
+                    } else {
+                        let names: Vec<String> = open.iter().map(open_label).collect();
+                        (names[s.menu.look.join_pick.min(names.len() - 1)].clone(), names)
+                    };
+                    Line::Row {
+                        label: (if ru { "Присоединиться к другу…" } else { "Join a friend…" }).to_owned(),
+                        value,
+                        values,
+                        control: Control::Choice,
+                        dim: open.is_empty(),
+                        pending: open.iter().any(|f| f.join == "asking"),
                     }
                 }
                 Item::InvitePick => {
@@ -1401,6 +1460,17 @@ fn view(s: &State) -> View {
             Vec::new(),
             Vec::new(),
         ),
+        Some(Item::JoinFriend) => (
+            (if ru { "Присоединиться к другу" } else { "Join a friend" }).to_owned(),
+            (if ru {
+                "Здесь те, кто сейчас играет с открытым лобби: друзья из MurCHAT и люди с ваших общих серверов MurCHAT (если они разрешают писать им). Влево/вправо - выбрать, Enter - попроситься. Лаунчер друга сразу пустит, и игра сама перейдёт в его лобби; если лобби закрыто или друг не ответил за 30 секунд - здесь будет написано."
+            } else {
+                "Those playing now with an open lobby: MurCHAT friends and people from your shared MurCHAT servers (if they allow messages). Left/right picks, Enter asks. The friend's launcher lets you in and the game moves to their lobby by itself; a closed lobby or no answer in 30 seconds shows here."
+            })
+            .to_owned(),
+            Vec::new(),
+            open_friends().iter().map(|f| format!("{}\t{}", f.name, menu::linkomods::friend_state(f))).collect(),
+        ),
         Some(Item::InvitePick) => (
             (if ru { "Позвать через MurCHAT" } else { "Invite through MurCHAT" }).to_owned(),
             (if ru {
@@ -1615,6 +1685,52 @@ pub(super) fn show(s: &State) -> bool {
     }
     larp_gpu::overlay::show_painted(Arc::new(move |w, h| paint(&v, w, h)));
     true
+}
+
+/// Friends and server people playing now with an open lobby, friends first.
+fn open_friends() -> Vec<menu::linkomods::Friend> {
+    let mut list: Vec<menu::linkomods::Friend> = menu::linkomods::friends()
+        .map(|(f, _)| f)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|f| f.open())
+        .collect();
+    list.sort_by_key(|f| !f.via.is_empty());
+    list
+}
+
+/// One of [`open_friends`] in the "Join a friend" row: the name, where from, what became of it.
+fn open_label(f: &menu::linkomods::Friend) -> String {
+    let ru = larp_core::i18n::language() == "ru";
+    let mut text = f.name.clone();
+    if !f.via.is_empty() {
+        text.push_str(&if ru { format!(" (с {})", f.via) } else { format!(" (from {})", f.via) });
+    }
+    let state = menu::linkomods::join_state(f);
+    if !state.is_empty() {
+        text.push_str(" - ");
+        text.push_str(&state);
+    }
+    text
+}
+
+/// Asks to join the picked one of [`open_friends`].
+fn join_friend(s: &mut State) {
+    let ru = larp_core::i18n::language() == "ru";
+    let open = open_friends();
+    let Some(f) = open.get(s.menu.look.join_pick.min(open.len().saturating_sub(1))) else {
+        return;
+    };
+    s.menu.note = Some(match menu::linkomods::ask_join(&f.id) {
+        Ok(()) => {
+            if ru {
+                format!("Просимся в лобби: {}. Ответ придёт за пару секунд.", f.name)
+            } else {
+                format!("Asking to join {}. The answer comes in a few seconds.", f.name)
+            }
+        }
+        Err(e) => e,
+    });
 }
 
 /// The foot line while a code is typed.

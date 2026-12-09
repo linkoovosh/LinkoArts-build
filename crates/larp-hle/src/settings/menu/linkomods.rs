@@ -187,6 +187,19 @@ pub(in crate::settings) struct Friend {
     /// What became of the invite: `pending`, `sent`, `joining`, `declined`, `expired`,
     /// `failed:...`, or empty.
     pub(in crate::settings) invite: String,
+    /// Their lobby is open to them (they play online with friends).
+    pub(in crate::settings) joinable: bool,
+    /// Not a friend: from this shared MurCHAT server, playing now.
+    pub(in crate::settings) via: String,
+    /// Asking to join their lobby: `asking`, `granted`, `denied`, `expired`, `failed:...`.
+    pub(in crate::settings) join: String,
+}
+
+impl Friend {
+    /// Their lobby can be asked to join.
+    pub(in crate::settings) fn open(&self) -> bool {
+        self.joinable && (self.playing || !self.via.is_empty())
+    }
 }
 
 /// The friends file's friends and the lobby, `None` without the file (no MurCHAT link).
@@ -218,6 +231,9 @@ fn parse_friends(text: &str) -> (Vec<Friend>, String) {
                 "status" => f.status = v,
                 "playing" => f.playing = v == "1",
                 "invite" => f.invite = v,
+                "joinable" => f.joinable = v == "1",
+                "via" => f.via = v,
+                "join" => f.join = v,
                 _ => {}
             },
             None => {}
@@ -385,8 +401,48 @@ pub(in crate::settings) fn invite(id: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
+/// Asks the launcher to ask `id` (a friend, or someone from a shared MurCHAT server) to let this
+/// player into their open lobby; on yes the game moves there by itself.
+pub(in crate::settings) fn ask_join(id: &str) -> Result<(), String> {
+    let path = manifest_path()
+        .ok_or("LinkoArts Launcher is not here")?
+        .with_file_name("murchat-invite.ini");
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    text.push_str(&format!("join = {id}\r\n"));
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
+/// What became of asking to join, in the menu's language (empty: not asked).
+pub(in crate::settings) fn join_state(f: &Friend) -> String {
+    let ru = russian();
+    let (state, why) = f.join.split_once(':').unwrap_or((f.join.as_str(), ""));
+    match (state, why, ru) {
+        ("", _, _) => String::new(),
+        ("asking", _, true) => "просимся…".into(),
+        ("asking", _, false) => "asking…".into(),
+        ("granted", _, true) => "пустил - заходим".into(),
+        ("granted", _, false) => "let in - joining".into(),
+        ("denied", _, true) => "не пустил: лобби закрыто".into(),
+        ("denied", _, false) => "said no: lobby closed".into(),
+        ("expired", _, true) => "не ответил".into(),
+        ("expired", _, false) => "no answer".into(),
+        ("failed", "not_joinable", true) => "лобби закрыто".into(),
+        ("failed", "not_joinable", false) => "lobby closed".into(),
+        ("failed", "not_allowed", true) => "нельзя: не друзья и нет общего сервера".into(),
+        ("failed", "not_allowed", false) => "not allowed".into(),
+        ("failed", "rate_limited", true) => "слишком часто, подождите".into(),
+        ("failed", "rate_limited", false) => "too often, wait".into(),
+        (_, why, true) => format!("не вышло: {why}"),
+        (_, why, false) => format!("did not work: {why}"),
+    }
+}
+
 /// A friend's line in F10: what they are doing, or what became of the invite.
 pub(in crate::settings) fn friend_state(f: &Friend) -> String {
+    let joining = join_state(f);
+    if !joining.is_empty() {
+        return joining;
+    }
     let ru = russian();
     let invite = f.invite.split(':').next().unwrap_or("");
     let text = match (invite, ru) {
@@ -402,6 +458,16 @@ pub(in crate::settings) fn friend_state(f: &Friend) -> String {
         ("expired", false) => "invite expired",
         ("failed", true) => "не отправлено",
         ("failed", false) => "not sent",
+        _ if !f.via.is_empty() => {
+            return if ru {
+                format!("с сервера {} - в игре", f.via)
+            } else {
+                format!("from {} - playing", f.via)
+            };
+        }
+        _ if f.open() => {
+            return (if ru { "в игре, лобби открыто" } else { "playing, lobby open" }).to_owned();
+        }
         _ => match (f.playing, f.status.as_str(), ru) {
             (true, _, true) => "играет в LinkoArts",
             (true, _, false) => "playing LinkoArts",
@@ -749,6 +815,16 @@ mod tests {
         assert_eq!(friends[0].name, "Кира");
         assert!(friends[0].playing);
         assert_eq!(friends[0].invite, "sent");
+        assert!(!friends[0].open());
+        // Someone from a shared server, playing with an open lobby, asked to let us in.
+        let (friends, _) = parse_friends(
+            "[friend]\r\nid = 9\r\nname = Bob\r\nstatus = online\r\nplaying = 0\r\njoinable = 1\r\nvia = Cats\r\ninvite = \r\njoin = failed:not_joinable\r\n",
+        );
+        assert!(friends[0].open());
+        assert_eq!(friends[0].via, "Cats");
+        assert_eq!(friends[0].join, "failed:not_joinable");
+        assert!(!join_state(&friends[0]).is_empty());
+        assert_eq!(friend_state(&friends[0]), join_state(&friends[0]));
     }
 
     #[test]
