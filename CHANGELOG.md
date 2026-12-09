@@ -9,6 +9,8 @@ from it is in [CHANGES.md](CHANGES.md).
 ## 0.6.5
 
 ### Changed
+- **LinkoArts Online — one switch** (on Kerosene × MurCHAT): the Mods page's separate multiplayer and MurCHAT panels are now one section with one switch. On: Kerosene and Kerosene Multi are got and switched on when missing, the multiplayer goes on, and MurCHAT is connected (it asks once). Off: the multiplayer goes off and MurCHAT lets go, its permission kept. The lobby, the name, MurCHAT's friends, party and crash reports sit under the switch.
+- **LinkoArts Online beside Play**: the LinkoArts build's page shows the same switch next to Play, with one line of where it stands (off, getting the mods, MurCHAT's state, joining, the lobby's code and players); its name opens the Mods page.
 - **Kerosene Multi comes from its author's own releases** (1.0.1 of 9 Dec 2026) instead of the build GitHub made for us from his source of 8 Dec: lobbies can be changed while playing, its own page on key 1 with public lobbies and a list of them, the car a player sits in is carried, and since 1.0.1 weapons, bullets and damage are synced. Its author says 1.0.1 is not tried in the game yet. Only Multi.asi and its Multi folder are taken from his ZIP: the Kerosene.asi and ViceHook.dll in it come with the Kerosene mod's own newest release. An installed Kerosene Multi shows Update.
 - **Its licence is now CC BY-NC-SA 4.0** (non-commercial use), as its author put it; the card says so.
 - **A lobby code saved on the Mods page lets go of a public lobby** picked on the game's page (key 1), which the mod would otherwise go back to; the panel says when a public lobby is in use.

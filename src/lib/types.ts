@@ -449,6 +449,9 @@ export interface MurchatView {
   report_state: string
   /** A test launcher (built with `testbuild`): it can simulate a crash. */
   test?: boolean
+  /** The one online switch (LinkoArts Online): on, and its work (installing, failed:<why>). */
+  online?: boolean
+  online_job?: string
 }
 
 export interface ModsView {
@@ -596,7 +599,7 @@ export type Action =
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
   | {
       type: "murchat"
-      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no"
+      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online"
       on?: boolean
       ids?: string[]
     }

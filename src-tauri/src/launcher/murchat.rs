@@ -106,6 +106,56 @@ struct Link {
 
 static LINK: Mutex<Option<Link>> = Mutex::new(None);
 
+/// The online switch's work: `installing`, `failed:<why>`, or empty.
+static ONLINE: Mutex<String> = Mutex::new(String::new());
+
+/// The Mods page's one online switch (LinkoArts Online, on Kerosene × MurCHAT). On: MurCHAT is
+/// connected (it asks once), the multiplayer and Kerosene are got when missing and switched on,
+/// and the multiplayer's own switch goes on. Off: the multiplayer goes off and MurCHAT lets go
+/// (its permission kept, so switching on again asks nothing).
+pub(crate) fn online(on: bool) -> Result<(), String> {
+    if !on {
+        super::mods::set_multi_enabled(false)?;
+        with(|l| {
+            l.wanted = false;
+            l.state = "off";
+            save(l);
+        });
+        *ONLINE.lock().unwrap() = String::new();
+        BUMP.store(true, std::sync::atomic::Ordering::Relaxed);
+        return Ok(());
+    }
+    with(|l| {
+        l.wanted = true;
+        if !matches!(l.state, "on" | "asking") {
+            l.state = "off";
+        }
+        l.error.clear();
+        save(l);
+    });
+    *ONLINE.lock().unwrap() = "installing".into();
+    std::thread::spawn(|| {
+        let result = (|| -> Result<(), String> {
+            super::mods::get_online()?;
+            for _ in 0..600 {
+                match super::mods::online_state() {
+                    "ready" => break,
+                    "busy" => std::thread::sleep(Duration::from_secs(1)),
+                    other => return Err(other.to_owned()),
+                }
+            }
+            super::mods::set_enabled("kerosene-multi", true)?;
+            super::mods::set_multi_enabled(true)
+        })();
+        *ONLINE.lock().unwrap() = match result {
+            Ok(()) => String::new(),
+            Err(e) => format!("failed:{e}"),
+        };
+        BUMP.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    Ok(())
+}
+
 /// Something changed off the thread (an invite's install): the thread tells the window.
 static BUMP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1340,6 +1390,9 @@ pub(crate) fn view() -> Value {
             "join": l.join.as_ref().map(|j| json!({ "seq": j.seq, "from": j.from, "lobby": j.lobby, "state": j.state })),
             "reports": l.reports,
             "test": cfg!(feature = "testbuild"),
+            // The one online switch: on, and the work it is doing.
+            "online": l.wanted && super::mods::online_on(),
+            "online_job": ONLINE.lock().unwrap().clone(),
             "report_ask": l.report.as_ref().and(l.report_ask.as_ref()).map(|(n, summary)| json!({ "seq": n, "summary": summary })),
             "report_state": l.report_state,
         })
@@ -1352,6 +1405,9 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
     if what == "join_yes" {
         join_yes(|| {});
         return Ok(());
+    }
+    if what == "online" {
+        return online(on);
     }
     with(|l| {
         match what {

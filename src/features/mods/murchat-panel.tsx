@@ -25,10 +25,13 @@ export function MurchatPanel({
   mods,
   onChange,
   multiReady,
+  bare = false,
 }: {
   mods: ModsView;
   onChange: (view: ModsView) => void;
   multiReady: boolean;
+  /** Inside the online section: its rows only, the one switch connects and lets go. */
+  bare?: boolean;
 }) {
   const t = useT();
   const m = mods.murchat;
@@ -51,13 +54,20 @@ export function MurchatPanel({
     const repo = linkoRepo();
     if (play && !running && repo) await playNow(repo);
   };
+  const Wrap = bare
+    ? ({ children }: { children: React.ReactNode }) => <>{children}</>
+    : ({ children }: { children: React.ReactNode }) => (
+        <Group
+          title={t("mods.murchat.title")}
+          description={t("mods.murchat.description")}
+        >
+          {children}
+        </Group>
+      );
   return (
-    <Group
-      title={t("mods.murchat.title")}
-      description={t("mods.murchat.description")}
-    >
+    <Wrap>
       <Row
-        label={stateText}
+        label={bare ? t("mods.murchat.stateLabel", { state: stateText }) : stateText}
         hint={
           m.me ? (
             <span className="mt-1 flex items-center gap-2">
@@ -67,7 +77,17 @@ export function MurchatPanel({
           ) : undefined
         }
       >
-        {m.wanted || m.state === "on" ? (
+        {bare ? (
+          ["revoked", "denied"].includes(m.state) && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={() => void act("connect")}
+            >
+              <MessageCircle className="size-4" /> {t("mods.murchat.connect")}
+            </Button>
+          )
+        ) : m.wanted || m.state === "on" ? (
           <Button size="sm" onClick={() => void act("disconnect")}>
             {t("mods.murchat.disconnect")}
           </Button>
@@ -212,7 +232,7 @@ export function MurchatPanel({
       {m.error && (
         <div className="px-4 py-2 text-secondary text-fg-3">{m.error}</div>
       )}
-    </Group>
+    </Wrap>
   );
 }
 

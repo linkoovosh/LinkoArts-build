@@ -72,9 +72,18 @@ export default {
       note: "Предварительная версия; автор проверял её на LARP AMD. Прогресс хранится в %LOCALAPPDATA%\\victory\\Achievements.",
     },
   },
+  online: {
+    title: "LinkoArts Online",
+    description: "На основе Kerosene × MurCHAT. Одна галочка: мультиплеер (Kerosene и Kerosene Multi ставятся сами) и связка с MurCHAT — ник, друзья, пати, приглашения в игру. Позиция и ник идут через сторонние серверы ROCKNITE, порты открывать не нужно.",
+    switch: "Онлайн",
+    hint: "Включите — лаунчер сам поставит и включит всё нужное и подключит MurCHAT (он один раз спросит разрешение).",
+    installing: "Ставим Kerosene и Kerosene Multi…",
+    failed: "Не получилось: {why}",
+  },
   murchat: {
     title: "MurCHAT",
     description: "Связка с MurCHAT для ПК на этом компьютере: ник для онлайна, друзья, пати и приглашения в игру. Пароль и вход MurCHAT лаунчер не видит: MurCHAT сам спрашивает разрешение, и его можно отозвать в настройках MurCHAT.",
+    stateLabel: "MurCHAT: {state}",
     connect: "Подключить MurCHAT",
     disconnect: "Отключить",
     state: {

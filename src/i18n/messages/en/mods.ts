@@ -72,9 +72,18 @@ export default {
       note: "A pre-release; its author tried it on LARP AMD. The progress is kept in %LOCALAPPDATA%\\victory\\Achievements.",
     },
   },
+  online: {
+    title: "LinkoArts Online",
+    description: "On Kerosene × MurCHAT. One switch: the multiplayer (Kerosene and Kerosene Multi are got by themselves) and MurCHAT — your name, friends, party, game invites. Positions and names go through ROCKNITE's third-party servers; no ports to open.",
+    switch: "Online",
+    hint: "Switch it on: the launcher gets and switches on everything and connects MurCHAT (which asks once).",
+    installing: "Getting Kerosene and Kerosene Multi…",
+    failed: "It did not work: {why}",
+  },
   murchat: {
     title: "MurCHAT",
     description: "MurCHAT for PC on this computer: your online name, friends, a party and game invites. The launcher never sees your MurCHAT password or sign-in: MurCHAT asks you, and you can take it back in MurCHAT's settings.",
+    stateLabel: "MurCHAT: {state}",
     connect: "Connect MurCHAT",
     disconnect: "Disconnect",
     state: {

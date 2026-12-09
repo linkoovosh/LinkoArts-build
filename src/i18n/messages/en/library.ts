@@ -6,6 +6,16 @@ export default {
     body: "LinkoArts Launcher could not read its own build entry. Restart it; if this stays, report it.",
   },
   loading: "Loading the library",
+  online: {
+    off: "Off — switch it on to play online",
+    installing: "Getting Kerosene and Kerosene Multi…",
+    failed: "It did not work — see Mods",
+    murchat: "MurCHAT: {state}",
+    ready: "On — start the game",
+    connecting: "Joining the lobby…",
+    lobby: "Lobby {code} · players: {players}",
+    open: "Open the online settings (Mods)",
+  },
   hero: {
     playtime: "Playtime",
     personalFps: "Personal FPS",

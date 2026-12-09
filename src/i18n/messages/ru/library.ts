@@ -6,6 +6,16 @@ export default {
     body: "LinkoArts Launcher не смог прочитать собственную запись о билде. Перезапустите его; если это повторяется — сообщите.",
   },
   loading: "Загрузка библиотеки",
+  online: {
+    off: "Выключен — включите, чтобы играть по сети",
+    installing: "Ставим Kerosene и Kerosene Multi…",
+    failed: "Не получилось — подробности в «Моды»",
+    murchat: "MurCHAT: {state}",
+    ready: "Включён — запустите игру",
+    connecting: "Подключаемся к лобби…",
+    lobby: "Лобби {code} · игроков: {players}",
+    open: "Открыть настройки онлайна (Моды)",
+  },
   hero: {
     playtime: "Время в игре",
     personalFps: "Личный FPS",

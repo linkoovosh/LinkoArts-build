@@ -1339,6 +1339,28 @@ pub(crate) fn get_online() -> Result<(), String> {
     Ok(())
 }
 
+/// The multiplayer's switch alone (the online switch of the Mods page).
+pub(crate) fn set_multi_enabled(on: bool) -> Result<(), String> {
+    if !installed(MULTI) {
+        return Ok(());
+    }
+    write_multi(&ini_put(
+        &multi_settings_text(),
+        "enabled",
+        if on { "1" } else { "0" },
+    ))
+}
+
+/// Whether online is on: the multiplayer (and what it needs) installed and switched on in the
+/// launcher, and on in its own settings.
+pub(crate) fn online_on() -> bool {
+    online_state() == "ready"
+        && enabled().contains(MULTI)
+        && ini_lines(&multi_settings_text())
+            .get("enabled")
+            .is_some_and(|v| v == "1")
+}
+
 /// The multiplayer name, from MurCHAT (`murchat`), when it is a valid one.
 pub(crate) fn set_multi_name(name: &str) -> Result<(), String> {
     if !valid_name(name) || name.is_empty() || !installed(MULTI) {

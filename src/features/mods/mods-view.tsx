@@ -44,7 +44,6 @@ export function ModsView() {
     if (view) setMods(view)
   }
   const byId = (id: string) => mods?.mods.find((m) => m.id === id)
-  const multi = byId("kerosene-multi")
   return (
     <div className="h-full overflow-y-auto">
       <div data-tauri-drag-region="deep" className="drag h-12" />
@@ -67,8 +66,7 @@ export function ModsView() {
           </div>
         ) : (
           <>
-            {mods.murchat && <MurchatPanel mods={mods} onChange={setMods} multiReady={Boolean(multi?.installed && multi.enabled)} />}
-            {multi?.installed && <MultiPanel mods={mods} onChange={setMods} />}
+            {mods.murchat && <OnlinePanel mods={mods} onChange={setMods} />}
             <div className="space-y-3">
               {mods.mods.map((m) => (
                 <ModCard key={m.id} mod={m} names={(ids) => ids.map((id) => byId(id)?.name ?? id).join(", ")} act={act} />
@@ -155,7 +153,30 @@ function ModCard({ mod, names, act }: { mod: ModView; names: (ids: string[]) => 
 }
 
 /** Kerosene Multi's switch, lobby code and name, and what it is doing while the game runs. */
-function MultiPanel({ mods, onChange }: { mods: Mods; onChange: (view: Mods) => void }) {
+/** LinkoArts Online, on Kerosene × MurCHAT: one switch for the multiplayer (Kerosene and Kerosene
+ * Multi got by itself) and MurCHAT; below it the lobby, the name, MurCHAT's friends and party. */
+function OnlinePanel({ mods, onChange }: { mods: Mods; onChange: (view: Mods) => void }) {
+  const t = useT()
+  const m = mods.murchat
+  const on = Boolean(m.online)
+  const job = m.online_job ?? ""
+  const flip = async (next: boolean) => {
+    const view = await run<Mods>({ type: "murchat", what: "online", on: next })
+    if (view) onChange(view)
+  }
+  const multiInstalled = Boolean(mods.mods.find((x) => x.id === "kerosene-multi")?.installed)
+  return (
+    <Group title={t("mods.online.title")} description={t("mods.online.description")}>
+      <Row label={t("mods.online.switch")} hint={job === "installing" ? t("mods.online.installing") : job.startsWith("failed:") ? t("mods.online.failed", { why: job.slice(7) }) : t("mods.online.hint")}>
+        <Switch checked={on || job === "installing"} disabled={job === "installing"} onCheckedChange={(next) => void flip(next)} aria-label={t("mods.online.switch")} />
+      </Row>
+      {(on || m.wanted) && multiInstalled && <MultiPanel mods={mods} onChange={onChange} bare />}
+      {(on || m.wanted) && <MurchatPanel mods={mods} onChange={onChange} multiReady={on} bare />}
+    </Group>
+  )
+}
+
+function MultiPanel({ mods, onChange, bare = false }: { mods: Mods; onChange: (view: Mods) => void; bare?: boolean }) {
   const t = useT()
   const saved = mods.multi
   const [enabled, setEnabled] = useState(saved.enabled)
@@ -170,9 +191,16 @@ function MultiPanel({ mods, onChange }: { mods: Mods; onChange: (view: Mods) => 
   const stateText = status
     ? ({ off: t("mods.multi.status.off"), connecting: t("mods.multi.status.connecting"), connected: t("mods.multi.status.connected"), error: t("mods.multi.status.error") } as Record<string, string>)[status.state] ?? status.state
     : null
+  const Wrap = bare
+    ? ({ children }: { children: React.ReactNode }) => <>{children}</>
+    : ({ children }: { children: React.ReactNode }) => (
+        <Group title={t("mods.multi.title")} description={t("mods.multi.description")}>
+          {children}
+        </Group>
+      )
   return (
-    <Group title={t("mods.multi.title")} description={t("mods.multi.description")}>
-      <Row label={t("mods.multi.enabled")} hint={t("mods.multi.enabledHint")}>
+    <Wrap>
+      {!bare && <Row label={t("mods.multi.enabled")} hint={t("mods.multi.enabledHint")}>
         <Switch
           checked={enabled}
           onCheckedChange={(on) => {
@@ -181,7 +209,7 @@ function MultiPanel({ mods, onChange }: { mods: Mods; onChange: (view: Mods) => 
           }}
           aria-label={t("mods.multi.enabled")}
         />
-      </Row>
+      </Row>}
       <Row stacked label={t("mods.multi.code")} hint={saved.public_lobby ? <>{t("mods.multi.codeHint")}<br /><span className="text-fg-2">{t("mods.multi.publicLobby")}</span></> : t("mods.multi.codeHint")}>
         <Input value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} className="w-40 font-mono tracking-[0.2em]" aria-label={t("mods.multi.code")} />
       </Row>
@@ -224,6 +252,6 @@ function MultiPanel({ mods, onChange }: { mods: Mods; onChange: (view: Mods) => 
         )}
       </Row>
       <div className="px-4 py-3 text-secondary text-fg-3">{t("mods.multi.how")}</div>
-    </Group>
+    </Wrap>
   )
 }
