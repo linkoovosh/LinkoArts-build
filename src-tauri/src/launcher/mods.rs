@@ -558,7 +558,8 @@ fn unpack(def: &ModDef, found: &Found, bytes: &[u8], to: &Path) -> Result<Vec<St
             if entry.is_dir() || entry.is_symlink() {
                 continue;
             }
-            if let Some(name) = clean(entry.name()) {
+            let Ok(raw) = entry.name() else { continue };
+            if let Some(name) = clean(&raw) {
                 index.insert(name.clone(), i);
                 names.push(name);
             }
