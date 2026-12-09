@@ -428,16 +428,17 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
             s.menu.rebind_swallow = Some(Swallow::start(held, pad_buttons, raw_vks, now));
             s.menu.held = held;
             let meta = mouse::CONTROLS[rb.control_idx];
+            let ru = russian();
             if vk == 0x1B {
-                s.menu.note = Some("Rebind cancelled.".to_owned());
+                s.menu.note = Some((if ru { "Переназначение отменено." } else { "Rebind cancelled." }).to_owned());
             } else if vk == 0x2E {
                 match mouse::clear_control(meta.key) {
                     Ok(path) => {
-                        s.menu.note = Some(format!(
-                            "Cleared {} (saved to {}).",
-                            meta.label,
-                            path.file_name().unwrap_or_default().to_string_lossy()
-                        ));
+                        s.menu.note = Some(if ru {
+                            format!("Клавиша убрана: {} (сохранено в {}).", super::look::key_label(meta.key), path.file_name().unwrap_or_default().to_string_lossy())
+                        } else {
+                            format!("Cleared {} (saved to {}).", meta.label, path.file_name().unwrap_or_default().to_string_lossy())
+                        });
                     }
                     Err(e) => {
                         s.menu.note = Some(format!("Cleared {} (save failed: {e}).", meta.label));
@@ -452,11 +453,11 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
                             name,
                             path.display()
                         );
-                        s.menu.note = Some(format!(
-                            "Bound {} -> {name} (saved to {}).",
-                            meta.label,
-                            path.file_name().unwrap_or_default().to_string_lossy()
-                        ));
+                        s.menu.note = Some(if ru {
+                            format!("{}: {name} (сохранено в {}).", super::look::key_label(meta.key), path.file_name().unwrap_or_default().to_string_lossy())
+                        } else {
+                            format!("Bound {} -> {name} (saved to {}).", meta.label, path.file_name().unwrap_or_default().to_string_lossy())
+                        });
                     }
                     Err(e) => {
                         s.menu.note = Some(format!(
@@ -825,6 +826,23 @@ fn apply_control_edit(s: &mut State, row: ControlRow, idx: usize) {
 
 /// Changes keyboard driving from either menu style. The hook reads this
 /// preference at title startup, so the row is marked as restart-required.
+/// LinkoArts: the new look starts listening for control `idx`'s new key, as the Controls
+/// page's rows do.
+pub(super) fn start_rebind(s: &mut State, idx: usize) {
+    mouse::set_capturing_rebind(true);
+    s.menu.rebind = Some(Rebind { control_idx: idx, wait_release: true });
+    s.menu.note = Some(if russian() {
+        "Нажмите новую клавишу или кнопку мыши (средняя, 4, 5). Esc - отмена, Delete - убрать.".to_owned()
+    } else {
+        "Press any keyboard key or Mouse3/4/5 (Esc cancels, Del clears).".to_owned()
+    });
+}
+
+/// The control whose new key is being listened for, if one is.
+pub(super) fn rebinding(s: &State) -> Option<usize> {
+    s.menu.rebind.map(|r| r.control_idx)
+}
+
 pub(super) fn set_keyboard_driving(s: &mut State, on: bool) {
     apply_control_edit(s, ControlRow::KeyboardDriving, usize::from(on));
 }

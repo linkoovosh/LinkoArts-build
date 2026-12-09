@@ -72,6 +72,11 @@ pub(super) enum Item {
     Member(usize),
     InviteAll,
     Offer(usize),
+    /// The key layout: its profile, a control's key (an index into `mouse::CONTROLS`), and
+    /// back to the profile's keys.
+    KeyProfile,
+    KeyBind(usize),
+    KeyReset,
 }
 
 struct Section {
@@ -270,6 +275,15 @@ fn tabs(s: &State) -> Vec<Tab> {
         mod_sections.insert(0, Section { title: (if ru { "Пати" } else { "Party" }).to_owned(), items: party });
     }
     tabs.insert(1.min(tabs.len()), Tab { name: "Linkomods", sections: mod_sections });
+    // LinkoArts: the keys, in the Controls tab (they were only on the classic panel).
+    if let Some(controls) = tabs.iter_mut().find(|t| t.name == "look.tab.controls") {
+        let ru = larp_core::i18n::language() == "ru";
+        let items = std::iter::once(Item::KeyProfile)
+            .chain((0..mouse::CONTROLS.len()).map(Item::KeyBind))
+            .chain(std::iter::once(Item::KeyReset))
+            .collect();
+        controls.sections.push(Section { title: (if ru { "Клавиши (клавиатура и мышь)" } else { "Keys (keyboard and mouse)" }).to_owned(), items });
+    }
     let mut untested: Vec<Vec<Item>> = vec![Vec::new(); UNTESTED_TABS.len()];
     for (o, opt) in s.opts.iter().enumerate() {
         if opt.def.page == Page::Untested {
@@ -310,6 +324,10 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
         Item::See => Some((menu::SEES.len(), menu::SEES.iter().position(|&v| v == menu::see(s)).unwrap_or(0))),
         Item::Console if !menu::console_fixed() => Some((2, usize::from(menu::series_s(s)))),
         Item::KeyboardDriving => Some((2, usize::from(mouse::keyboard_driving_wanted()))),
+        Item::KeyProfile => Some((
+            mouse::Profile::ALL.len(),
+            mouse::Profile::ALL.iter().position(|&p| p == mouse::profile()).unwrap_or(0),
+        )),
         Item::ModSetting(i, j) => {
             let mods = menu::linkomods::mods();
             let st = mods.get(i)?.settings.get(j)?;
@@ -367,6 +385,15 @@ fn set_to(s: &mut State, item: Item, to: usize) {
                 });
             }
         }
+        Item::KeyProfile => {
+            if let Some(&p) = mouse::Profile::ALL.get(to) {
+                s.menu.note = Some(match mouse::set_profile(p) {
+                    Ok(_) => format!("{}: {}", if larp_core::i18n::language() == "ru" { "Раскладка" } else { "Layout" }, p.label()),
+                    Err(e) => e,
+                });
+            }
+        }
+        Item::KeyBind(_) | Item::KeyReset => {}
         Item::Restart
         | Item::Export
         | Item::Import
@@ -389,6 +416,7 @@ pub(super) fn act_on(s: &mut State, act: u32) {
     let list = rows(&tabs[tab]);
     let at = s.menu.look.row[tab].min(list.len().saturating_sub(1));
     let armed = s.menu.note.as_deref() == Some(t("look.restart.again"));
+    let armed_keys = s.menu.note.as_deref().is_some_and(|n| n.starts_with("Ещё раз: все клавиши") || n.starts_with("Once more: every key"));
     s.menu.note = None;
     // Reset the tab? Yes or no, nothing else.
     if s.menu.look.ask_reset {
@@ -539,6 +567,31 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             }
             Some(Item::Mod(_)) => {}
             Some(Item::Lobby | Item::Member(_)) => {}
+            Some(&Item::KeyBind(i)) => {
+                if act & (CONFIRM | RIGHT) != 0 {
+                    menu::start_rebind(s, i);
+                }
+            }
+            Some(Item::KeyProfile) => {
+                let n = mouse::Profile::ALL.len();
+                let now = mouse::Profile::ALL.iter().position(|&p| p == mouse::profile()).unwrap_or(0);
+                let to = if act & RESET != 0 { 0 } else if back { (now + n - 1) % n } else { (now + 1) % n };
+                set_to(s, Item::KeyProfile, to);
+            }
+            Some(Item::KeyReset) => {
+                let ru = larp_core::i18n::language() == "ru";
+                let again = if ru { "Ещё раз: все клавиши вернутся к раскладке Classic PC." } else { "Once more: every key goes back to Classic PC." };
+                if act & CONFIRM != 0 {
+                    if armed_keys {
+                        s.menu.note = Some(match mouse::reset_defaults() {
+                            Ok(_) => (if ru { "Клавиши сброшены к Classic PC." } else { "Keys back to Classic PC." }).to_owned(),
+                            Err(e) => e,
+                        });
+                    } else {
+                        s.menu.note = Some(again.to_owned());
+                    }
+                }
+            }
             Some(&Item::Offer(k)) => {
                 let offers = menu::linkomods::offers();
                 if act & (CONFIRM | RIGHT) != 0
@@ -805,6 +858,42 @@ fn view(s: &State) -> View {
                         pending: false,
                     }
                 }
+                Item::KeyProfile => {
+                    let values: Vec<String> = mouse::Profile::ALL.iter().map(|p| p.label().to_owned()).collect();
+                    Line::Row {
+                        label: (if ru { "Раскладка" } else { "Layout" }).to_owned(),
+                        value: mouse::profile().label().to_owned(),
+                        values,
+                        control: Control::Choice,
+                        dim: false,
+                        pending: false,
+                    }
+                }
+                Item::KeyBind(i) => {
+                    let m = &mouse::CONTROLS[i];
+                    let listening = menu::rebinding(s) == Some(i);
+                    let value = if listening {
+                        (if ru { "[ нажмите клавишу… ]" } else { "[ press a key… ]" }).to_owned()
+                    } else {
+                        mouse::format_binding(m.key)
+                    };
+                    Line::Row {
+                        label: key_label(m.key).to_owned(),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: false,
+                        pending: listening,
+                    }
+                }
+                Item::KeyReset => Line::Row {
+                    label: (if ru { "Сбросить все клавиши" } else { "Reset every key" }).to_owned(),
+                    value: "Classic PC".to_owned(),
+                    values: vec!["Classic PC".to_owned()],
+                    control: Control::Choice,
+                    dim: false,
+                    pending: false,
+                },
                 Item::Lobby => {
                     let value = match &party {
                         None => (if ru { "мультиплеер не запущен" } else { "multiplayer not running" }).to_owned(),
@@ -1178,6 +1267,42 @@ fn view(s: &State) -> View {
                 Vec::new(),
             ),
         },
+        Some(Item::KeyProfile) => (
+            (if ru { "Раскладка" } else { "Layout" }).to_owned(),
+            (if ru {
+                "Готовая раскладка клавиш. Выбор заменяет все клавиши ниже; потом любую можно переназначить. Всё хранится в controls.ini, который лаунчер держит вне папки билда: обновление его не сбрасывает."
+            } else {
+                "A ready key layout. Choosing one replaces every key below; any can then be rebound. All of it is kept in controls.ini, which the launcher keeps outside the build's folder: an update does not reset it."
+            })
+            .to_owned(),
+            mouse::Profile::ALL.iter().map(|p| (p.label().to_owned(), *p == mouse::profile())).collect(),
+            Vec::new(),
+        ),
+        Some(&Item::KeyBind(i)) => {
+            let m = &mouse::CONTROLS[i];
+            (
+                key_label(m.key).to_owned(),
+                (if ru {
+                    "Enter или клик, затем нажмите новую клавишу или кнопку мыши (средняя, 4, 5). Esc - отмена, Delete - убрать клавишу. Меняется сразу и сохраняется в controls.ini."
+                } else {
+                    "Enter or a click, then press the new key or mouse button (middle, 4, 5). Esc cancels, Delete clears it. Changes at once and is kept in controls.ini."
+                })
+                .to_owned(),
+                Vec::new(),
+                vec![format!("\t{}: {}", if ru { "По умолчанию" } else { "Default" }, m.default_text)],
+            )
+        }
+        Some(Item::KeyReset) => (
+            (if ru { "Сбросить все клавиши" } else { "Reset every key" }).to_owned(),
+            (if ru {
+                "Два нажатия Enter: все клавиши и настройки мыши вернутся к раскладке Classic PC."
+            } else {
+                "Enter twice: every key and the mouse settings go back to the Classic PC layout."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
         Some(Item::Lobby) => (
             (if ru { "Лобби" } else { "Lobby" }).to_owned(),
             (if ru {
@@ -1392,6 +1517,57 @@ pub(super) fn show(s: &State) -> bool {
     }
     larp_gpu::overlay::show_painted(Arc::new(move |w, h| paint(&v, w, h)));
     true
+}
+
+/// A control's name in the menu's language (`mouse::CONTROLS`' labels are English).
+pub(super) fn key_label(key: &str) -> &'static str {
+    let ru = larp_core::i18n::language() == "ru";
+    let pair = match key {
+        "move_up" => ("Вперёд / газ", "Move forward / Gas"),
+        "move_down" => ("Назад / тормоз", "Move backward / Brake"),
+        "move_left" => ("Влево / руль влево", "Move left / Steer left"),
+        "move_right" => ("Вправо / руль вправо", "Move right / Steer right"),
+        "sprint" => ("Прыжок / подтвердить (A)", "Jump / Confirm (A)"),
+        "jump" => ("Ближний бой (X)", "Melee (X)"),
+        "reload" => ("Присесть / назад (B)", "Crouch / Back (B)"),
+        "enter_vehicle" => ("Сесть / угнать (Y)", "Enter / Hijack (Y)"),
+        "interact" => ("Действие (крестовина вправо)", "Interact (D-pad Right)"),
+        "weapon_wheel" => ("Колесо оружия (LB)", "Weapon wheel (LB)"),
+        "cover" => ("Укрытие / след. предмет (RB)", "Cover / Next inventory (RB)"),
+        "crouch" => ("Бег / гудок (LS)", "Sprint / Horn (LS)"),
+        "look_behind" => ("Посмотреть назад (RS)", "Look behind (RS)"),
+        "focus" => ("Фокус / особое (LS+RS)", "Focus / Special (LS+RS)"),
+        "menu" => ("Пауза / меню (Start)", "Pause / Menu (Start)"),
+        "view" => ("Камера / вид (Back)", "Camera / View (Back)"),
+        "dpad_up" => ("Крестовина вверх (телефон)", "D-pad Up (Phone)"),
+        "dpad_down" => ("Крестовина вниз", "D-pad Down"),
+        "dpad_left" => ("Крестовина влево", "D-pad Left"),
+        "dpad_right" => ("Крестовина вправо", "D-pad Right"),
+        "shoot_key" => ("Выстрел, запасная (RT)", "Shoot fallback (RT)"),
+        "aim_key" => ("Прицел, запасная (LT)", "Aim fallback (LT)"),
+        "handbrake" => ("Ручной тормоз (A)", "Driving handbrake (A)"),
+        "right_stick_mouse" => ("Мышь -> правый стик", "Mouse -> Right stick"),
+        "walk" => ("Шагом (держать)", "Walk (hold)"),
+        "horn" => ("Гудок (в машине)", "Horn (in vehicle)"),
+        "radio_wheel" => ("Радио / меню машины", "Radio / vehicle menu (in vehicle)"),
+        "headlights" => ("Фары (в машине)", "Headlights (in vehicle)"),
+        "left_stick_drag" => ("Головоломки: левый стик (держать)", "Puzzle drag: left stick (hold)"),
+        "right_stick_drag" => ("Головоломки: правый стик", "Puzzle drag: right stick (R icon)"),
+        "flight_throttle_up" => ("Самолёт: газ / набор высоты", "Aircraft: throttle up / climb"),
+        "flight_throttle_down" => ("Самолёт: сброс газа / снижение", "Aircraft: throttle down / descend"),
+        "flight_yaw_left" => ("Самолёт: рыскание влево (X)", "Aircraft: yaw left (X)"),
+        "flight_yaw_right" => ("Самолёт: рыскание вправо (B)", "Aircraft: yaw right (B)"),
+        "flight_pitch_down" => ("Самолёт: нос вниз", "Aircraft: pitch forward (nose down)"),
+        "flight_pitch_up" => ("Самолёт: нос вверх", "Aircraft: pitch back (nose up)"),
+        "flight_roll_left" => ("Самолёт: крен влево", "Aircraft: roll left"),
+        "flight_roll_right" => ("Самолёт: крен вправо", "Aircraft: roll right"),
+        "flight_fire" => ("Самолёт: огонь (RB)", "Aircraft: fire (RB)"),
+        "flight_gear" => ("Самолёт: шасси (L3)", "Aircraft: landing gear (L3)"),
+        _ => {
+            return mouse::CONTROLS.iter().find(|c| c.key == key).map_or("", |c| c.label);
+        }
+    };
+    if ru { pair.0 } else { pair.1 }
 }
 
 // ---------------------------------------------------------------- the mouse
@@ -2551,7 +2727,63 @@ mod tests {
             foot_note: None,
             ..mods.clone()
         };
-        for (name, v) in [("f10-linkomods", &mods), ("f10-kamera", &camera)] {
+        let info = |label: &str, value: &str, dim: bool, pending: bool| Line::Row {
+            label: label.into(),
+            value: value.into(),
+            values: vec![value.into()],
+            control: Control::Choice,
+            dim,
+            pending,
+        };
+        let party = View {
+            tab: 1,
+            lines: vec![
+                Line::Heading("Пати".into()),
+                info("Лобби", "K7Q2ZP · в сети · 4", false, false),
+                info("M1lkTooth", "в игре", false, false),
+                info("Kira", "подключается, загрузка", false, true),
+                info("Zhenya", "нет связи", false, true),
+                info("Vasya", "вышел", true, false),
+                info("Позвать всех друзей в сети", "в сети: 2", false, false),
+                info("Кира", "в лобби: подключается, загрузка", false, false),
+                info("Ёжик 99", "в сети - позвать", false, false),
+                info("Женя", "не в сети", true, false),
+                Line::Heading("Kerosene Multi".into()),
+                row("Онлайн", "вкл", &["выкл", "вкл"], Control::Switch(true)),
+            ],
+            picked: 9,
+            help_title: "Ёжик 99".into(),
+            help_text: "Enter, клик или вправо: позвать в игру через MurCHAT. У друга в MurCHAT появится приглашение с кнопкой «Присоединиться»; его лаунчер сам подключит игру к вашему лобби.".into(),
+            options: vec![],
+            choosing: None,
+            notes: vec!["	в сети - позвать".into()],
+            foot_note: Some("Зовём: Kira".into()),
+            ..mods.clone()
+        };
+        let keys = View {
+            tab: 2,
+            lines: vec![
+                Line::Heading("Клавиши (клавиатура и мышь)".into()),
+                row("Раскладка", "Classic PC", &["Classic PC", "Modern PC", "Custom"], Control::Choice),
+                info("Вперёд / газ", "W", false, false),
+                info("Назад / тормоз", "S", false, false),
+                info("Влево / руль влево", "A", false, false),
+                info("Вправо / руль вправо", "D", false, false),
+                info("Прыжок / подтвердить (A)", "[ нажмите клавишу… ]", false, true),
+                info("Ближний бой (X)", "F", false, false),
+                info("Присесть / назад (B)", "C", false, false),
+                info("Сесть / угнать (Y)", "E", false, false),
+            ],
+            picked: 6,
+            help_title: "Прыжок / подтвердить (A)".into(),
+            help_text: "Enter или клик, затем нажмите новую клавишу или кнопку мыши (средняя, 4, 5). Esc - отмена, Delete - убрать клавишу. Меняется сразу и сохраняется в controls.ini.".into(),
+            options: vec![],
+            choosing: None,
+            notes: vec!["	По умолчанию: Space".into()],
+            foot_note: Some("Нажмите новую клавишу или кнопку мыши (средняя, 4, 5). Esc - отмена, Delete - убрать.".into()),
+            ..mods.clone()
+        };
+        for (name, v) in [("f10-linkomods", &mods), ("f10-kamera", &camera), ("f10-pati", &party), ("f10-klavishi", &keys)] {
             let ((w, h, px), hits) = paint_with_hits(v, 1920, 1080).expect("painted");
             std::fs::write(dir.join(format!("{name}.bmp")), bmp(w, h, &px)).unwrap();
             assert!(hits.iter().any(|(_, s)| *s == Spot::Tab(1)));
