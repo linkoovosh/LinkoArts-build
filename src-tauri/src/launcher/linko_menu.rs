@@ -531,6 +531,9 @@ fn ini_value_for(key: &str, table_value: &str, values: &[String]) -> Option<Stri
     None
 }
 
+/// One line for `settings.ini`: key, section, value (`None`: back to F10's default).
+type IniWrite = (String, String, Option<String>);
+
 /// What to write into `settings.ini` for the table's switches F10 also shows: a key gets the
 /// table's value when the file has none (or `default`) or when the table's value changed since
 /// the last start (the Mode tab was changed); otherwise F10's choice stays. Returns the lines to
@@ -540,7 +543,7 @@ fn table_into_ini(
     rows: &[(String, String, Vec<String>)],
     file: &BTreeMap<String, String>,
     last: &BTreeMap<String, String>,
-) -> (Vec<(String, String, Option<String>)>, Vec<&'static str>) {
+) -> (Vec<IniWrite>, Vec<&'static str>) {
     let mut writes = Vec::new();
     let mut handled = Vec::new();
     for (name, key) in LARP_INI_FIRST {
@@ -1163,21 +1166,20 @@ mod tests {
         .into_iter()
         .map(|(k, v)| (k.to_owned(), v.to_owned()))
         .collect();
+        let w = |key: &str, value: Option<&str>| -> IniWrite {
+            (
+                key.to_owned(),
+                "picture".to_owned(),
+                value.map(str::to_owned),
+            )
+        };
         // A fresh file: the table's values go in; 45 is no value of F10's, so it stays a variable.
         let (writes, handled) = table_into_ini(&table, &rows, &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(
             writes,
             [
-                (
-                    "upscaler".to_owned(),
-                    "picture".to_owned(),
-                    "dlss".to_owned()
-                ),
-                (
-                    "upscaler_mode".to_owned(),
-                    "picture".to_owned(),
-                    "balanced".to_owned()
-                ),
+                w("upscaler", Some("dlss")),
+                w("upscaler_mode", Some("balanced"))
             ]
         );
         assert_eq!(handled, ["VICTORY_UPSCALER", "VICTORY_UPSCALER_SCALE"]);
@@ -1193,13 +1195,21 @@ mod tests {
         let mut newer = table.clone();
         newer.insert("VICTORY_UPSCALER_SCALE".into(), "0.5".into());
         let (writes, _) = table_into_ini(&newer, &rows, &file, &last);
+        assert_eq!(writes, [w("upscaler_mode", Some("performance"))]);
+        // A set without a render size: the size the table wrote goes back to the default.
+        let mut fewer = table.clone();
+        fewer.remove("VICTORY_UPSCALER_SCALE");
+        let wrote: BTreeMap<String, String> = [("upscaler", "dlss"), ("upscaler_mode", "balanced")]
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect();
+        let (writes, _) = table_into_ini(&fewer, &rows, &wrote, &last);
+        assert_eq!(writes, [w("upscaler_mode", None)]);
+        // Numbers of the table that F10 names in words.
+        let words = vec!["off".to_owned(), "2x".to_owned(), "3x".to_owned()];
         assert_eq!(
-            writes,
-            [(
-                "upscaler_mode".to_owned(),
-                "picture".to_owned(),
-                "performance".to_owned()
-            )]
+            ini_value_for("frame_generation", "3", &words).as_deref(),
+            Some("3x")
         );
     }
 
