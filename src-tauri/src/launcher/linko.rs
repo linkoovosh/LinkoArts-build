@@ -999,7 +999,7 @@ pub(crate) fn environment(
     let (in_file, file_notes) = super::linko_menu::larp_table_into_ini(&settings);
     notes.extend(file_notes);
     for (name, value) in &settings {
-        if chosen.contains(&name.as_str()) || in_file.contains(&name.as_str()) {
+        if chosen.contains(&name.as_str()) || in_file.iter().any(|n| n == name) {
             continue;
         }
         command.env(name, value);

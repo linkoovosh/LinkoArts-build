@@ -92,6 +92,9 @@ fn folder() -> PathBuf {
     if let Some(dir) = std::env::var_os("LINKOARTS_MURCHAT_DIR") {
         return PathBuf::from(dir);
     }
+    if cfg!(test) {
+        return std::env::temp_dir().join(format!("linkoarts-murchat-test-{}", std::process::id()));
+    }
     crate::brand::local_base()
         .join(crate::brand::FOLDER)
         .join("murchat")
