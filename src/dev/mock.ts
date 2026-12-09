@@ -51,7 +51,7 @@ function MOCK_MODS(some: boolean): ModView[] {
     id, name, source, licence, requires, network, installed, latest, enabled: installed !== null, busy: false, error: null,
   })
   return [
-    mod("kerosene-multi", "Kerosene Multi", "https://github.com/Satanas1275/Kerosene-multiplayer", "GPL-3.0", ["kerosene"], true, some ? "mod-kerosene-multi-903237013" : null, "mod-kerosene-multi-903237013"),
+    mod("kerosene-multi", "Kerosene Multi", "https://github.com/Satanas1275/Kerosene-multiplayer", "CC BY-NC-SA 4.0", ["kerosene"], true, some ? "1.0.1" : null, "1.0.1"),
     mod("kerosene", "Kerosene", "https://github.com/ACDevkit/Kerosene", "MIT", [], false, some ? "v0.10.0-alpha" : null, "v0.10.0-alpha"),
     mod("vise", "VISE", "https://github.com/letilav0/VISE", "MIT", [], false, some ? "v0.3.1" : null, "v0.3.2"),
     mod("modmee", "Modmee Character Editor", "https://github.com/Modmee/modmee-character-editor", "GPL-3.0", ["vise"], false, null, "v0.22.8"),
