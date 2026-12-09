@@ -22,6 +22,7 @@ mod actions;
 pub(crate) mod crash;
 pub(crate) mod linko;
 pub(crate) mod linko_menu;
+pub(crate) mod mods;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
 mod presets;
@@ -4918,6 +4919,10 @@ fn play(
             .push("Using native NVIDIA Play for saved F1 settings.".into());
         command
     } else if ours {
+        // The mods that are on go into the build (an update replaced its folder), and those
+        // turned off come out.
+        let notes = mods::deploy();
+        job.lock().unwrap().log.extend(notes);
         let mut command = Command::new(&exe);
         command.args(linko::play_args(&l.game_dir)?);
         // The player's own: more `run` flags, and after `--` the game's.
@@ -4988,6 +4993,10 @@ fn play(
     } else {
         run_until_f1_restart(job, ctx, &mut c, l, spawned)
     };
+    if ours {
+        // The player's changes to the mods' settings files, kept for the next update.
+        mods::harvest();
+    }
     // The player's Stop is not a crash: nothing is reported for it.
     let stopped = {
         let mut j = job.lock().unwrap();

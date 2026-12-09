@@ -8,6 +8,7 @@ export default {
     label: "Pages",
     library: "Build",
     settings: "Settings",
+    mods: "Mods",
   },
   search: "Search library",
   list: {

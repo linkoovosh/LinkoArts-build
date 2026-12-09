@@ -199,5 +199,15 @@
   "Its saves and shader cache are its own, in the launcher's folder; a save of LinkoArts build can be copied to it from the save picker.": "Сохранения и кэш шейдеров у неё свои, в папке запускателя; сохранение LinkoArts build можно скопировать ей в окне выбора сохранений.",
   "Not measured by LinkoArts in this launcher: no frame rate is promised for it.": "LinkoArts в этом запускателе её не замерял: кадров для неё не обещано.",
   "Choose the unlocker's .dll file.": "Выберите .dll-файл анлокера.",
-  "That file is not a Windows library (.dll).": "Этот файл не библиотека Windows (.dll)."
+  "That file is not a Windows library (.dll).": "Этот файл не библиотека Windows (.dll).",
+  "{name} has no release file for this build yet.": "У {name} пока нет файла выпуска для этого билда.",
+  "{asset} is too big for a mod.": "{asset} слишком большой для мода.",
+  "{asset} is not a ZIP: {error}": "{asset} — не ZIP: {error}",
+  "{asset} does not hold the files the launcher installs from it.": "В {asset} нет файлов, которые лаунчер из него ставит.",
+  "{name} could not be installed.": "Не удалось установить {name}.",
+  "No mod {id}.": "Мода {id} нет.",
+  "Install {name} first.": "Сначала установите {name}.",
+  "A lobby code is 6 letters and digits.": "Код лобби — 6 латинских букв и цифр.",
+  "A name is 2 to 20 letters, digits, _ . or -.": "Имя — от 2 до 20 латинских букв, цифр и знаков _ . -",
+  "Close the game first.": "Сначала закройте игру."
 }

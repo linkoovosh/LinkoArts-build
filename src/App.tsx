@@ -7,6 +7,7 @@ import { Dialogs } from "@/features/dialogs/dialogs"
 import { useT } from "@/i18n"
 import { LibrarySkeleton, LibraryView } from "@/features/library/library-view"
 import { SettingsView } from "@/features/settings/settings-view"
+import { ModsView } from "@/features/mods/mods-view"
 import { act, getBackend, platformName } from "@/lib/api"
 import { scheduleRefresh, useStore } from "@/lib/store"
 
@@ -38,7 +39,7 @@ export function App() {
           <div data-tauri-drag-region="deep" className="drag absolute inset-x-0 top-0 z-30 flex h-10 justify-end">
             {!mac && <WindowControls />}
           </div>
-          {!ready ? view === "library" && <LibrarySkeleton /> : view === "library" ? <LibraryView /> : <SettingsView />}
+          {!ready ? view === "library" && <LibrarySkeleton /> : view === "library" ? <LibraryView /> : view === "mods" ? <ModsView /> : <SettingsView />}
         </main>
       </div>
       <Dialogs />

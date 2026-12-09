@@ -5,7 +5,7 @@ import { setLocale, useT } from "@/i18n"
 import { act as send, getBackend } from "./api"
 import type { Action, PlayChoice, Project, Snapshot } from "./types"
 
-export type View = "library" | "settings"
+export type View = "library" | "settings" | "mods"
 export type ProjectTab = "overview" | "graphics" | "saves" | "launch" | "notes" | "activity" | "changes"
 
 export type Dialog =

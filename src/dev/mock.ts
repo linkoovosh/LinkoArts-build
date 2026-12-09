@@ -6,7 +6,7 @@
 // ?lang=ru or ?lang=en starts in that language, as if the player had chosen it.
 
 import { isLocale, systemLocale } from "@/i18n/locales"
-import type { Action, Graphics, LinkoMode, LogView, MacRunner, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, Graphics, LinkoMode, LogView, MacRunner, ModsView, ModView, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 const REPO = "linkoovosh/LinkoArts-build"
 
@@ -45,6 +45,21 @@ const mode = params.get("state") ?? "ready"
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((l) => l())
 
+/** The launcher's catalogue of mods as the preview shows it (src-tauri/src/launcher/mods.rs). */
+function MOCK_MODS(some: boolean): ModView[] {
+  const mod = (id: string, name: string, source: string, licence: string, requires: string[], network: boolean, installed: string | null, latest: string): ModView => ({
+    id, name, source, licence, requires, network, installed, latest, enabled: installed !== null, busy: false, error: null,
+  })
+  return [
+    mod("kerosene-multi", "Kerosene Multi", "https://github.com/Satanas1275/Kerosene-multiplayer", "GPL-3.0", ["kerosene"], true, some ? "mod-kerosene-multi-903237013" : null, "mod-kerosene-multi-903237013"),
+    mod("kerosene", "Kerosene", "https://github.com/ACDevkit/Kerosene", "MIT", [], false, some ? "v0.10.0-alpha" : null, "v0.10.0-alpha"),
+    mod("vise", "VISE", "https://github.com/letilav0/VISE", "MIT", [], false, some ? "v0.3.1" : null, "v0.3.2"),
+    mod("modmee", "Modmee Character Editor", "https://github.com/Modmee/modmee-character-editor", "GPL-3.0", ["vise"], false, null, "v0.22.8"),
+    mod("protagonist-swap", "Protagonist Swap", "https://github.com/Sweet-Victory/protagonist-swap-mod", "GPL-3.0", [], false, null, "alpha-2.0"),
+    mod("vicemon", "ViceMon", "https://github.com/PEVsufferer/ViceMon", "GPL-3.0", [], false, null, "v1.0.1"),
+  ]
+}
+
 const graphics: Graphics = { series_s: true, render_scale: 0.5, fix_8gb: true, bright_shadows: true, fullscreen: false, output: "Default", memory: "Normal" }
 const state = {
   proxyUrl: "",
@@ -63,6 +78,9 @@ const state = {
     ? { code: params.get("code") ?? "0x887a0005", kind: params.get("crash"), detail: params.get("detail"), small_heap: params.has("heap") }
     : null) as Snapshot["job"]["crash"],
   nvidiaBusy: false,
+  // `?mods=1`: Kerosene with its multiplayer and VISE installed, the multiplayer on and connected.
+  mods: MOCK_MODS(params.has("mods")),
+  multi: { enabled: params.has("mods"), lobby_code: "", name: "Linko", status: params.has("mods") ? { state: "connected", role: "host", node: "ROCKNITE EU-FR 1", code: "K7Q2ZP", players: 3, ping: 41, note: "Multi: lobby K7Q2ZP" } : null } as ModsView["multi"],
   wanted: null as string | null,
   args: null as string | null,
   switches: null as string | null,
@@ -270,8 +288,12 @@ function snapshot(): Snapshot {
     presets: [],
     backgrounds: [],
     system,
-    linko: { mode: state.linko, nvidia_ready: state.nvidia, installed: state.installed ? state.built : null, versions: ["v0.14", "v0.12", "v0.11", "v0.10"], wanted: state.wanted },
+    linko: { mode: state.linko, nvidia_ready: state.nvidia, installed: state.installed ? state.built : null, versions: ["v0.14", "v0.12", "v0.11", "v0.10"], wanted: state.wanted, mods: state.mods.filter((m) => m.installed && m.enabled).map((m) => m.name) },
   }
+}
+
+function modsView(): ModsView {
+  return { mods: state.mods.map((m) => ({ ...m })), build_installed: state.installed, multi: { ...state.multi } }
 }
 
 async function act(a: Action): Promise<unknown> {
@@ -332,6 +354,35 @@ async function act(a: Action): Promise<unknown> {
     case "dismiss_crash":
       state.crash = null
       break
+    case "mods":
+      return modsView()
+    case "install_mod": {
+      const want = state.mods.find((m) => m.id === a.id)
+      const chain = [...(want?.requires ?? []), a.id].map((id) => state.mods.find((m) => m.id === id)!).filter((m) => m.id === a.id || !m.installed)
+      chain.forEach((m) => (m.busy = true))
+      setTimeout(() => {
+        chain.forEach((m) => Object.assign(m, { busy: false, installed: m.latest, enabled: true }))
+        changed()
+      }, 1500)
+      changed()
+      return modsView()
+    }
+    case "set_mod_enabled": {
+      const m = state.mods.find((x) => x.id === a.id)!
+      m.enabled = a.enabled
+      if (a.enabled) m.requires.forEach((r) => (state.mods.find((x) => x.id === r)!.enabled = true))
+      else state.mods.filter((x) => x.requires.includes(a.id)).forEach((x) => (x.enabled = false))
+      changed()
+      return modsView()
+    }
+    case "remove_mod": {
+      for (const m of state.mods.filter((x) => x.id === a.id || x.requires.includes(a.id))) Object.assign(m, { installed: null, enabled: false })
+      changed()
+      return modsView()
+    }
+    case "set_multi":
+      Object.assign(state.multi, { enabled: a.enabled, lobby_code: a.lobby_code, name: a.name })
+      return modsView()
     case "warm":
       state.job = { repo: a.repo, stage: "Warming up shaders (the first time takes minutes)", stoppable: true }
       state.log = ["== Warming up shaders (the first time takes minutes)"]

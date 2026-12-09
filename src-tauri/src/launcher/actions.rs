@@ -147,6 +147,28 @@ pub(crate) enum Action {
     DismissImportError,
     /// The player closed the advice after a crash of LinkoArts build.
     DismissCrash,
+    /// The Mods tab: the catalogue, what is installed and on, and the Multiplayer panel
+    /// (`mods::view`).
+    Mods,
+    /// Installs or updates a mod (and those it needs) in the background, and turns it on.
+    InstallMod {
+        id: String,
+    },
+    /// Turns a mod on (with those it needs) or off (with those that need it).
+    SetModEnabled {
+        id: String,
+        enabled: bool,
+    },
+    /// Removes a mod from the launcher and from the build.
+    RemoveMod {
+        id: String,
+    },
+    /// Kerosene Multi: its switch, the lobby code and the player's name.
+    SetMulti {
+        enabled: bool,
+        lobby_code: String,
+        name: String,
+    },
     InstallTools,
     SetGameDir {
         path: String,
@@ -779,6 +801,30 @@ impl App {
             Action::DismissCrash => {
                 self.job.lock().unwrap().crash = None;
                 Value::Null
+            }
+            Action::Mods => super::mods::view(),
+            Action::InstallMod { id } => {
+                super::mods::install(&id)?;
+                super::mods::view()
+            }
+            Action::SetModEnabled { id, enabled } => {
+                super::mods::set_enabled(&id, enabled)?;
+                super::mods::view()
+            }
+            Action::RemoveMod { id } => {
+                if self.job.lock().unwrap().running {
+                    return Err(msg_str!("Close the game first.").into());
+                }
+                super::mods::remove(&id)?;
+                super::mods::view()
+            }
+            Action::SetMulti {
+                enabled,
+                lobby_code,
+                name,
+            } => {
+                super::mods::set_multi(enabled, &lobby_code, &name)?;
+                super::mods::view()
             }
             Action::InstallTools => {
                 self.start_tools(&ctx);

@@ -1,0 +1,1198 @@
+//! Mods for LinkoArts build (a build on larp): a catalogue the launcher ships, each mod taken from
+//! its author's GitHub release, kept in the launcher's own folder, and copied into the build when
+//! the game starts.
+//!
+//! larp loads every `.dll` / `.asi` in `<package>\mods` (and leaves the `.asi` beside
+//! `ViceHook.dll` to ViceHook), and a `winmm.dll` / `xinput1_4.dll` beside its program. An update
+//! or a clean reinstall of the build replaces its folder, so the mods are not kept there: they are
+//! kept in `<workspace>\mods\<id>\files\` as `runner\...` (beside the program) and `mods\...` (the
+//! package's mods folder), and [`deploy`] copies the enabled ones in before every start and takes
+//! out what it copied before for mods since turned off. A setting file a mod ships (`.ini`) is
+//! copied only where none is, and [`harvest`] brings the player's changes to it back after the game.
+//!
+//! Nothing here runs a mod: the game loads them. Each download is checked against the SHA-256
+//! GitHub lists for the file.
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime};
+
+/// Where in the build a file goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Place {
+    /// Beside the build's program (`runner\`).
+    Runner,
+    /// The package's `mods` folder, which larp loads.
+    Mods,
+}
+
+impl Place {
+    fn word(self) -> &'static str {
+        match self {
+            Place::Runner => "runner",
+            Place::Mods => "mods",
+        }
+    }
+}
+
+/// What is taken out of a mod's release file.
+#[derive(Clone, Copy, Debug)]
+enum Take {
+    /// The ZIP's folder of this name (at any depth), with everything in it, into `place`.
+    Folder { folder: &'static str, place: Place },
+    /// The ZIP folder holding `anchor`, with everything in it, into `place`/`sub`; files with an
+    /// extension in `skip` are left out (installers and readmes).
+    FolderOf {
+        anchor: &'static str,
+        place: Place,
+        sub: &'static str,
+        skip: &'static [&'static str],
+    },
+    /// One file of the ZIP (its path ends so), as `name` in `place`.
+    File {
+        ends: &'static str,
+        place: Place,
+        name: &'static str,
+    },
+    /// The release file is the mod itself, as `name` in `place`.
+    Asset { place: Place, name: &'static str },
+}
+
+/// A mod of the catalogue.
+#[derive(Debug)]
+pub(crate) struct ModDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// Where its source and its author's notes are.
+    pub source: &'static str,
+    /// The repository whose releases carry the file (the source, or ours for one GitHub builds
+    /// for us from that source).
+    release_repo: &'static str,
+    /// Only releases whose tag starts so (empty: any).
+    tag_prefix: &'static str,
+    asset_prefix: &'static str,
+    asset_suffix: &'static str,
+    take: &'static [Take],
+    /// Files moved after unpacking (from, to), relative to the mod's files: a part of the mod
+    /// that does not fit this build is put where it is not loaded.
+    moves: &'static [(&'static str, &'static str)],
+    /// Mods it needs; turning it on turns them on.
+    pub requires: &'static [&'static str],
+    /// Whether it talks to a server while playing.
+    pub network: bool,
+    pub licence: &'static str,
+}
+
+/// The catalogue, in the order the Mods tab shows it.
+pub(crate) const CATALOGUE: &[ModDef] = &[
+    ModDef {
+        id: "kerosene-multi",
+        name: "Kerosene Multi",
+        source: "https://github.com/Satanas1275/Kerosene-multiplayer",
+        release_repo: "linkoovosh/LinkoArts-build",
+        tag_prefix: "mod-kerosene-multi-",
+        asset_prefix: "kerosene-multi",
+        asset_suffix: ".zip",
+        take: &[Take::Folder {
+            folder: "mods",
+            place: Place::Mods,
+        }],
+        moves: &[],
+        requires: &["kerosene"],
+        network: true,
+        licence: "GPL-3.0",
+    },
+    ModDef {
+        id: "kerosene",
+        name: "Kerosene",
+        source: "https://github.com/ACDevkit/Kerosene",
+        release_repo: "ACDevkit/Kerosene",
+        tag_prefix: "",
+        asset_prefix: "Kerosene-",
+        asset_suffix: "-larp.zip",
+        // Only the mods folder: larp loads ViceHook.dll from there itself, so the zip's
+        // `bin\xinput1_4.dll` loader is not needed (and VISE's loader has that name).
+        take: &[Take::Folder {
+            folder: "mods",
+            place: Place::Mods,
+        }],
+        moves: &[],
+        requires: &[],
+        network: false,
+        licence: "MIT",
+    },
+    ModDef {
+        id: "vise",
+        name: "VISE",
+        source: "https://github.com/letilav0/VISE",
+        release_repo: "letilav0/VISE",
+        tag_prefix: "",
+        asset_prefix: "VISE-Runner-Bundle-",
+        asset_suffix: "-windows-x64.zip",
+        take: &[Take::FolderOf {
+            anchor: "vise_core.dll",
+            place: Place::Runner,
+            sub: "",
+            skip: &["cmd", "ps1", "py", "sh", "md"],
+        }],
+        // Its mouse and keyboard bridge makes a second pad of the keys: the build has its own.
+        moves: &[(
+            "runner/plugins/vise-mnk.asi",
+            "runner/plugins/disabled/vise-mnk.asi",
+        )],
+        requires: &[],
+        network: false,
+        licence: "MIT",
+    },
+    ModDef {
+        id: "modmee",
+        name: "Modmee Character Editor",
+        source: "https://github.com/Modmee/modmee-character-editor",
+        release_repo: "Modmee/modmee-character-editor",
+        tag_prefix: "",
+        asset_prefix: "ModmeeCharacterEditor-",
+        asset_suffix: ".zip",
+        take: &[Take::FolderOf {
+            anchor: "modmee.asi",
+            place: Place::Runner,
+            sub: "plugins",
+            skip: &["md", "txt", "cmd"],
+        }],
+        moves: &[],
+        requires: &["vise"],
+        network: false,
+        licence: "GPL-3.0",
+    },
+    ModDef {
+        id: "protagonist-swap",
+        name: "Protagonist Swap",
+        source: "https://github.com/Sweet-Victory/protagonist-swap-mod",
+        release_repo: "Sweet-Victory/protagonist-swap-mod",
+        tag_prefix: "",
+        asset_prefix: "ProtagonistSwapMod-",
+        asset_suffix: ".zip",
+        take: &[Take::File {
+            ends: "for-CNF/winmm.dll",
+            place: Place::Runner,
+            name: "winmm.dll",
+        }],
+        moves: &[],
+        requires: &[],
+        network: false,
+        licence: "GPL-3.0",
+    },
+    ModDef {
+        id: "vicemon",
+        name: "ViceMon",
+        source: "https://github.com/PEVsufferer/ViceMon",
+        release_repo: "PEVsufferer/ViceMon",
+        tag_prefix: "",
+        asset_prefix: "ViceMon",
+        asset_suffix: ".asi",
+        take: &[Take::Asset {
+            place: Place::Mods,
+            name: "ViceMon.asi",
+        }],
+        moves: &[],
+        requires: &[],
+        network: false,
+        licence: "GPL-3.0",
+    },
+];
+
+pub(crate) fn find(id: &str) -> Option<&'static ModDef> {
+    CATALOGUE.iter().find(|m| m.id == id)
+}
+
+/// Files a mod ships that the player (or the mod itself) changes: copied in only where none is,
+/// never taken out, and brought back after the game.
+fn is_setting(rel: &str) -> bool {
+    let lower = rel.to_ascii_lowercase();
+    lower.ends_with(".ini") || lower.ends_with(".cfg")
+}
+
+// ---------------------------------------------------------------------------------------------
+// The launcher's own folder for mods.
+
+fn root() -> PathBuf {
+    super::workspace().join("mods")
+}
+
+fn files_dir(id: &str) -> PathBuf {
+    root().join(id).join("files")
+}
+
+fn record_file(id: &str) -> PathBuf {
+    root().join(id).join("mod.json")
+}
+
+fn enabled_file() -> PathBuf {
+    root().join("enabled.json")
+}
+
+fn deployed_file() -> PathBuf {
+    root().join("deployed.json")
+}
+
+/// What is installed of a mod.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+struct Record {
+    tag: String,
+    asset: String,
+    sha256: String,
+    /// The files, as `runner/...` and `mods/...`.
+    files: Vec<String>,
+}
+
+fn record(id: &str) -> Option<Record> {
+    let text = std::fs::read_to_string(record_file(id)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+fn installed(id: &str) -> bool {
+    record(id).is_some() && files_dir(id).is_dir()
+}
+
+fn enabled() -> BTreeSet<String> {
+    std::fs::read_to_string(enabled_file())
+        .ok()
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|id| find(id).is_some())
+        .collect()
+}
+
+fn save_enabled(set: &BTreeSet<String>) -> Result<(), String> {
+    std::fs::create_dir_all(root()).map_err(|error| error.to_string())?;
+    let list: Vec<&String> = set.iter().collect();
+    std::fs::write(
+        enabled_file(),
+        serde_json::to_string_pretty(&list).unwrap_or_default(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+// ---------------------------------------------------------------------------------------------
+// GitHub: the newest release of a mod and its file.
+
+#[derive(Deserialize)]
+struct ApiRelease {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    assets: Vec<ApiAsset>,
+}
+
+#[derive(Deserialize)]
+struct ApiAsset {
+    name: String,
+    size: u64,
+    browser_download_url: String,
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+/// A release file of a mod.
+#[derive(Clone, Debug)]
+struct Found {
+    tag: String,
+    asset: String,
+    size: u64,
+    url: String,
+    sha256: Option<String>,
+}
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(Duration::from_secs(60))
+        .user_agent(crate::brand::USER_AGENT)
+        .build()
+}
+
+/// The newest release of `def` that carries its file.
+fn pick(def: &ModDef, releases: Vec<ApiRelease>) -> Option<Found> {
+    releases
+        .into_iter()
+        .filter(|r| !r.draft && r.tag_name.starts_with(def.tag_prefix))
+        .find_map(|r| {
+            let asset = r.assets.into_iter().find(|a| {
+                a.name.starts_with(def.asset_prefix) && a.name.ends_with(def.asset_suffix)
+            })?;
+            let sha256 = asset
+                .digest
+                .as_deref()
+                .and_then(|d| d.strip_prefix("sha256:"))
+                .map(str::to_ascii_lowercase);
+            Some(Found {
+                tag: r.tag_name,
+                asset: asset.name,
+                size: asset.size,
+                url: asset.browser_download_url,
+                sha256,
+            })
+        })
+}
+
+fn look_up(def: &ModDef) -> Result<Found, String> {
+    let url = format!(
+        "https://api.github.com/repos/{}/releases?per_page=20",
+        def.release_repo
+    );
+    let body = agent()
+        .get(&url)
+        .set("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|error| msg!("GitHub could not be reached: {error}."))?
+        .into_string()
+        .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
+    let releases: Vec<ApiRelease> = serde_json::from_str(&body)
+        .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
+    pick(def, releases).ok_or_else(|| {
+        msg!(
+            "{name} has no release file for this build yet.",
+            name = def.name
+        )
+    })
+}
+
+/// The newest tags last looked up, and when: asked at most every ten minutes.
+static LATEST: Mutex<Option<(SystemTime, BTreeMap<String, String>)>> = Mutex::new(None);
+static LOOKING: Mutex<bool> = Mutex::new(false);
+
+fn refresh_latest() {
+    {
+        let fresh = LATEST
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|(at, _)| at.elapsed().unwrap_or_default() < Duration::from_secs(600));
+        let mut looking = LOOKING.lock().unwrap();
+        if fresh || *looking {
+            return;
+        }
+        *looking = true;
+    }
+    std::thread::spawn(|| {
+        let mut tags = BTreeMap::new();
+        for def in CATALOGUE {
+            if let Ok(found) = look_up(def) {
+                tags.insert(def.id.to_owned(), found.tag);
+            }
+        }
+        *LATEST.lock().unwrap() = Some((SystemTime::now(), tags));
+        *LOOKING.lock().unwrap() = false;
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Installing.
+
+/// What a mod is doing now: installing, or the last error.
+static WORK: Mutex<BTreeMap<String, Work>> = Mutex::new(BTreeMap::new());
+
+#[derive(Clone, Debug)]
+enum Work {
+    Busy,
+    Failed(String),
+}
+
+const MAX_DOWNLOAD: u64 = 200 * 1024 * 1024;
+
+fn download(found: &Found) -> Result<Vec<u8>, String> {
+    if found.size > MAX_DOWNLOAD {
+        return Err(msg!("{asset} is too big for a mod.", asset = found.asset));
+    }
+    let response = agent()
+        .get(&found.url)
+        .call()
+        .map_err(|error| msg!("GitHub could not be reached: {error}."))?;
+    let mut bytes = Vec::with_capacity(found.size as usize);
+    response
+        .into_reader()
+        .take(MAX_DOWNLOAD + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| msg!("The download broke off: {error}."))?;
+    if bytes.len() as u64 != found.size {
+        return Err(
+            msg_str!("The download did not match GitHub’s size and SHA-256 checksum.").into(),
+        );
+    }
+    if let Some(want) = &found.sha256 {
+        let got = ring::digest::digest(&ring::digest::SHA256, &bytes);
+        if hex(got.as_ref()) != *want {
+            return Err(
+                msg_str!("The download did not match GitHub’s size and SHA-256 checksum.").into(),
+            );
+        }
+    }
+    Ok(bytes)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A ZIP entry's path with `/` only, or none when any part of it is unsafe.
+fn clean(name: &str) -> Option<String> {
+    let name = name.replace('\\', "/");
+    let parts: Vec<&str> = name.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.is_empty() || !parts.iter().all(|p| crate::build_zip::valid_component(p)) {
+        return None;
+    }
+    Some(parts.join("/"))
+}
+
+fn extension(rel: &str) -> String {
+    rel.rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// The files `def` takes from a ZIP: (where it goes, as `runner/...` or `mods/...`; the ZIP path).
+fn plan(def: &ModDef, names: &[String]) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    for take in def.take {
+        match *take {
+            Take::Folder { folder, place } => {
+                // The shallowest folder of that name.
+                let prefix = names
+                    .iter()
+                    .filter_map(|n| {
+                        let parts: Vec<&str> = n.split('/').collect();
+                        let at = parts.iter().position(|p| p.eq_ignore_ascii_case(folder))?;
+                        (at + 1 < parts.len()).then(|| parts[..=at].join("/") + "/")
+                    })
+                    .min_by_key(|p| p.matches('/').count());
+                if let Some(prefix) = prefix {
+                    for n in names.iter().filter(|n| n.starts_with(&prefix)) {
+                        out.push((
+                            format!("{}/{}", place.word(), &n[prefix.len()..]),
+                            n.clone(),
+                        ));
+                    }
+                }
+            }
+            Take::FolderOf {
+                anchor,
+                place,
+                sub,
+                skip,
+            } => {
+                let base = names
+                    .iter()
+                    .filter(|n| {
+                        n.rsplit('/')
+                            .next()
+                            .is_some_and(|f| f.eq_ignore_ascii_case(anchor))
+                    })
+                    .min_by_key(|n| n.matches('/').count())
+                    .map(|n| {
+                        n.rsplit_once('/')
+                            .map(|(dir, _)| format!("{dir}/"))
+                            .unwrap_or_default()
+                    });
+                if let Some(base) = base {
+                    for n in names.iter().filter(|n| n.starts_with(&base)) {
+                        let rel = &n[base.len()..];
+                        if skip.contains(&extension(rel).as_str()) && !rel.contains('/') {
+                            continue;
+                        }
+                        let to = if sub.is_empty() {
+                            format!("{}/{rel}", place.word())
+                        } else {
+                            format!("{}/{sub}/{rel}", place.word())
+                        };
+                        out.push((to, n.clone()));
+                    }
+                }
+            }
+            Take::File { ends, place, name } => {
+                if let Some(n) = names.iter().find(|n| {
+                    n.eq_ignore_ascii_case(ends)
+                        || n.to_ascii_lowercase()
+                            .ends_with(&format!("/{}", ends.to_ascii_lowercase()))
+                }) {
+                    out.push((format!("{}/{name}", place.word()), n.clone()));
+                }
+            }
+            Take::Asset { .. } => {}
+        }
+    }
+    out
+}
+
+/// Unpacks what `def` takes into `to` (a new folder) and returns the files, moved as it says.
+fn unpack(def: &ModDef, found: &Found, bytes: &[u8], to: &Path) -> Result<Vec<String>, String> {
+    let write = |rel: &str, data: &[u8]| -> Result<(), String> {
+        let path = to.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        }
+        let mut file = std::fs::File::create(&path).map_err(|error| error.to_string())?;
+        file.write_all(data).map_err(|error| error.to_string())
+    };
+    let mut files = Vec::new();
+    if let Some(Take::Asset { place, name }) =
+        def.take.iter().find(|t| matches!(t, Take::Asset { .. }))
+    {
+        let rel = format!("{}/{name}", place.word());
+        write(&rel, bytes)?;
+        files.push(rel);
+    } else {
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+            .map_err(|error| msg!("{asset} is not a ZIP: {error}", asset = found.asset))?;
+        if zip.len() > 5000 {
+            return Err(msg_str!("The build ZIP contains too many entries.").into());
+        }
+        let mut names = Vec::new();
+        let mut index = BTreeMap::new();
+        for i in 0..zip.len() {
+            let entry = zip.by_index(i).map_err(|error| error.to_string())?;
+            if entry.is_dir() || entry.is_symlink() {
+                continue;
+            }
+            if let Some(name) = clean(entry.name()) {
+                index.insert(name.clone(), i);
+                names.push(name);
+            }
+        }
+        let wanted = plan(def, &names);
+        if wanted.is_empty() {
+            return Err(msg!(
+                "{asset} does not hold the files the launcher installs from it.",
+                asset = found.asset
+            ));
+        }
+        let mut total = 0u64;
+        for (rel, name) in wanted {
+            let mut entry = zip
+                .by_index(index[&name])
+                .map_err(|error| error.to_string())?;
+            let mut data = Vec::new();
+            entry
+                .by_ref()
+                .take(MAX_DOWNLOAD + 1)
+                .read_to_end(&mut data)
+                .map_err(|error| error.to_string())?;
+            total += data.len() as u64;
+            if total > MAX_DOWNLOAD {
+                return Err(msg!("{asset} is too big for a mod.", asset = found.asset));
+            }
+            write(&rel, &data)?;
+            files.push(rel);
+        }
+    }
+    for (from, into) in def.moves {
+        if let Some(at) = files.iter().position(|f| f.eq_ignore_ascii_case(from)) {
+            let target = to.join(into);
+            if let Some(parent) = target.parent() {
+                std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            }
+            std::fs::rename(to.join(&files[at]), &target).map_err(|error| error.to_string())?;
+            files[at] = (*into).to_owned();
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn install_now(def: &ModDef) -> Result<(), String> {
+    let found = look_up(def)?;
+    let bytes = download(&found)?;
+    let dir = root().join(def.id);
+    let fresh = dir.join("files.new");
+    let _ = std::fs::remove_dir_all(&fresh);
+    std::fs::create_dir_all(&fresh).map_err(|error| error.to_string())?;
+    let files = match unpack(def, &found, &bytes, &fresh) {
+        Ok(files) => files,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&fresh);
+            return Err(error);
+        }
+    };
+    // The player's settings of the version before stay.
+    let old = files_dir(def.id);
+    for rel in files.iter().filter(|r| is_setting(r)) {
+        let kept = old.join(rel);
+        if kept.is_file() {
+            let _ = std::fs::copy(&kept, fresh.join(rel));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&old);
+    std::fs::rename(&fresh, &old).map_err(|error| error.to_string())?;
+    let sha256 = found
+        .sha256
+        .clone()
+        .unwrap_or_else(|| hex(ring::digest::digest(&ring::digest::SHA256, &bytes).as_ref()));
+    let record = Record {
+        tag: found.tag,
+        asset: found.asset,
+        sha256,
+        files,
+    };
+    std::fs::write(
+        record_file(def.id),
+        serde_json::to_string_pretty(&record).unwrap_or_default(),
+    )
+    .map_err(|error| error.to_string())
+}
+
+/// Installs (or updates) a mod and those it needs in the background, and turns them on.
+pub(crate) fn install(id: &str) -> Result<(), String> {
+    let def = find(id).ok_or_else(|| msg!("No mod {id}."))?;
+    let mut chain: Vec<&'static ModDef> = def.requires.iter().filter_map(|r| find(r)).collect();
+    chain.push(def);
+    {
+        let mut work = WORK.lock().unwrap();
+        for d in &chain {
+            work.insert(d.id.to_owned(), Work::Busy);
+        }
+    }
+    std::thread::spawn(move || {
+        for d in chain {
+            // A mod it needs that is already there is not downloaded again.
+            if d.id != def.id && installed(d.id) {
+                WORK.lock().unwrap().remove(d.id);
+                continue;
+            }
+            match install_now(d) {
+                Ok(()) => {
+                    WORK.lock().unwrap().remove(d.id);
+                    let mut on = enabled();
+                    on.insert(d.id.to_owned());
+                    let _ = save_enabled(&on);
+                }
+                Err(error) => {
+                    WORK.lock()
+                        .unwrap()
+                        .insert(d.id.to_owned(), Work::Failed(error));
+                    // What needs it cannot go on.
+                    if d.id != def.id {
+                        WORK.lock().unwrap().insert(
+                            def.id.to_owned(),
+                            Work::Failed(msg!("{name} could not be installed.", name = d.name)),
+                        );
+                    }
+                    return;
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
+/// Turns a mod on (with those it needs) or off (with those that need it).
+pub(crate) fn set_enabled(id: &str, on: bool) -> Result<(), String> {
+    let def = find(id).ok_or_else(|| msg!("No mod {id}."))?;
+    let mut set = enabled();
+    if on {
+        for need in def.requires {
+            if !installed(need) {
+                return Err(msg!(
+                    "Install {name} first.",
+                    name = find(need).map_or(*need, |d| d.name)
+                ));
+            }
+            set.insert((*need).to_owned());
+        }
+        if !installed(id) {
+            return Err(msg!("Install {name} first.", name = def.name));
+        }
+        set.insert(id.to_owned());
+    } else {
+        set.remove(id);
+        for other in CATALOGUE.iter().filter(|m| m.requires.contains(&id)) {
+            set.remove(other.id);
+        }
+    }
+    save_enabled(&set)
+}
+
+/// Removes a mod from the launcher (and, at the next start, from the build).
+pub(crate) fn remove(id: &str) -> Result<(), String> {
+    let def = find(id).ok_or_else(|| msg!("No mod {id}."))?;
+    set_enabled(def.id, false)?;
+    let dir = root().join(def.id);
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|error| error.to_string())?;
+    }
+    for other in CATALOGUE.iter().filter(|m| m.requires.contains(&def.id)) {
+        let _ = std::fs::remove_dir_all(root().join(other.id));
+    }
+    // Out of the build now, when the game is not running.
+    let _ = deploy();
+    WORK.lock().unwrap().remove(def.id);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Into the build and back.
+
+fn target(rel: &str) -> Option<PathBuf> {
+    let (place, rest) = rel.split_once('/')?;
+    let base = match place {
+        "runner" => super::linko::runner_exe().parent()?.to_path_buf(),
+        "mods" => super::linko::package_dir().join("mods"),
+        _ => return None,
+    };
+    Some(rest.split('/').fold(base, |path, part| path.join(part)))
+}
+
+fn same(a: &Path, b: &Path) -> bool {
+    match (std::fs::metadata(a), std::fs::metadata(b)) {
+        (Ok(ma), Ok(mb)) if ma.len() == mb.len() => std::fs::read(a).ok() == std::fs::read(b).ok(),
+        _ => false,
+    }
+}
+
+/// Copies the enabled mods into the installed build and takes out the files it copied before for
+/// mods now off. Returns lines for the play log.
+pub(crate) fn deploy() -> Vec<String> {
+    let mut notes = Vec::new();
+    if !super::linko::package_dir().is_dir() {
+        return notes;
+    }
+    let on = enabled();
+    let previous: BTreeSet<String> = std::fs::read_to_string(deployed_file())
+        .ok()
+        .and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let mut wanted: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for id in &on {
+        let Some(rec) = record(id) else { continue };
+        for rel in rec.files {
+            wanted.insert(rel.clone(), files_dir(id).join(&rel));
+        }
+    }
+    for rel in previous
+        .iter()
+        .filter(|r| !wanted.contains_key(*r) && !is_setting(r))
+    {
+        if let Some(path) = target(rel) {
+            if path.is_file() {
+                match std::fs::remove_file(&path) {
+                    Ok(()) => notes.push(format!("mods: took out {rel}")),
+                    Err(error) => notes.push(format!("mods: could not take out {rel}: {error}")),
+                }
+            }
+        }
+    }
+    let mut placed = Vec::new();
+    for (rel, from) in &wanted {
+        let Some(to) = target(rel) else { continue };
+        if to.is_file() {
+            if is_setting(rel) || same(from, &to) {
+                placed.push(rel.clone());
+                continue;
+            }
+            if !previous.contains(rel) {
+                notes.push(format!(
+                    "mods: {rel} is already in the build and is not the launcher's: left as it is"
+                ));
+                continue;
+            }
+        }
+        if let Some(parent) = to.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        match std::fs::copy(from, &to) {
+            Ok(_) => placed.push(rel.clone()),
+            Err(error) => notes.push(format!("mods: could not copy {rel}: {error}")),
+        }
+    }
+    if !on.is_empty() {
+        notes.push(format!(
+            "mods on: {}",
+            on.iter()
+                .filter_map(|id| find(id).map(|d| d.name))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let _ = std::fs::create_dir_all(root());
+    let _ = std::fs::write(
+        deployed_file(),
+        serde_json::to_string_pretty(&placed).unwrap_or_default(),
+    );
+    notes
+}
+
+/// After the game: the player's changes to the setting files of the enabled mods come back to
+/// the launcher's copy, so an update of the build does not lose them.
+pub(crate) fn harvest() {
+    for id in enabled() {
+        let Some(rec) = record(&id) else { continue };
+        for rel in rec.files.iter().filter(|r| is_setting(r)) {
+            if let Some(from) = target(rel) {
+                let to = files_dir(&id).join(rel);
+                if from.is_file() && !same(&from, &to) {
+                    let _ = std::fs::copy(&from, &to);
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kerosene Multi's settings and status, for the launcher's Multiplayer panel.
+
+const MULTI: &str = "kerosene-multi";
+const MULTI_SETTINGS: &str = "mods/Multi/settings.ini";
+const MULTI_STATUS: &str = "mods/Multi/status.ini";
+
+fn ini_lines(text: &str) -> BTreeMap<String, String> {
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
+        .collect()
+}
+
+/// `text` with `key=value` set: the line replaced where it is, else added at the end.
+fn ini_put(text: &str, key: &str, value: &str) -> String {
+    let mut found = false;
+    let mut out: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let is_key = !line.trim_start().starts_with('#')
+                && line.split_once('=').is_some_and(|(k, _)| k.trim() == key);
+            if is_key && !found {
+                found = true;
+                format!("{key}={value}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    if !found {
+        out.push(format!("{key}={value}"));
+    }
+    out.join("\n") + "\n"
+}
+
+/// The settings file the game reads now (the build's), else the launcher's copy.
+fn multi_settings_text() -> String {
+    target(MULTI_SETTINGS)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .or_else(|| std::fs::read_to_string(files_dir(MULTI).join(MULTI_SETTINGS)).ok())
+        .unwrap_or_default()
+}
+
+fn valid_code(code: &str) -> bool {
+    code.is_empty() || (code.len() == 6 && code.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+fn valid_name(name: &str) -> bool {
+    name.is_empty()
+        || ((2..=20).contains(&name.len())
+            && name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b)))
+}
+
+/// Sets the Multiplayer switch, the lobby code and the name, in the build (the game reads the
+/// file again every second) and in the launcher's copy.
+pub(crate) fn set_multi(enabled: bool, code: &str, name: &str) -> Result<(), String> {
+    let code = code.trim().to_ascii_uppercase();
+    let name = name.trim();
+    if !valid_code(&code) {
+        return Err(msg_str!("A lobby code is 6 letters and digits.").into());
+    }
+    if !valid_name(name) {
+        return Err(msg_str!("A name is 2 to 20 letters, digits, _ . or -.").into());
+    }
+    if !installed(MULTI) {
+        return Err(msg!("Install {name} first.", name = "Kerosene Multi"));
+    }
+    let mut text = multi_settings_text();
+    text = ini_put(&text, "enabled", if enabled { "1" } else { "0" });
+    text = ini_put(&text, "lobby_code", &code);
+    text = ini_put(&text, "name", name);
+    for path in [
+        target(MULTI_SETTINGS),
+        Some(files_dir(MULTI).join(MULTI_SETTINGS)),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if path.parent().is_some_and(Path::is_dir) {
+            std::fs::write(&path, &text).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+fn multi_view() -> Value {
+    let settings = ini_lines(&multi_settings_text());
+    // The status file is written every second while the game runs: an old one says nothing.
+    let status = target(MULTI_STATUS).and_then(|path| {
+        let age = std::fs::metadata(&path)
+            .ok()?
+            .modified()
+            .ok()?
+            .elapsed()
+            .ok()?;
+        (age < Duration::from_secs(5))
+            .then(|| std::fs::read_to_string(&path).ok())
+            .flatten()
+    });
+    let status = status.map(|text| ini_lines(&text));
+    json!({
+        "enabled": settings.get("enabled").is_some_and(|v| v == "1"),
+        "lobby_code": settings.get("lobby_code").cloned().unwrap_or_default(),
+        "name": settings.get("name").cloned().unwrap_or_default(),
+        "status": status.map(|s| json!({
+            "state": s.get("state").cloned().unwrap_or_default(),
+            "role": s.get("role").cloned().unwrap_or_default(),
+            "node": s.get("node").cloned().unwrap_or_default(),
+            "code": s.get("code").cloned().unwrap_or_default(),
+            "players": s.get("players").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0),
+            "ping": s.get("ping").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0),
+            "note": s.get("note").cloned().unwrap_or_default(),
+        })),
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
+// The view.
+
+/// The Mods tab: every mod of the catalogue and what the player has of it.
+pub(crate) fn view() -> Value {
+    refresh_latest();
+    let on = enabled();
+    let latest = LATEST
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map(|(_, tags)| tags.clone())
+        .unwrap_or_default();
+    let work = WORK.lock().unwrap().clone();
+    let mods: Vec<Value> = CATALOGUE
+        .iter()
+        .map(|def| {
+            let rec = record(def.id).filter(|_| files_dir(def.id).is_dir());
+            let error = match work.get(def.id) {
+                Some(Work::Failed(e)) => Some(crate::i18n::localize(e)),
+                _ => None,
+            };
+            json!({
+                "id": def.id,
+                "name": def.name,
+                "source": def.source,
+                "licence": def.licence,
+                "requires": def.requires,
+                "network": def.network,
+                "installed": rec.as_ref().map(|r| r.tag.clone()),
+                "latest": latest.get(def.id),
+                "enabled": on.contains(def.id),
+                "busy": matches!(work.get(def.id), Some(Work::Busy)),
+                "error": error,
+            })
+        })
+        .collect();
+    json!({
+        "mods": mods,
+        "build_installed": super::linko::package_dir().is_dir(),
+        "multi": multi_view(),
+    })
+}
+
+/// The names of the mods that are on, for the sidebar.
+pub(crate) fn enabled_names() -> Vec<String> {
+    enabled()
+        .iter()
+        .filter(|id| installed(id))
+        .filter_map(|id| find(id).map(|d| d.name.to_owned()))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn kerosene_takes_only_its_mods_folder() {
+        let def = find("kerosene").unwrap();
+        let zip = names(&[
+            "install.bat",
+            "INSTALL.txt",
+            "bin/xinput1_4.dll",
+            "mods/ViceHook.dll",
+            "mods/Kerosene.asi",
+            "mods/Kerosene/lang/en.json",
+        ]);
+        let plan = plan(def, &zip);
+        let to: Vec<&str> = plan.iter().map(|(t, _)| t.as_str()).collect();
+        assert_eq!(
+            to,
+            [
+                "mods/ViceHook.dll",
+                "mods/Kerosene.asi",
+                "mods/Kerosene/lang/en.json"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_top_folder_in_the_zip_is_passed_over() {
+        let def = find("kerosene-multi").unwrap();
+        let zip = names(&[
+            "kerosene-multi/mods/Multi.asi",
+            "kerosene-multi/mods/Multi/settings.ini",
+            "kerosene-multi/LICENSE",
+        ]);
+        let to: Vec<String> = plan(def, &zip).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(to, ["mods/Multi.asi", "mods/Multi/settings.ini"]);
+    }
+
+    #[test]
+    fn vise_goes_beside_the_program_without_its_installers() {
+        let def = find("vise").unwrap();
+        let zip = names(&[
+            "VISE/xinput1_4.dll",
+            "VISE/vise_core.dll",
+            "VISE/vise.ini",
+            "VISE/Install-VISE.cmd",
+            "VISE/README.md",
+            "VISE/plugins/vise-menu.asi",
+            "VISE/scripts/vise-manage.ps1",
+        ]);
+        let to: Vec<String> = plan(def, &zip).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(
+            to,
+            [
+                "runner/xinput1_4.dll",
+                "runner/vise_core.dll",
+                "runner/vise.ini",
+                "runner/plugins/vise-menu.asi",
+                "runner/scripts/vise-manage.ps1"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_character_editor_goes_into_vise_plugins() {
+        let def = find("modmee").unwrap();
+        let zip = names(&[
+            "ModmeeCharacterEditor/README.md",
+            "ModmeeCharacterEditor/modmee.asi",
+            "ModmeeCharacterEditor/modmee_core/x.dat",
+        ]);
+        let to: Vec<String> = plan(def, &zip).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(
+            to,
+            [
+                "runner/plugins/modmee.asi",
+                "runner/plugins/modmee_core/x.dat"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_swap_takes_the_larp_file_as_winmm() {
+        let def = find("protagonist-swap").unwrap();
+        let zip = names(&[
+            "for-Darner/protagonist-swap.dll",
+            "pkg/for-CNF/winmm.dll",
+            "Install for CNF.cmd",
+        ]);
+        let plan = plan(def, &zip);
+        assert_eq!(
+            plan,
+            [(
+                "runner/winmm.dll".to_owned(),
+                "pkg/for-CNF/winmm.dll".to_owned()
+            )]
+        );
+    }
+
+    #[test]
+    fn unsafe_zip_paths_are_refused() {
+        assert_eq!(clean("a\\b.dll").as_deref(), Some("a/b.dll"));
+        assert_eq!(clean("../x.dll"), None);
+        assert_eq!(clean("a/../../x"), None);
+        assert_eq!(clean("C:/x"), None);
+    }
+
+    #[test]
+    fn the_newest_release_with_the_file_is_taken() {
+        let def = find("kerosene").unwrap();
+        let release = |tag: &str, assets: &[&str]| ApiRelease {
+            tag_name: tag.into(),
+            draft: false,
+            assets: assets
+                .iter()
+                .map(|a| ApiAsset {
+                    name: (*a).into(),
+                    size: 1,
+                    browser_download_url: format!("https://x/{a}"),
+                    digest: Some("sha256:AB".into()),
+                })
+                .collect(),
+        };
+        let found = pick(
+            def,
+            vec![
+                release("v0.11.0", &["Kerosene-0.11.0-victory-darner.zip"]),
+                release(
+                    "v0.10.0-alpha",
+                    &[
+                        "Kerosene-0.10.0-alpha-victory-darner.zip",
+                        "Kerosene-0.10.0-alpha-larp.zip",
+                    ],
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(found.tag, "v0.10.0-alpha");
+        assert_eq!(found.asset, "Kerosene-0.10.0-alpha-larp.zip");
+        assert_eq!(found.sha256.as_deref(), Some("ab"));
+        let multi = find("kerosene-multi").unwrap();
+        assert!(pick(multi, vec![release("v0.37", &["kerosene-multi.zip"])]).is_none());
+        assert!(pick(
+            multi,
+            vec![release(
+                "mod-kerosene-multi-903237013",
+                &["kerosene-multi.zip"]
+            )]
+        )
+        .is_some());
+    }
+
+    #[test]
+    fn the_multiplayer_settings_are_changed_line_by_line() {
+        let text = "# c\nenabled=0\nlobby_code=\nname=\nsync_hz=10\n";
+        let out = ini_put(&ini_put(text, "enabled", "1"), "lobby_code", "ABC234");
+        assert_eq!(
+            out,
+            "# c\nenabled=1\nlobby_code=ABC234\nname=\nsync_hz=10\n"
+        );
+        assert_eq!(ini_put("", "name", "me"), "name=me\n");
+        assert!(
+            valid_code("ABC234") && valid_code("") && !valid_code("ABC23") && !valid_code("ABC 34")
+        );
+        assert!(valid_name("Linko_1") && !valid_name("a") && !valid_name("bad name"));
+    }
+
+    #[test]
+    fn every_needed_mod_is_in_the_catalogue() {
+        for def in CATALOGUE {
+            for need in def.requires {
+                assert!(find(need).is_some(), "{} needs {need}", def.id);
+            }
+        }
+    }
+}

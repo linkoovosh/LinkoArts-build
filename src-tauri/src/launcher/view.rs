@@ -44,6 +44,8 @@ struct LinkoView {
     versions: Vec<String>,
     /// The release chosen instead of the newest one; none: the newest.
     wanted: Option<String>,
+    /// The mods that are on (their names), for the sidebar.
+    mods: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -531,6 +533,7 @@ impl App {
                     .flatten(),
                 versions: linko::versions(),
                 wanted: linko::wanted_tag(),
+                mods: super::mods::enabled_names(),
             },
         }
     }

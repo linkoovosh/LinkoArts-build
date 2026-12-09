@@ -357,7 +357,46 @@ export interface Snapshot {
     versions: string[]
     /** The release chosen instead of the newest one; null: the newest. */
     wanted: string | null
+    /** The mods that are on (their names), for the sidebar. */
+    mods: string[]
   }
+}
+
+/** A mod of the launcher's catalogue (src-tauri/src/launcher/mods.rs). */
+export interface ModView {
+  id: string
+  name: string
+  /** Its source and its author's notes. */
+  source: string
+  licence: string
+  /** Mods it needs: turning it on turns them on. */
+  requires: string[]
+  /** It talks to a server while playing. */
+  network: boolean
+  /** The release installed; null: not installed. */
+  installed: string | null
+  /** The newest release, once GitHub was asked. */
+  latest: string | null
+  enabled: boolean
+  busy: boolean
+  error: string | null
+}
+
+/** What Kerosene Multi is doing, as its status file says while the game runs. */
+export interface MultiStatus {
+  state: "off" | "connecting" | "connected" | "error" | string
+  role: string
+  node: string
+  code: string
+  players: number
+  ping: number
+  note: string
+}
+
+export interface ModsView {
+  mods: ModView[]
+  build_installed: boolean
+  multi: { enabled: boolean; lobby_code: string; name: string; status: MultiStatus | null }
 }
 
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
@@ -489,6 +528,11 @@ export type Action =
   | { type: "import_build_zip"; path: string }
   | { type: "dismiss_import_error" }
   | { type: "dismiss_crash" }
+  | { type: "mods" }
+  | { type: "install_mod"; id: string }
+  | { type: "set_mod_enabled"; id: string; enabled: boolean }
+  | { type: "remove_mod"; id: string }
+  | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
   | { type: "install_tools" }
   | { type: "set_game_dir"; path: string }
   | { type: "find_game_files" }

@@ -8,6 +8,7 @@ export default {
     label: "Страницы",
     library: "Билд",
     settings: "Настройки",
+    mods: "Моды",
   },
   search: "Поиск по библиотеке",
   list: {

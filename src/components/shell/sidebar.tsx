@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ExternalLink, Gamepad2, Heart, MessageCircle, Minus, Plus, Settings2 } from "lucide-react"
+import { AlertTriangle, Check, ExternalLink, Gamepad2, Heart, MessageCircle, Minus, Plus, Puzzle, Settings2 } from "lucide-react"
 import { ProjectAvatar } from "@/components/art/project-avatar"
 import { Spinner } from "@/components/ui/spinner"
 import { Button } from "@/components/ui/button"
@@ -35,11 +35,13 @@ export function Sidebar() {
       </div>
       <nav className="space-y-1 px-2 pt-1" aria-label={t("shell.nav.label")}>
         <NavItem icon={<Gamepad2 />} label={t("shell.nav.library")} active={view === "library"} onClick={() => setView("library")} />
+        <NavItem icon={<Puzzle />} label={t("shell.nav.mods")} active={view === "mods"} onClick={() => setView("mods")} />
         <NavItem icon={<Settings2 />} label={t("shell.nav.settings")} active={view === "settings"} onClick={() => setView("settings")} />
       </nav>
       <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-2 pt-6 pb-4">
         <Builds />
         <Checklist />
+        <ModsOn />
       </div>
       <div className="space-y-2 border-t border-line px-2 py-3">
         <LauncherUpdate />
@@ -114,6 +116,34 @@ function Builds() {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** The mods that are on: a row opens the Mods page. */
+function ModsOn() {
+  const t = useT()
+  const setView = useStore((s) => s.setView)
+  const mods = useStore(useShallow((s) => s.snap?.linko.mods ?? []))
+  return (
+    <section aria-label={t("mods.sidebar.title")}>
+      <h2 className="px-2 pb-1 text-caption font-semibold tracking-[0.01em] text-fg-2">{t("mods.sidebar.title")}</h2>
+      {mods.length === 0 ? (
+        <button type="button" onClick={() => setView("mods")} className="w-full cursor-pointer rounded-md px-2 py-1.5 text-left text-caption text-fg-3 hover:bg-fill-1">
+          {t("mods.sidebar.none")}
+        </button>
+      ) : (
+        <ul role="list" className="space-y-0.5">
+          {mods.map((name) => (
+            <li key={name}>
+              <button type="button" onClick={() => setView("mods")} className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-body text-fg/90 hover:bg-fill-1">
+                <Puzzle className="size-3.5 shrink-0 text-accent-fg" />
+                <span className="truncate">{name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   )
 }
