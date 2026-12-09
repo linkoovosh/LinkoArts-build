@@ -1,5 +1,24 @@
 **English** · [Русский ниже](#русский)
 
+> **0.37 updates the base to larp v1.3.0 and larp main after it** (27 changes since 0.36), with LinkoArts' own changes
+> on top. A test build: **not started by us before the release, speed not measured.** If it runs worse for you,
+> LinkoArts Launcher's Changes tab goes back to 0.36.
+
+### New in 0.37
+
+- **Black and flickering objects on NVIDIA fixed** (stale data in mesh-shader pipelines, larp #2811).
+- **DLSS frame generation gets the game's camera again:** a driven car's bumper and wheels no longer flicker in
+  generated frames (larp #3838).
+- **Tiled shadows translate exactly on 32-lane cards** (NVIDIA).
+- **Aircraft throttle on W and S** with the Classic PC layout.
+- **Crash reports say more:** the bytes of the faulting instruction and the memory at the registers; the log starts with
+  the build, the system and the card.
+- **Shaders are translated once more at the first start:** larp narrowed the shader cache's key, so the old entries do
+  not match. The first minutes may stutter; the driver's own cache stays.
+- **Not checked yet:** all of it in a real game on our PC, speed.
+
+### Earlier, in 0.36
+
 > **0.36 updates the base to larp main after v1.2.6-rc.2** (4 changes since 0.35), with LinkoArts' own changes on top.
 > A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
 > Launcher's Changes tab goes back to 0.35.
@@ -122,6 +141,25 @@
 ---
 
 ## Русский
+
+> **0.37 — основа обновлена до larp v1.3.0 и larp main после него** (27 правок после 0.36), правки LinkoArts сверху.
+> Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
+> «Изменения» LinkoArts Launcher можно вернуться на 0.36.
+
+### Что нового в 0.37
+
+- **Исправлены чёрные и мерцающие объекты на NVIDIA** (устаревшие данные в конвейерах mesh-шейдеров, larp #2811).
+- **Генерация кадров DLSS снова получает камеру игры:** бампер и колёса машины в сгенерированных кадрах больше не
+  мерцают (larp #3838).
+- **Мозаичные тени на картах с 32 дорожками переводятся точно** (NVIDIA).
+- **Газ самолёта на W и S** на раскладке Classic PC.
+- **При вылете в журнале больше сведений:** байты команды, на которой упало, и память по регистрам; журнал начинается
+  со сборки, системы и видеокарты.
+- **При первом запуске шейдеры один раз переводятся заново:** larp сузил ключ кэша шейдеров, старые записи не
+  подходят. Первые минуты возможны подтормаживания; кэш драйвера сохраняется.
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость.
+
+### Раньше, в 0.36
 
 > **0.36 — основа обновлена до larp main после v1.2.6-rc.2** (4 правки после 0.35), правки LinkoArts сверху.
 > Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
