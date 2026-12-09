@@ -7,14 +7,14 @@ export default {
   },
   loading: "Loading the library",
   online: {
-    off: "Off — switch it on to play online",
+    off: "Off — switch on and set up",
     installing: "Getting Kerosene and Kerosene Multi…",
     failed: "It did not work — see Mods",
     murchat: "MurCHAT: {state}",
     ready: "On — start the game",
     connecting: "Joining the lobby…",
     lobby: "Lobby {code} · players: {players}",
-    open: "Open the online settings (Mods)",
+    open: "Set up online: mods, MurCHAT, name, lobby",
   },
   hero: {
     playtime: "Playtime",

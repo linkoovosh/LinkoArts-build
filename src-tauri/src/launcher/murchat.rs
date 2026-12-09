@@ -133,8 +133,23 @@ pub(crate) fn online(on: bool) -> Result<(), String> {
         l.error.clear();
         save(l);
     });
-    *ONLINE.lock().unwrap() = "installing".into();
-    std::thread::spawn(|| {
+    prepare(true);
+    Ok(())
+}
+
+/// The setup panel's first step (and the switch's): Kerosene and Kerosene Multi got when missing
+/// and switched on in the launcher. `finish`: the multiplayer's own switch goes on after (only
+/// the panel's Apply does that, with the lobby and the name in place).
+fn prepare(finish: bool) {
+    {
+        let mut job = ONLINE.lock().unwrap();
+        if job.as_str() == "installing" {
+            return;
+        }
+        *job = "installing".into();
+    }
+    BUMP.store(true, std::sync::atomic::Ordering::Relaxed);
+    std::thread::spawn(move || {
         let result = (|| -> Result<(), String> {
             super::mods::get_online()?;
             for _ in 0..600 {
@@ -145,7 +160,10 @@ pub(crate) fn online(on: bool) -> Result<(), String> {
                 }
             }
             super::mods::set_enabled("kerosene-multi", true)?;
-            super::mods::set_multi_enabled(true)
+            if finish {
+                super::mods::set_multi_enabled(true)?;
+            }
+            Ok(())
         })();
         *ONLINE.lock().unwrap() = match result {
             Ok(()) => String::new(),
@@ -153,7 +171,6 @@ pub(crate) fn online(on: bool) -> Result<(), String> {
         };
         BUMP.store(true, std::sync::atomic::Ordering::Relaxed);
     });
-    Ok(())
 }
 
 /// Something changed off the thread (an invite's install): the thread tells the window.
@@ -1408,6 +1425,10 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
     }
     if what == "online" {
         return online(on);
+    }
+    if what == "online_prepare" {
+        prepare(false);
+        return Ok(());
     }
     with(|l| {
         match what {

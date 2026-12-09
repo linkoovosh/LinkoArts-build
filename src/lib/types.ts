@@ -599,7 +599,7 @@ export type Action =
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
   | {
       type: "murchat"
-      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online"
+      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online" | "online_prepare"
       on?: boolean
       ids?: string[]
     }

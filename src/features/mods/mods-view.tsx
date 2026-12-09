@@ -12,6 +12,7 @@ import { run } from "@/lib/store"
 import type { ModsView as Mods, ModView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { MurchatPanel } from "./murchat-panel"
+import { OnlineSetup } from "./online-setup"
 
 /** What PortWatch's testers say of each mod on LarpCity (larp), 9 Dec 2026: yes of n. */
 const TESTED: Record<string, [number, number]> = {
@@ -160,18 +161,25 @@ function OnlinePanel({ mods, onChange }: { mods: Mods; onChange: (view: Mods) =>
   const m = mods.murchat
   const on = Boolean(m.online)
   const job = m.online_job ?? ""
+  const [setup, setSetup] = useState(false)
+  // On: the setup opens, and online goes on only at its Apply. Off: at once.
   const flip = async (next: boolean) => {
-    const view = await run<Mods>({ type: "murchat", what: "online", on: next })
+    if (next) {
+      setSetup(true)
+      return
+    }
+    const view = await run<Mods>({ type: "murchat", what: "online", on: false })
     if (view) onChange(view)
   }
   const multiInstalled = Boolean(mods.mods.find((x) => x.id === "kerosene-multi")?.installed)
   return (
     <Group title={t("mods.online.title")} description={t("mods.online.description")}>
       <Row label={t("mods.online.switch")} hint={job === "installing" ? t("mods.online.installing") : job.startsWith("failed:") ? t("mods.online.failed", { why: job.slice(7) }) : t("mods.online.hint")}>
-        <Switch checked={on || job === "installing"} disabled={job === "installing"} onCheckedChange={(next) => void flip(next)} aria-label={t("mods.online.switch")} />
+        <Switch checked={on} onCheckedChange={(next) => void flip(next)} aria-label={t("mods.online.switch")} />
+        <OnlineSetup open={setup} onOpenChange={setSetup} mods={mods} onChange={onChange} />
       </Row>
-      {(on || m.wanted) && multiInstalled && <MultiPanel mods={mods} onChange={onChange} bare />}
-      {(on || m.wanted) && <MurchatPanel mods={mods} onChange={onChange} multiReady={on} bare />}
+      {on && multiInstalled && <MultiPanel mods={mods} onChange={onChange} bare />}
+      {on && <MurchatPanel mods={mods} onChange={onChange} multiReady={on} bare />}
     </Group>
   )
 }

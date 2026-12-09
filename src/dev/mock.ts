@@ -103,7 +103,8 @@ const state = {
     reports: "ask",
     report_ask: params.has("crashreport") ? { seq: 1, summary: "device_removed 0x887a0005" } : null,
     report_state: "",
-    online: params.has("murchat"),
+    // ?onlineoff=1: connected, online not set up yet (the setup panel opens on the switch).
+    online: params.has("murchat") && !params.has("onlineoff"),
     online_job: "",
   } as ModsView["murchat"],
   multi: { enabled: params.has("mods"), lobby_code: "", name: "Linko", status: params.has("mods") ? { state: "connected", role: "host", node: "ROCKNITE EU-FR 1", code: "K7Q2ZP", players: 3, ping: 41, note: "Multi: lobby K7Q2ZP" } : null } as ModsView["multi"],
@@ -425,6 +426,7 @@ async function act(a: Action): Promise<unknown> {
       if (a.what === "invite") for (const f of m.friends) if (a.ids?.includes(f.id)) f.invite = "sent"
       if (a.what === "clear_party") for (const f of m.friends) f.invite = null
       if (a.what === "online") Object.assign(m, { online: Boolean(a.on), wanted: Boolean(a.on) })
+      if (a.what === "online_prepare") for (const x of state.mods) if (x.id === "kerosene" || x.id === "kerosene-multi") Object.assign(x, { installed: x.latest, enabled: true })
       if (a.what === "reports_ask" || a.what === "reports_always" || a.what === "reports_never") m.reports = a.what.slice(8) as typeof m.reports
       return modsView()
     }

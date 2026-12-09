@@ -1,10 +1,11 @@
 import { Globe } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
+import { OnlineSetup } from "@/features/mods/online-setup"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip } from "@/components/ui/tooltip"
 import { useT } from "@/i18n"
 import { act as send } from "@/lib/api"
-import { run, useStore } from "@/lib/store"
+import { run } from "@/lib/store"
 import type { ModsView as Mods } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -14,8 +15,8 @@ import { cn } from "@/lib/utils"
  */
 export function OnlineChip() {
   const t = useT()
-  const setView = useStore((s) => s.setView)
   const [mods, setMods] = useState<Mods | null>(null)
+  const [setup, setSetup] = useState(false)
   // Quietly: a refusal here is not worth a toast every two seconds.
   const load = useCallback(async () => {
     try {
@@ -39,7 +40,7 @@ export function OnlineChip() {
     ? t("library.online.installing")
     : job.startsWith("failed:")
       ? t("library.online.failed")
-      : !on && !m.wanted
+      : !on
         ? t("library.online.off")
         : m.state !== "on"
           ? t("library.online.murchat", { state: (t(`mods.murchat.state.${m.state}` as never) as string) || m.state })
@@ -52,20 +53,26 @@ export function OnlineChip() {
   const bad = job.startsWith("failed:") || ["revoked", "denied", "error"].includes(m.state)
   // i18n-ignore: the name of the service
   const name = "LinkoArts Online"
+  // On: the setup opens, and online goes on only at its Apply. Off: at once.
   const flip = async (next: boolean) => {
-    const view = await run<Mods>({ type: "murchat", what: "online", on: next })
+    if (next) {
+      setSetup(true)
+      return
+    }
+    const view = await run<Mods>({ type: "murchat", what: "online", on: false })
     if (view) setMods(view)
   }
   return (
     <div className="flex h-12 items-center gap-3 rounded-xl border border-line-2 bg-[rgb(0_0_0/0.28)] py-1.5 pr-3 pl-3.5 backdrop-blur-md">
       <Globe className={cn("size-5 shrink-0", good ? "text-ok" : on ? "text-accent" : "text-fg-3")} />
       <Tooltip label={t("library.online.open")}>
-        <button type="button" className="flex min-w-0 flex-col items-start text-left leading-tight" onClick={() => setView("mods")}>
+        <button type="button" className="flex min-w-0 flex-col items-start text-left leading-tight" onClick={() => setSetup(true)}>
           <span className="text-body font-semibold text-fg">{name}</span>
           <span className={cn("max-w-[260px] truncate text-caption", good ? "text-ok" : bad ? "text-bad" : "text-fg-3")}>{line}</span>
         </button>
       </Tooltip>
-      <Switch checked={on || installing} disabled={installing} onCheckedChange={(next) => void flip(next)} aria-label={name} />
+      <Switch checked={on} onCheckedChange={(next) => void flip(next)} aria-label={name} />
+      <OnlineSetup open={setup} onOpenChange={setSetup} mods={mods} onChange={setMods} />
     </div>
   )
 }
