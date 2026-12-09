@@ -1303,6 +1303,42 @@ fn write_multi(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Where the multiplayer stands, for an invite taken in MurCHAT: `ready` (it and what it needs
+/// are installed), `busy` (being installed), `missing`, or why its install failed.
+pub(crate) fn online_state() -> &'static str {
+    let Some(def) = find(MULTI) else {
+        return "missing";
+    };
+    let chain: Vec<&str> = def.requires.iter().copied().chain([MULTI]).collect();
+    let work = WORK.lock().unwrap();
+    if chain
+        .iter()
+        .any(|id| matches!(work.get(*id), Some(Work::Busy)))
+    {
+        return "busy";
+    }
+    if chain
+        .iter()
+        .any(|id| matches!(work.get(*id), Some(Work::Failed(_))))
+    {
+        return "the multiplayer could not be installed";
+    }
+    if chain.iter().all(|id| installed(id)) {
+        "ready"
+    } else {
+        "missing"
+    }
+}
+
+/// Gets the multiplayer (with what it needs) when it is not installed; it is switched on once
+/// it is ([`set_enabled`]).
+pub(crate) fn get_online() -> Result<(), String> {
+    if online_state() == "missing" {
+        install(MULTI)?;
+    }
+    Ok(())
+}
+
 /// The multiplayer name, from MurCHAT (`murchat`), when it is a valid one.
 pub(crate) fn set_multi_name(name: &str) -> Result<(), String> {
     if !valid_name(name) || name.is_empty() || !installed(MULTI) {

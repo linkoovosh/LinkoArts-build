@@ -47,6 +47,17 @@ struct Friend {
     avatar_hash: Option<String>,
 }
 
+/// An invite taken in MurCHAT, as it goes: `ask` (the window asks the player), `installing`
+/// (what the multiplayer needs is being got), `ready` (the lobby is in; the window starts the
+/// game), `declined`, `failed:<why>`.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct JoinAsk {
+    seq: u64,
+    from: String,
+    lobby: String,
+    state: String,
+}
+
 #[derive(Default)]
 struct Link {
     /// The player pressed "Connect MurCHAT" (kept in `link.json`).
@@ -64,9 +75,9 @@ struct Link {
     out: Vec<String>,
     next_id: u64,
     asked: BTreeMap<u64, String>,
-    /// The last invite this player took: (its number, who, the lobby), for the window to start
-    /// the game when it does not run.
-    join: Option<(u64, String, String)>,
+    /// The last invite this player took in MurCHAT: the window asks "join?", and on yes the
+    /// launcher gets what the multiplayer needs and the game starts.
+    join: Option<JoinAsk>,
     /// The status last given to MurCHAT ("" when none).
     presence: String,
     /// The F10 file as last written.
@@ -87,9 +98,14 @@ struct Link {
     avatars: BTreeMap<String, (String, String)>,
     /// Pictures asked for and not come yet, by user.
     avatar_asked: BTreeMap<String, String>,
+    /// F10 asked for MurCHAT's own invite picker; it opens once the lobby is known.
+    pick: bool,
 }
 
 static LINK: Mutex<Option<Link>> = Mutex::new(None);
+
+/// Something changed off the thread (an invite's install): the thread tells the window.
+static BUMP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A test's run: nothing is written into the game's files (the player's own name and lobby).
 static DRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -542,6 +558,16 @@ fn take_line(link: &mut Link, line: &str) {
     }
     match cmd.as_str() {
         "report.send" => link.report_state = "sent".into(),
+        "invite.pick" => {
+            for id in data["sent"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                link.invites.insert(id.to_owned(), "sent".into());
+            }
+        }
         "hello" => {
             if let Some(key) = data["appKey"].as_str() {
                 save_key(key);
@@ -590,21 +616,66 @@ fn take_line(link: &mut Link, line: &str) {
     }
 }
 
-/// The lobby of an invite the player took: it goes into the multiplayer's settings (the game
-/// takes it within a second when it runs), and the window starts the game when it does not.
+/// An invite the player took: kept for the window's question ("X invites you to play online:
+/// join?"); nothing is changed until the player says yes ([`join_yes`]).
 fn join(link: &mut Link, lobby: &str, from: &str) {
     if !valid_lobby(lobby) {
         link.error = format!("invite: not a lobby: {lobby}");
         return;
     }
-    if !dry() {
-        if let Err(error) = super::mods::join_lobby(lobby) {
-            link.error = error;
-            return;
-        }
+    let seq = link.join.as_ref().map_or(1, |j| j.seq + 1);
+    link.join = Some(JoinAsk {
+        seq,
+        from: from.to_owned(),
+        lobby: lobby.to_owned(),
+        state: "ask".to_owned(),
+    });
+}
+
+/// The player said yes: the multiplayer (with Kerosene) is got and switched on when it is not,
+/// the lobby goes into its settings, and the window starts the game, with the player's own
+/// settings and graphics.
+fn join_yes(changed: impl Fn() + Send + 'static) {
+    let Some(ask) = with(|l| l.join.clone()) else {
+        return;
+    };
+    if ask.state != "ask" {
+        return;
     }
-    let seq = link.join.as_ref().map_or(1, |(n, _, _)| n + 1);
-    link.join = Some((seq, from.to_owned(), lobby.to_owned()));
+    let seq = ask.seq;
+    let set = move |state: String| {
+        with(|l| {
+            if let Some(j) = l.join.as_mut().filter(|j| j.seq == seq) {
+                j.state = state;
+            }
+        })
+    };
+    set("installing".into());
+    BUMP.store(true, std::sync::atomic::Ordering::Relaxed);
+    std::thread::spawn(move || {
+        let result = (|| -> Result<(), String> {
+            if dry() {
+                return Ok(());
+            }
+            super::mods::get_online()?;
+            // Up to ten minutes for the download.
+            for _ in 0..600 {
+                match super::mods::online_state() {
+                    "ready" => break,
+                    "busy" => std::thread::sleep(Duration::from_secs(1)),
+                    other => return Err(other.to_owned()),
+                }
+            }
+            super::mods::set_enabled("kerosene-multi", true)?;
+            super::mods::join_lobby(&ask.lobby)
+        })();
+        set(match result {
+            Ok(()) => "ready".into(),
+            Err(e) => format!("failed:{e}"),
+        });
+        BUMP.store(true, std::sync::atomic::Ordering::Relaxed);
+        changed();
+    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -818,7 +889,7 @@ fn run_on(pipe_name: &str, changed: impl Fn(), stop: &dyn Fn() -> bool) {
     let mut next_tick = Instant::now();
     while !stop() {
         std::thread::sleep(Duration::from_millis(150));
-        let mut dirty = false;
+        let mut dirty = BUMP.swap(false, std::sync::atomic::Ordering::Relaxed);
         // A link a second start handed over.
         if let Ok(text) = std::fs::read_to_string(join_file()) {
             let _ = std::fs::remove_file(join_file());
@@ -938,6 +1009,10 @@ fn tick(link: &mut Link) -> bool {
         let _ = std::fs::remove_file(&ask_file);
         for line in text.lines() {
             if let Some((k, v)) = line.split_once('=') {
+                if k.trim() == "pick" {
+                    link.pick = true;
+                    changed = true;
+                }
                 if k.trim() == "invite" && link.friends.iter().any(|f| f.id == v.trim()) {
                     link.invites.insert(v.trim().to_owned(), "pending".into());
                     changed = true;
@@ -977,6 +1052,19 @@ fn tick(link: &mut Link) -> bool {
             None => send(link, "presence.clear", json!({})),
         }
         link.presence = presence;
+    }
+    // F10's "invite through MurCHAT": MurCHAT shows its own picker of friends over the game.
+    if link.pick {
+        if let Some(lobby) = game.as_ref().and_then(|g| g.lobby.clone()) {
+            link.pick = false;
+            let g = game.as_ref().expect("a game with a lobby");
+            send(
+                link,
+                "invite.pick",
+                json!({ "lobby": lobby, "lobbyLabel": format!("Лобби {}/{}", g.players, g.max), "game": GAME }),
+            );
+            changed = true;
+        }
     }
     // The party: invited as soon as the lobby is known.
     if let Some(g) = &game {
@@ -1180,7 +1268,7 @@ pub(crate) fn view() -> Value {
                 "avatar": kept_avatar(&m["avatar"]),
             })),
             "friends": friends,
-            "join": l.join.as_ref().map(|(n, who, lobby)| json!({ "seq": n, "from": who, "lobby": lobby })),
+            "join": l.join.as_ref().map(|j| json!({ "seq": j.seq, "from": j.from, "lobby": j.lobby, "state": j.state })),
             "reports": l.reports,
             "test": cfg!(feature = "testbuild"),
             "report_ask": l.report.as_ref().and(l.report_ask.as_ref()).map(|(n, summary)| json!({ "seq": n, "summary": summary })),
@@ -1189,8 +1277,13 @@ pub(crate) fn view() -> Value {
     })
 }
 
-/// The player's buttons: `connect`, `disconnect`, `nick` (on/off), `invite` (friends).
+/// The player's buttons: `connect`, `disconnect`, `nick` (on/off), `invite` (friends), and the
+/// answer to an invite (`join_yes`, `join_no`).
 pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
+    if what == "join_yes" {
+        join_yes(|| {});
+        return Ok(());
+    }
     with(|l| {
         match what {
             "connect" => {
@@ -1210,6 +1303,11 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                 }
             }
             "clear_party" => l.invites.clear(),
+            "join_no" => {
+                if let Some(j) = l.join.as_mut() {
+                    j.state = "declined".into();
+                }
+            }
             // The report waiting: this one goes / never, and the standing choice.
             "report_send" => {
                 l.report_ok = l.report.is_some();

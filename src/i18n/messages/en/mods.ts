@@ -100,6 +100,18 @@ export default {
     chosen: "Ticked: {n}",
     joining: "{from} invites you: joining the lobby.",
     joiningNoName: "A MurCHAT invite: joining the lobby.",
+    ask: {
+      title: "{from} invites you to play online",
+      titleNoName: "You are invited to play online",
+      text: "Join? The launcher gets what is missing (the multiplayer, Kerosene) and starts the game with your own settings.",
+      yes: "Yes",
+      no: "No",
+      installing: "Getting the multiplayer…",
+      installingBuild: "Getting LinkoArts build; the game starts right after…",
+      starting: "Joining the lobby and starting the game…",
+      joinedRunning: "The game already runs: it is joining the lobby.",
+      failed: "Online could not be got ready: {why}",
+    },
     reports: {
       title: "Crash reports to the developer",
       hint: "If the game crashes, the launcher can send its author, through MurCHAT, what happened, the hardware (processor, graphics card, memory, Windows) and the end of the log without your name, folders or keys. Only the author sees it, and it goes after 30 days. Nothing goes without your yes.",

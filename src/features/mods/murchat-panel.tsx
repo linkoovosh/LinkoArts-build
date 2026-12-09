@@ -345,19 +345,67 @@ export function MurchatReportAsk() {
 export function MurchatJoin() {
   const t = useT();
   const join = useStore((s) => s.snap?.murchat?.join ?? null);
-  const seen = useRef<number | null>(null);
+  const installedBuild = useStore((s) => s.snap?.linko?.installed ?? null);
+  const asked = useRef<number | null>(null);
+  const done = useRef<number | null>(null);
+  const waitBuild = useRef(false);
   useEffect(() => {
     if (!join) return;
-    if (seen.current === join.seq) return;
-    seen.current = join.seq;
-    toast(
-      join.from
-        ? t("mods.murchat.joining", { from: join.from })
-        : t("mods.murchat.joiningNoName"),
-    );
-    const snap = useStore.getState().snap;
-    const repo = linkoRepo();
-    if (!snap?.job.running && repo) void playNow(repo);
+    const id = `murchat-join-${join.seq}`;
+    // The question, once per invite: nothing changes until the player says yes.
+    if (join.state === "ask" && asked.current !== join.seq) {
+      asked.current = join.seq;
+      toast(
+        join.from
+          ? t("mods.murchat.ask.title", { from: join.from })
+          : t("mods.murchat.ask.titleNoName"),
+        {
+          id,
+          description: t("mods.murchat.ask.text"),
+          duration: Infinity,
+          action: {
+            label: t("mods.murchat.ask.yes"),
+            onClick: () => void run({ type: "murchat", what: "join_yes" }),
+          },
+          cancel: {
+            label: t("mods.murchat.ask.no"),
+            onClick: () => void run({ type: "murchat", what: "join_no" }),
+          },
+        },
+      );
+    }
+    if (join.state === "installing")
+      toast.loading(t("mods.murchat.ask.installing"), { id });
+    if (join.state.startsWith("failed:") && done.current !== join.seq) {
+      done.current = join.seq;
+      toast.error(t("mods.murchat.ask.failed", { why: join.state.slice(7) }), {
+        id,
+      });
+    }
+    // Ready: the lobby is in the multiplayer; the game starts (with the player's own settings),
+    // after the build itself when it is not installed yet.
+    if (join.state === "ready" && done.current !== join.seq) {
+      done.current = join.seq;
+      const snap = useStore.getState().snap;
+      const repo = linkoRepo();
+      if (snap?.job.running) {
+        toast.success(t("mods.murchat.ask.joinedRunning"), { id });
+      } else if (repo && !snap?.linko?.installed) {
+        waitBuild.current = true;
+        toast.loading(t("mods.murchat.ask.installingBuild"), { id });
+        void run({ type: "install", repo });
+      } else if (repo) {
+        toast.success(t("mods.murchat.ask.starting"), { id });
+        void playNow(repo);
+      }
+    }
   }, [join, t]);
+  // The build came: now the game starts.
+  useEffect(() => {
+    if (!waitBuild.current || !installedBuild) return;
+    waitBuild.current = false;
+    const repo = linkoRepo();
+    if (repo) void playNow(repo);
+  }, [installedBuild]);
   return null;
 }

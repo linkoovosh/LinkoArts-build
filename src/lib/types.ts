@@ -440,7 +440,7 @@ export interface MurchatView {
   me: { name: string; tag: string; handle: string; avatar?: string | null } | null
   friends: MurchatFriend[]
   /** The last invite the player took in MurCHAT: the window starts the game for it. */
-  join: { seq: number; from: string; lobby: string } | null
+  join: { seq: number; from: string; lobby: string; state: string } | null
   /** Crash reports to the developer: ask (nothing goes until the player says), always, never. */
   reports: "ask" | "always" | "never"
   /** A report made after a crash, waiting for the player's yes. */
@@ -596,7 +596,7 @@ export type Action =
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
   | {
       type: "murchat"
-      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash"
+      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no"
       on?: boolean
       ids?: string[]
     }
