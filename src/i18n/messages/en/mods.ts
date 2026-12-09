@@ -123,6 +123,7 @@ export default {
       failed_rate_limited: "too often, wait a bit",
       failed: "did not work: {why}",
     },
+    waiting: "Invites wait for the lobby: {why}",
     stateLabel: "MurCHAT: {state}",
     connect: "Connect MurCHAT",
     disconnect: "Disconnect",

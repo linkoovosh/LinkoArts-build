@@ -266,6 +266,11 @@ export function MurchatPanel({
           )}
         </div>
       </Row>
+      {m.waiting && (
+        <div className="px-4 py-2 text-secondary text-warn">
+          {t("mods.murchat.waiting", { why: m.waiting })}
+        </div>
+      )}
       {m.error && (
         <div className="px-4 py-2 text-secondary text-fg-3">{m.error}</div>
       )}

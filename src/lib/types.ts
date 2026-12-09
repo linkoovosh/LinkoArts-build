@@ -457,6 +457,8 @@ export interface MurchatView {
   report_state: string
   /** A test launcher (built with `testbuild`): it can simulate a crash. */
   test?: boolean
+  /** Why invites wait for the lobby (empty: they do not). */
+  waiting?: string
   /** The one online switch (LinkoArts Online): on, and its work (installing, failed:<why>). */
   online?: boolean
   online_job?: string

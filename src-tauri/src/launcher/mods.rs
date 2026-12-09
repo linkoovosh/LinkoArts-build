@@ -1440,6 +1440,41 @@ pub(crate) fn multi_lobby() -> Option<Lobby> {
     })
 }
 
+/// Why the game has no lobby MurCHAT can carry now, in a few words (for the window and
+/// murchat.log).
+pub(crate) fn lobby_why() -> String {
+    let Some(path) = target(MULTI_STATUS) else {
+        return "the build is not installed".into();
+    };
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return "the multiplayer has not run yet (no Multi/status.ini): start the game with online on".into();
+    };
+    let age = meta
+        .modified()
+        .ok()
+        .and_then(|m| m.elapsed().ok())
+        .map_or(u64::MAX, |d| d.as_secs());
+    if age > 5 {
+        return format!("the game is not running (Multi/status.ini is {age} s old)");
+    }
+    let status = ini_lines(&std::fs::read_to_string(&path).unwrap_or_default());
+    let settings = ini_lines(&multi_settings_text());
+    let state = status.get("state").cloned().unwrap_or_default();
+    let code = status.get("code").cloned().unwrap_or_default();
+    if state != "connected" {
+        let note = status.get("note").cloned().unwrap_or_default();
+        return format!("the multiplayer is {state} {note}")
+            .trim()
+            .to_owned();
+    }
+    if code.is_empty() {
+        let room = settings.get("lobby_room").cloned().unwrap_or_default();
+        let node = settings.get("lobby_node").cloned().unwrap_or_default();
+        return format!("a lobby without a code (room '{room}' at '{node}')");
+    }
+    format!("lobby code '{code}' is not one MurCHAT takes")
+}
+
 /// The settings with no public lobby chosen (Kerosene Multi 1.0 and newer keep it in
 /// `lobby_public`, `lobby_room` and `lobby_node`); keys the file does not have stay out.
 fn without_public_lobby(text: &str) -> String {

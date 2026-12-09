@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.7
+
+### Added
+- **Why a MurCHAT invite waits, and a log of the link.** When friends are invited (F10's "Invite through MurCHAT", "Play together", "Invite chosen") and the game has no lobby MurCHAT can carry yet, the Mods page says why: the game is not running, the multiplayer is connecting or off, or a lobby without a code. `murchat.log` in the launcher's `murchat` folder keeps what went to MurCHAT (invites, picker, presence, joins), every refusal with its reason, and why invites waited; the MurCHAT key is never in it. A player whose invites do not go can send that file.
+
 ## 0.6.6
 
 ### Fixed

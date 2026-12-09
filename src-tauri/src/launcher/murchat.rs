@@ -104,6 +104,8 @@ struct Link {
     avatar_asked: BTreeMap<String, String>,
     /// F10 asked for MurCHAT's own invite picker; it opens once the lobby is known.
     pick: bool,
+    /// Why invites wait (no lobby yet), or empty.
+    waiting: String,
     /// People from shared MurCHAT servers playing LinkoArts now with an open lobby (`players`).
     players: Vec<Friend>,
     /// Asking to join someone's lobby, by them: `asking`, `granted`, `denied`, `expired`,
@@ -205,6 +207,30 @@ fn with<T>(f: impl FnOnce(&mut Link) -> T) -> T {
         }
     });
     f(link)
+}
+
+/// One line in `murchat.log` beside the link (what MurCHAT refused, what was sent, why an
+/// invite waits): a player can send it when the link does not work. Never the key.
+fn log(text: &str) {
+    if dry() {
+        return;
+    }
+    use std::io::Write as _;
+    let path = folder().join("murchat.log");
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 512 * 1024) {
+        let _ = std::fs::rename(&path, folder().join("murchat.old.log"));
+    }
+    let _ = std::fs::create_dir_all(folder());
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let _ = writeln!(f, "{} {text}", iso_time(now));
+    }
 }
 
 fn folder() -> PathBuf {
@@ -595,6 +621,12 @@ fn send(link: &mut Link, cmd: &str, args: Value) {
     link.asked.insert(id, cmd.to_owned());
     // (`invite.send:<friend>` is kept here to know whose invite failed; MurCHAT gets the command.)
     let wire = cmd.split(':').next().unwrap_or(cmd);
+    if !matches!(
+        wire,
+        "hello" | "avatar.get" | "identity" | "friends" | "players"
+    ) {
+        log(&format!("-> {wire} {args}"));
+    }
     link.out
         .push(json!({ "id": id, "cmd": wire, "args": args }).to_string());
 }
@@ -718,6 +750,7 @@ fn take_line(link: &mut Link, line: &str) {
     let data = &v["data"];
     if !ok {
         let error = v["error"].as_str().unwrap_or("error").to_owned();
+        log(&format!("<- {cmd}: refused, {error}"));
         if cmd == "hello" {
             match error.as_str() {
                 // A key MurCHAT no longer knows, or the player said no: asked again only at
@@ -782,6 +815,7 @@ fn take_line(link: &mut Link, line: &str) {
             }
             link.state = "on";
             link.error.clear();
+            log("connected to MurCHAT");
             send(link, "identity", json!({}));
             send(link, "friends", json!({}));
             send(link, "players", json!({}));
@@ -1296,6 +1330,20 @@ fn tick(link: &mut Link) -> bool {
         }
         link.presence = presence;
     }
+    // Invites that wait for the lobby: why, in the window and the log (once a change).
+    let wants = link.pick || link.invites.values().any(|s| s == "pending");
+    let why = if wants && game.as_ref().and_then(|g| g.lobby.as_ref()).is_none() {
+        super::mods::lobby_why()
+    } else {
+        String::new()
+    };
+    if why != link.waiting {
+        if !why.is_empty() {
+            log(&format!("invites wait: {why}"));
+        }
+        link.waiting = why;
+        changed = true;
+    }
     // F10's "invite through MurCHAT": MurCHAT shows its own picker of friends over the game.
     if link.pick {
         if let Some(lobby) = game.as_ref().and_then(|g| g.lobby.clone()) {
@@ -1514,6 +1562,7 @@ pub(crate) fn view() -> Value {
             "wanted": l.wanted,
             "use_nick": l.use_nick,
             "error": l.error,
+            "waiting": l.waiting,
             "me": l.me.as_ref().map(|m| json!({
                 "name": m["username"],
                 "tag": m["discriminator"],
