@@ -1169,7 +1169,8 @@ pub(super) fn take_mouse() -> Vec<MouseEvent> {
 
 /// What is at `x`, `y` of the last picture: the last thing painted there.
 fn spot_at(x: f32, y: f32) -> Option<Spot> {
-    spot_in(&HITS.lock().ok()?, x, y)
+    let hits = HITS.lock().ok()?;
+    spot_in(&hits, x, y)
 }
 
 fn spot_in(hits: &Hits, x: f32, y: f32) -> Option<Spot> {
