@@ -1,5 +1,23 @@
 **English** · [Русский ниже](#русский)
 
+> **0.39 updates the base to larp main after v1.3.1-rc** (about 30 changes since 0.38; larp's v1.3.0 is now all in
+> main), with LinkoArts' own changes on top. A test build: **not started by us before the release, speed not measured.**
+> If it runs worse for you, LinkoArts Launcher's Changes tab goes back to 0.38.
+
+### New in 0.39
+
+- **A wait inside the game no longer spins the CPU:** the fence at +0x4FB0AD0 is waited on with WaitOnAddress (larp #4477).
+- **DirectStorage:** urgent reads keep their priority (larp #4014); after a failed open the store stops writing (#3292);
+  common source errors are explained in the log (#4668).
+- **NVIDIA's shader heap** is read from the profile that applies to the program's path (larp #4313).
+- **Shader translation fixes:** half-precision interpolation (#4584), large VALU destination codes refused instead of a
+  crash (#4293).
+- **The pipelines' warm manifest** is kept when a diagnostic switch is set and knows modules by their content (#3772, #3062).
+- **Shaders are translated once more at the first start:** the translator changed again.
+- **Not checked yet:** all of it in a real game on our PC, speed.
+
+### Earlier, in 0.38
+
 > **0.38 updates the base to larp main after v1.3.0** (10 changes since 0.37), with LinkoArts' own changes on top.
 > A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
 > Launcher's Changes tab goes back to 0.37.
@@ -164,6 +182,23 @@
 ---
 
 ## Русский
+
+> **0.39 — основа обновлена до larp main после v1.3.1-rc** (около 30 правок после 0.38; v1.3.0 теперь целиком в
+> main), правки LinkoArts сверху. Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас
+> стало хуже, во вкладке «Изменения» LinkoArts Launcher можно вернуться на 0.38.
+
+### Что нового в 0.39
+
+- **Ожидание внутри игры больше не крутит процессор вхолостую:** ограда на +0x4FB0AD0 ждётся через WaitOnAddress (larp #4477).
+- **DirectStorage:** срочные чтения сохраняют приоритет (#4014); после неудачного открытия хранилище больше не пишет (#3292);
+  частые ошибки источника объясняются в журнале (#4668).
+- **Кэш шейдеров NVIDIA** читается из профиля, который действует для пути программы (#4313).
+- **Исправления перевода шейдеров:** интерполяция половинной точности (#4584), большие коды VALU отклоняются вместо вылета (#4293).
+- **Манифест предзагрузки конвейеров** не теряется при диагностических переключателях и узнаёт модули по содержимому (#3772, #3062).
+- **При первом запуске шейдеры снова переводятся заново:** переводчик опять изменился.
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость.
+
+### Раньше, в 0.38
 
 > **0.38 — основа обновлена до larp main после v1.3.0** (10 правок после 0.37), правки LinkoArts сверху.
 > Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
