@@ -761,7 +761,11 @@ fn view(s: &State) -> View {
     // A friend already in the lobby: where they are there.
     let friend_text = |f: &menu::linkomods::Friend| -> String {
         match party.as_ref().and_then(|p| p.members.iter().find(|m| !f.handle.is_empty() && m.name == f.handle)) {
-            Some(m) => format!("{}: {}", if ru { "в лобби" } else { "in the lobby" }, menu::linkomods::member_state(&m.state)),
+            Some(m) => format!(
+                "{}: {}",
+                if larp_core::i18n::language() == "ru" { "в лобби" } else { "in the lobby" },
+                menu::linkomods::member_state(&m.state)
+            ),
             None => menu::linkomods::friend_state(f),
         }
     };
