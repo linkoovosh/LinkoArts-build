@@ -14,6 +14,10 @@
   crash (#4293).
 - **The pipelines' warm manifest** is kept when a diagnostic switch is set and knows modules by their content (#3772, #3062).
 - **Shaders are translated once more at the first start:** the translator changed again.
+- **Linkomods, a new F10 tab** (classic panel): the mods switched on in LinkoArts Launcher (0.6.5 or newer), in its
+  order, with their keys and the settings that can be changed in game; with only the multiplayer on, only its
+  settings are there. A change goes into the mod's own file at once; Kerosene Multi takes "Online" and the
+  position rate while playing, the rest at the next start (the tab says which).
 - **The camera following a car can be turned off and on while playing:** F10 → Controls → «Выравнивание камеры»
   (on / auto 1.5 s / off), or F8. Before, it needed a restart when the game started with it on and the mouse not
   hooked (a pad player always); now it is hooked from the start and the row is in Russian.
@@ -199,6 +203,10 @@
 - **Исправления перевода шейдеров:** интерполяция половинной точности (#4584), большие коды VALU отклоняются вместо вылета (#4293).
 - **Манифест предзагрузки конвейеров** не теряется при диагностических переключателях и узнаёт модули по содержимому (#3772, #3062).
 - **При первом запуске шейдеры снова переводятся заново:** переводчик опять изменился.
+- **Linkomods — новая вкладка F10** (классическая панель): моды, включённые в LinkoArts Launcher (0.6.5 и новее),
+  по его порядку, с их клавишами и настройками, которые можно менять в игре; если включён только мультиплеер — там
+  только его настройки. Изменение сразу пишется в файл мода; Kerosene Multi берёт «Онлайн» и частоту позиций прямо
+  в игре, остальное — со следующего запуска (вкладка это показывает).
 - **Выравнивание камеры за машиной включается и выключается прямо в игре:** F10 → Controls → «Выравнивание
   камеры» (вкл / авто 1.5 с / выкл) или F8. Раньше без мыши в режиме захвата (и всегда на геймпаде) это требовало
   перезапуска; теперь перехват ставится сразу, строка по-русски.

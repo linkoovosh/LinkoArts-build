@@ -1,0 +1,484 @@
+//! LinkoArts: the Linkomods page of the classic F10 panel.
+//!
+//! LinkoArts Launcher writes `mods\linkomods.ini` at every Play: the mods switched on for this
+//! start, in the launcher's order, each with its keys and the settings this page may change
+//! (the mod's own ini file, a key, its choices, and whether the mod takes a change at once or
+//! at the next start). The page lists exactly those mods: with only the multiplayer on, only
+//! its settings are here. A change is written into the mod's file at once; a mod that rereads
+//! its file (Kerosene Multi does, once a second) takes it while playing.
+//!
+//! The file, one section per mod and per setting, a setting belonging to the mod before it:
+//!
+//! ```ini
+//! [mod]
+//! id = kerosene-multi
+//! name = Kerosene Multi
+//! keys.ru = 1 - меню лобби
+//! keys.en = 1: the lobby menu
+//! [setting]
+//! file = C:\...\mods\Multi\settings.ini
+//! key = enabled
+//! label.ru = Онлайн
+//! label.en = Online
+//! about.ru = ...
+//! about.en = ...
+//! when = now
+//! default = 0
+//! choices = 0:выкл:off|1:вкл:on
+//! ```
+
+use std::path::{Path, PathBuf};
+
+use super::*;
+
+/// The page's place among the tabs.
+pub(super) const TAB_MODS: usize = 3;
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Choice {
+    value: String,
+    ru: String,
+    en: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Setting {
+    file: PathBuf,
+    key: String,
+    label: [String; 2],
+    about: [String; 2],
+    /// Taken while playing (`now`) or at the next start.
+    now: bool,
+    default: String,
+    choices: Vec<Choice>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Mod {
+    name: String,
+    keys: [String; 2],
+    settings: Vec<Setting>,
+}
+
+/// One line of the page.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Line {
+    /// No manifest, or no mod on.
+    Nothing,
+    Mod(usize),
+    Setting(usize, usize),
+}
+
+/// The text in the menu's language: `[ru, en]`, English when the Russian is missing.
+fn pick_text(texts: &[String; 2]) -> &str {
+    if russian() && !texts[0].is_empty() {
+        &texts[0]
+    } else {
+        &texts[1]
+    }
+}
+
+/// Where the launcher writes the manifest: the package's `mods` folder, beside the runner's
+/// own folder or in it (as the runner looks for mods, `apps/larp/src/mods.rs`).
+fn manifest_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let bin = exe.parent()?;
+    [
+        bin.parent().map(|root| root.join("mods")),
+        Some(bin.join("mods")),
+    ]
+    .into_iter()
+    .flatten()
+    .map(|dir| dir.join("linkomods.ini"))
+    .find(|p| p.is_file())
+}
+
+/// The manifest's mods, in its order.
+fn parse(text: &str) -> Vec<Mod> {
+    let mut mods: Vec<Mod> = Vec::new();
+    let mut in_setting = false;
+    for raw in text.trim_start_matches('\u{feff}').lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        match line {
+            "[mod]" => {
+                mods.push(Mod::default());
+                in_setting = false;
+                continue;
+            }
+            "[setting]" => {
+                if let Some(m) = mods.last_mut() {
+                    m.settings.push(Setting::default());
+                    in_setting = true;
+                }
+                continue;
+            }
+            _ => {}
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let (key, value) = (key.trim(), value.trim().to_owned());
+        let Some(m) = mods.last_mut() else { continue };
+        if in_setting {
+            let Some(s) = m.settings.last_mut() else {
+                continue;
+            };
+            match key {
+                "file" => s.file = PathBuf::from(value),
+                "key" => s.key = value,
+                "label.ru" => s.label[0] = value,
+                "label.en" => s.label[1] = value,
+                "about.ru" => s.about[0] = value,
+                "about.en" => s.about[1] = value,
+                "when" => s.now = value.eq_ignore_ascii_case("now"),
+                "default" => s.default = value,
+                "choices" => {
+                    s.choices = value
+                        .split('|')
+                        .filter_map(|c| {
+                            let mut parts = c.splitn(3, ':');
+                            let value = parts.next()?.trim().to_owned();
+                            let ru = parts.next().unwrap_or("").trim().to_owned();
+                            let en = parts.next().unwrap_or("").trim().to_owned();
+                            (!value.is_empty()).then(|| {
+                                let en = if en.is_empty() { value.clone() } else { en };
+                                let ru = if ru.is_empty() { en.clone() } else { ru };
+                                Choice { value, ru, en }
+                            })
+                        })
+                        .collect()
+                }
+                _ => {}
+            }
+        } else {
+            match key {
+                "name" => m.name = value,
+                "keys.ru" => m.keys[0] = value,
+                "keys.en" => m.keys[1] = value,
+                _ => {}
+            }
+        }
+    }
+    for m in &mut mods {
+        m.settings.retain(|s| {
+            !s.key.is_empty() && !s.choices.is_empty() && !s.file.as_os_str().is_empty()
+        });
+    }
+    mods.retain(|m| !m.name.is_empty());
+    mods
+}
+
+fn mods() -> Vec<Mod> {
+    manifest_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|text| parse(&text))
+        .unwrap_or_default()
+}
+
+fn lines(mods: &[Mod]) -> Vec<Line> {
+    let mut out = Vec::new();
+    for (i, m) in mods.iter().enumerate() {
+        out.push(Line::Mod(i));
+        for j in 0..m.settings.len() {
+            out.push(Line::Setting(i, j));
+        }
+    }
+    if out.is_empty() {
+        out.push(Line::Nothing);
+    }
+    out
+}
+
+/// `key`'s value in an ini text (`key=value`, spaces around either allowed; comments skipped).
+fn ini_get(text: &str, key: &str) -> Option<String> {
+    text.lines().find_map(|line| {
+        let line = line.trim();
+        if line.starts_with(['#', ';', '[']) {
+            return None;
+        }
+        let (k, v) = line.split_once('=')?;
+        (k.trim() == key).then(|| v.trim().to_owned())
+    })
+}
+
+/// `text` with `key` set to `value`: its line changed in place, or one added at the end.
+fn ini_set(text: &str, key: &str, value: &str) -> String {
+    let mut done = false;
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let t = line.trim();
+            let named = !t.starts_with(['#', ';', '['])
+                && t.split_once('=').is_some_and(|(k, _)| k.trim() == key);
+            if named && !done {
+                done = true;
+                format!("{key}={value}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    if !done {
+        out.push(format!("{key}={value}"));
+    }
+    let mut text = out.join(newline);
+    text.push_str(newline);
+    text
+}
+
+/// The index among its choices of what the setting's file says now.
+fn current(s: &Setting) -> usize {
+    let now = std::fs::read_to_string(&s.file)
+        .ok()
+        .and_then(|text| ini_get(&text, &s.key))
+        .unwrap_or_else(|| s.default.clone());
+    s.choices
+        .iter()
+        .position(|c| c.value.eq_ignore_ascii_case(&now))
+        .or_else(|| {
+            s.choices
+                .iter()
+                .position(|c| c.value.eq_ignore_ascii_case(&s.default))
+        })
+        .unwrap_or(0)
+}
+
+fn choice_text(c: &Choice) -> &str {
+    if russian() { &c.ru } else { &c.en }
+}
+
+fn write(s: &Setting, idx: usize) -> Result<(), String> {
+    let Some(c) = s.choices.get(idx) else {
+        return Err("no such choice".into());
+    };
+    let text = std::fs::read_to_string(&s.file).unwrap_or_default();
+    if let Some(folder) = s.file.parent() {
+        std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&s.file, ini_set(&text, &s.key, &c.value)).map_err(|e| e.to_string())
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub(super) fn act_on(s: &mut State, act: u32) {
+    let mods = mods();
+    let list = lines(&mods);
+    let at = s.menu.cursor[TAB_MODS].min(list.len() - 1);
+    let cur = list[at];
+    s.menu.note = None;
+    if let Some(e) = s.menu.edit {
+        let Line::Setting(i, j) = cur else {
+            s.menu.edit = None;
+            return;
+        };
+        let setting = &mods[i].settings[j];
+        let n = setting.choices.len().max(1);
+        if act & (UP | LEFT) != 0 {
+            s.menu.edit = Some((e + n - 1) % n);
+        } else if act & (DOWN | RIGHT) != 0 {
+            s.menu.edit = Some((e + 1) % n);
+        } else if act & CONFIRM != 0 {
+            s.menu.edit = None;
+            let ru = russian();
+            s.menu.note = Some(match write(setting, e) {
+                Ok(()) => format!(
+                    "{} -> {} ({}, {})",
+                    pick_text(&setting.label),
+                    choice_text(&setting.choices[e]),
+                    file_name(&setting.file),
+                    match (setting.now, ru) {
+                        (true, true) => "сразу",
+                        (true, false) => "at once",
+                        (false, true) => "после перезапуска",
+                        (false, false) => "at the next start",
+                    }
+                ),
+                Err(error) => format!("{}: {error}", file_name(&setting.file)),
+            });
+        } else if act & BACK != 0 {
+            s.menu.edit = None;
+        }
+        return;
+    }
+    if act & UP != 0 {
+        s.menu.cursor[TAB_MODS] = (at + list.len() - 1) % list.len();
+    } else if act & DOWN != 0 {
+        s.menu.cursor[TAB_MODS] = (at + 1) % list.len();
+    } else if act & (LEFT | PREV_PAGE) != 0 {
+        s.menu.page = (TAB_MODS + PAGE_COUNT - 1) % PAGE_COUNT;
+    } else if act & (RIGHT | NEXT_PAGE) != 0 {
+        s.menu.page = (TAB_MODS + 1) % PAGE_COUNT;
+    } else if act & CONFIRM != 0 {
+        if let Line::Setting(i, j) = cur {
+            s.menu.edit = Some(current(&mods[i].settings[j]));
+        }
+    } else if act & BACK != 0 {
+        close(s);
+        return;
+    }
+    keep_cursor_in_view(s);
+}
+
+pub(super) fn show(s: &State) {
+    let mods = mods();
+    let list = lines(&mods);
+    let at = s.menu.cursor[TAB_MODS].min(list.len() - 1);
+    let top = s.menu.top[TAB_MODS];
+    let ru = russian();
+    let mut rows = Vec::new();
+    rows.push(title_row(TAB_MODS));
+    rows.push(row(
+        Band::Plain,
+        vec![span(
+            1,
+            if ru {
+                "Моды, включённые в LinkoArts Launcher, по порядку: их клавиши и настройки."
+            } else {
+                "The mods switched on in LinkoArts Launcher, in order: their keys and settings."
+            },
+            Tone::Dim,
+        )],
+    ));
+    rows.push(rule());
+    for slot in 0..VISIBLE {
+        let Some(&line) = list.get(top + slot) else {
+            rows.push(row(Band::Plain, Vec::new()));
+            continue;
+        };
+        let selected = top + slot == at;
+        let mut spans = Vec::new();
+        match line {
+            Line::Nothing => spans.push(span(
+                LABEL_AT,
+                if ru {
+                    "Нет модов: включите их во вкладке «Моды» лаунчера."
+                } else {
+                    "No mods: switch them on on the launcher's Mods page."
+                },
+                Tone::Dim,
+            )),
+            Line::Mod(i) => {
+                spans.push(span(LABEL_AT, mods[i].name.clone(), Tone::Heading));
+                spans.push(span(
+                    VALUE_AT,
+                    if ru { "включён" } else { "on" },
+                    Tone::Value,
+                ));
+            }
+            Line::Setting(i, j) => {
+                let setting = &mods[i].settings[j];
+                spans.push(span(
+                    LABEL_AT + 2,
+                    pick_text(&setting.label).to_owned(),
+                    if selected { Tone::Heading } else { Tone::Text },
+                ));
+                let value = match s.menu.edit.filter(|_| selected) {
+                    Some(e) => format!(
+                        "< {} >",
+                        setting.choices.get(e).map(choice_text).unwrap_or("")
+                    ),
+                    None => setting
+                        .choices
+                        .get(current(setting))
+                        .map(choice_text)
+                        .unwrap_or("")
+                        .to_owned(),
+                };
+                spans.push(span(VALUE_AT, value, Tone::Value));
+                let (when, tone) = match (setting.now, ru) {
+                    (true, true) => ("сразу", Tone::Now),
+                    (true, false) => ("now", Tone::Now),
+                    (false, true) => ("перезапуск", Tone::Later),
+                    (false, false) => ("restart", Tone::Later),
+                };
+                spans.push(span(WHEN_AT, when, tone));
+            }
+        }
+        rows.push(row(
+            if selected {
+                Band::Selected
+            } else {
+                Band::Plain
+            },
+            spans,
+        ));
+    }
+    rows.push(rule());
+    let about = match list[at] {
+        Line::Mod(i) => pick_text(&mods[i].keys).to_owned(),
+        Line::Setting(i, j) => pick_text(&mods[i].settings[j].about).to_owned(),
+        Line::Nothing => String::new(),
+    };
+    let mut about = wrap(&about, (COLUMNS - 2) as usize);
+    about.resize(ABOUT_ROWS + EFFECT_ROWS, String::new());
+    for line in about.into_iter().take(ABOUT_ROWS + EFFECT_ROWS) {
+        rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
+    }
+    let status = s.menu.note.clone().unwrap_or_default();
+    rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
+    rows.push(rule());
+    let hints = match (s.menu.edit.is_some(), ru) {
+        (true, true) => "Влево/Вправо выбор   A/Enter задать   B/Esc отмена",
+        (true, false) => "Left/Right choose   A/Enter set   B/Esc cancel",
+        (false, true) => "Вверх/Вниз   Влево/Вправо вкладка   Enter изменить   Esc закрыть",
+        (false, false) => "Up/Down move  Left/Right tab  Enter edit  Esc close  F10 hide",
+    };
+    rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
+    overlay::show(Panel {
+        columns: COLUMNS,
+        rows,
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MANIFEST: &str = "# LinkoArts Launcher\r\n[mod]\r\nid = kerosene\r\nname = Kerosene\r\nkeys.ru = F5 - меню\r\nkeys.en = F5: the menu\r\n[mod]\r\nname = Kerosene Multi\r\n[setting]\r\nfile = C:\\g\\mods\\Multi\\settings.ini\r\nkey = enabled\r\nlabel.ru = Онлайн\r\nlabel.en = Online\r\nwhen = now\r\ndefault = 0\r\nchoices = 0:выкл:off|1:вкл:on\r\n[setting]\r\nkey = broken\r\n";
+
+    #[test]
+    fn the_manifest_lists_the_mods_in_order_with_their_settings() {
+        let mods = parse(MANIFEST);
+        assert_eq!(mods.len(), 2);
+        assert_eq!(mods[0].name, "Kerosene");
+        assert_eq!(mods[0].keys[1], "F5: the menu");
+        assert!(mods[0].settings.is_empty());
+        // The second setting has no file or choices: left out.
+        assert_eq!(mods[1].settings.len(), 1);
+        let s = &mods[1].settings[0];
+        assert_eq!(s.key, "enabled");
+        assert!(s.now);
+        assert_eq!(
+            s.choices[1],
+            Choice {
+                value: "1".into(),
+                ru: "вкл".into(),
+                en: "on".into()
+            }
+        );
+        assert_eq!(
+            lines(&mods),
+            [Line::Mod(0), Line::Mod(1), Line::Setting(1, 0)]
+        );
+        assert_eq!(lines(&[]), [Line::Nothing]);
+    }
+
+    #[test]
+    fn a_setting_is_changed_in_its_line_or_added() {
+        let text = "# Kerosene Multi\r\nenabled=0\r\nname = Ann\r\n";
+        assert_eq!(ini_get(text, "name").as_deref(), Some("Ann"));
+        let changed = ini_set(text, "enabled", "1");
+        assert_eq!(changed, "# Kerosene Multi\r\nenabled=1\r\nname = Ann\r\n");
+        let added = ini_set("a=1\n", "hud_key", "f3");
+        assert_eq!(added, "a=1\nhud_key=f3\n");
+    }
+}

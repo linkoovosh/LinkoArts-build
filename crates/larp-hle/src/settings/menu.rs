@@ -95,10 +95,13 @@ const ABOUT_ROWS: usize = 2;
 /// Rows of when its change takes effect.
 const EFFECT_ROWS: usize = 2;
 
-const PAGE_COUNT: usize = 3;
+const PAGE_COUNT: usize = 4;
 const TAB_PICTURE: usize = 0;
 const TAB_CONTROLS: usize = 1;
 const TAB_UNTESTED: usize = 2;
+// LinkoArts: the mods the launcher switched on, their keys and settings.
+mod linkomods;
+use linkomods::TAB_MODS;
 
 /// Look sensitivity multiplier presets offered in `F10 -> Controls`.
 const SENS_STEPS: &[f32] = &[
@@ -577,6 +580,10 @@ fn act_on(s: &mut State, act: u32) {
         act_on_controls(s, act);
         return;
     }
+    if page == TAB_MODS {
+        linkomods::act_on(s, act);
+        return;
+    }
     let list = on_page(s, page);
     let at = s.menu.cursor[page].min(list.len().saturating_sub(1));
     let Some(&o) = list.get(at) else { return };
@@ -1001,6 +1008,7 @@ fn title_row(page: usize) -> Row {
         larp_core::i18n::text("menu.page.picture"),
         larp_core::i18n::lookup("menu.page.controls").unwrap_or("Controls"),
         larp_core::i18n::text("menu.page.untested"),
+        "Linkomods",
     ];
     let tabs_width: u16 = page_names
         .iter()
@@ -1263,6 +1271,10 @@ fn show_classic(s: &State) {
     let page = s.menu.page;
     if page == TAB_CONTROLS {
         show_controls(s);
+        return;
+    }
+    if page == TAB_MODS {
+        linkomods::show(s);
         return;
     }
     let list = on_page(s, page);
