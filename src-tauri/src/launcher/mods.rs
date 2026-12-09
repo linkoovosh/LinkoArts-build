@@ -719,14 +719,8 @@ fn with_ini_value(text: &str, key: &str, value: &str) -> String {
     if !found {
         out.push(format!("{key} = {value}"));
     }
-    let mut joined = out.join(
-        "
-",
-    );
-    joined.push_str(
-        "
-",
-    );
+    let mut joined = out.join("\r\n");
+    joined.push_str("\r\n");
     joined
 }
 

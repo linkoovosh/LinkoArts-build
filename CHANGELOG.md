@@ -6,6 +6,21 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.3
+
+### Added
+- **Settings chosen for the PC by themselves, from players' logs.** Every device lost (0x887A0005) in the logs players sent on 7-8 Dec 2026 ran with NVIDIA's default 512 MiB shader heap, on an RTX 3090 with 24 GB as on 8 GB cards. At Play on an NVIDIA card with the heap at the default, the launcher now asks Windows once to raise it (1024 MiB up to 10 GB of video memory, 2048 above); the player answers Windows' prompt, and a No is not asked again. And once, while the player has chosen nothing of their own in F10, on the Mode tab's list or in Launch options, the Mode tab's recommendation for the card, its memory and the RAM is put in, and the player is told. 8 GB cards with less than 24 GB of RAM get the lighter set (the logs show such PCs at about 14 fps, and an 8 GB card at 2 fps with its memory full).
+- **A check before Play.** Under 3 GB free on the cache's drive Play is refused, with what to do; on an NVIDIA card without NVIDIA's files for DLSS the launcher starts downloading them and says so.
+- **Two mods:** Menyoo DX12 (a trainer menu with co-op of its own; installed into the build's mods folder as its author describes, without its installer or programs, its menu moved from F7, first person in the build, to F3) and Meritline (achievements).
+- **Mods that clash:** Menyoo and Kerosene (with Kerosene Multi) are two menus with multiplayer of their own; turning one on turns the other off.
+
+### Fixed
+- **F5 with Kerosene, Modmee's editor and Protagonist Swap:** their menus open on F5, which in the build also turned keyboard driving and flight off. While such a mod is on, the build (0.38 and newer) leaves F5 to it.
+- **The build's description** spoke of Darner, build 0.21 and frame generation on F5 and F6; it now names larp, the F10 menu and the build's keys (F5 on-foot, F6 mouse, F7 first person, F8 steering auto-centre, F9 frame counter, F10 menu).
+
+### Not checked yet
+- None of it in the real launcher on a player's PC: the UI checks and tests ran, GitHub builds this version and runs its tests. The heap prompt and the first-Play settings were not tried on a PC without them.
+
 ## 0.6.2
 
 ### Changed

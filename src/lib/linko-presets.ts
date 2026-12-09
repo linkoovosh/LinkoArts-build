@@ -198,6 +198,9 @@ export function larpRecommended(system: SystemInfo | null): Record<string, strin
   const vram = card.vram_gb
   if (vram != null && vram < 7.5) return LARP_SMALL
   if (vram != null && vram >= 11.5) return LARP_BIG
+  // Players' logs of 7-8 Dec 2026: 8 GB cards with 16 GB of RAM ran at about 14 fps and an 8 GB
+  // card at 2 fps with its memory full: below 24 GB of RAM the lighter set.
+  if (system?.ram_gb != null && system.ram_gb < 24) return LARP_SMALL
   return LARP_8GB
 }
 

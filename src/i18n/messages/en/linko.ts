@@ -507,6 +507,7 @@ export default {
   },
   /** Texts the general ones are replaced by for LinkoArts build (it is not built here, and has a Mode tab). */
   own: {
+    heapAsk: "The launcher raises the NVIDIA driver shader heap to {mb} MB: without it the game often crashes with 0x887A0005. Windows will ask for administrator rights; press Yes. This is done once.",
     autoRecommended: "First start: the launcher chose the settings for your graphics card and memory by itself. Change them on the Mode tab and in F10.",
     pressEnter: "A plain grey or blue screen after the shaders are prepared is not a hang: the game waits for a press. Press Enter (Start or A on a controller) and the menu appears.",
     modeTab: "Mode",
