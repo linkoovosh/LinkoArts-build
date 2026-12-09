@@ -137,6 +137,8 @@
         "look.start.fg_backend.label": "Frame generation pacing",
         "look.start.fixed": "Fixed by the environment or the command line: not changed here.",
         "look.start.fixed_by": "Fixed by {0}: the menu’s choice is not used.",
+        "look.start.flight_mouse.about": "In the pilot's seat the mouse pitches the helicopter or plane forward and back and rolls it left and right, as in the classic PC version. Off: the mouse turns the camera; pitch is on I/K (Numpad 8/5), roll on J/L (Numpad 4/6).",
+        "look.start.flight_mouse.label": "Fly with the mouse",
         "look.start.graphics_preset.about": "Applies a reversible graphics preset: ultra-performance upscaling and textures two levels down. It leaves resolution, frame generation, memory budgets and other settings unchanged. Press A to apply or restore the previous values.",
         "look.start.graphics_preset.label": "Performance preset",
         "look.start.haptics_gain.about": "Live actuator gain (in dB) for USB DualSense PadHaptics. Default is +8 dB.",

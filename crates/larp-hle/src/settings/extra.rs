@@ -51,6 +51,8 @@ pub(super) const STARTS: &[Start] = &[
     },
     Start { key: "invert_y", store: Store::Controls, values: OFF_ON, first: Some("LARP_MOUSE_INVERT_Y") },
     Start { key: "wheel_invert", store: Store::Controls, values: OFF_ON, first: Some("LARP_WHEEL_SCROLL_INVERT") },
+    // LinkoArts: the mouse pitches and rolls an aircraft from the pilot's seat (Classic PC keys).
+    Start { key: "flight_mouse", store: Store::Controls, values: ON_OFF, first: Some("LARP_FLIGHT_MOUSE") },
     Start {
         key: "controls",
         store: Store::Menu,
@@ -296,6 +298,11 @@ pub(super) fn current(s: &State, i: usize) -> usize {
         // (What shows now: F9 changes it too.)
         return larp_gpu::overlay::perf::size() as usize;
     }
+    if o.key == "flight_mouse" {
+        // (What is in force now: the start's variable is only the default.)
+        let now = if crate::modules::gameinput::mouse::flight_mouse() { "1" } else { "0" };
+        return o.values.iter().position(|(v, _)| *v == now).unwrap_or(0);
+    }
     if o.key == "vehicle_auto_center" {
         // (What is in force now: the start's variable when the file has none, F8 changes it too.)
         use crate::modules::gameinput::mouse::AutoCenterMode;
@@ -325,7 +332,7 @@ pub(super) fn fixed(i: usize) -> bool {
     // default (`controls.ini`'s value goes over it, see `gameinput::mouse`), and F8 changes it
     // while playing anyway; a launcher's or Играть.cmd's LARP_VEHICLE_AUTO_CENTER=0 had locked
     // the row ("Set by LARP_VEHICLE_AUTO_CENTER").
-    if STARTS[i].key == "vehicle_auto_center" {
+    if matches!(STARTS[i].key, "vehicle_auto_center" | "flight_mouse") {
         return false;
     }
     match STARTS[i].first {
@@ -420,6 +427,7 @@ pub(super) fn live_controls(key: &str, value: &str) -> Option<Result<PathBuf, St
         "sensitivity" => mouse::set_sensitivity(value.parse().ok()?),
         "invert_y" => mouse::set_invert_y(value == "1"),
         "wheel_invert" => mouse::set_wheel_invert(value == "1"),
+        "flight_mouse" => mouse::set_flight_mouse(value == "1"),
         _ => return None,
     })
 }

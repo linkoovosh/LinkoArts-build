@@ -1335,6 +1335,22 @@ pub(crate) fn set_invert_y(on: bool) -> Result<PathBuf, String> {
     })
 }
 
+/// Whether the mouse flies an aircraft from the pilot's seat (`flight_mouse`).
+pub(crate) fn flight_mouse() -> bool {
+    let _ = load_config();
+    FLIGHT_MOUSE.load(Ordering::Relaxed)
+}
+
+/// LinkoArts: F10's "Fly with the mouse", at once and kept in `controls.ini`.
+pub(crate) fn set_flight_mouse(on: bool) -> Result<PathBuf, String> {
+    FLIGHT_MOUSE.store(on, Ordering::Relaxed);
+    mutate_and_save(|s| {
+        let val = if on { "1" } else { "0" };
+        s.entries.insert("flight_mouse".to_owned(), val.to_owned());
+        s.raw_text = upsert_ini_key(&s.raw_text, "flight_mouse", &[], val);
+    })
+}
+
 pub(crate) fn wheel_invert() -> bool {
     let _ = load_config();
     WHEEL_INVERT.load(Ordering::Relaxed)

@@ -118,7 +118,7 @@ const LAYOUT: &[(&str, &[(&str, &[&str])])] = &[
         &[
             ("look.section.mouse", &["+sensitivity", "+invert_y", "+wheel_invert"]),
             ("look.section.camera", &["first_person", "+vehicle_auto_center"]),
-            ("look.section.vehicle", &["*keyboard_driving"]),
+            ("look.section.vehicle", &["*keyboard_driving", "+flight_mouse"]),
             ("look.section.pad", &["+controls", "+prompts", "+ds_triggers", "+ds_trigger_strength", "+ds_lightbar", "+ds_haptics", "+haptics_gain"]),
         ],
     ),
@@ -1287,6 +1287,7 @@ fn view(s: &State) -> View {
                     | "sensitivity"
                     | "invert_y"
                     | "wheel_invert"
+                    | "flight_mouse"
                     | "graphics_preset"
                     | "ds_trigger_strength"
                     | "ds_lightbar"
@@ -1833,16 +1834,16 @@ pub(super) fn key_label(key: &str) -> &'static str {
         "headlights" => ("Фары (в машине)", "Headlights (in vehicle)"),
         "left_stick_drag" => ("Головоломки: левый стик (держать)", "Puzzle drag: left stick (hold)"),
         "right_stick_drag" => ("Головоломки: правый стик", "Puzzle drag: right stick (R icon)"),
-        "flight_throttle_up" => ("Самолёт: газ / набор высоты", "Aircraft: throttle up / climb"),
-        "flight_throttle_down" => ("Самолёт: сброс газа / снижение", "Aircraft: throttle down / descend"),
-        "flight_yaw_left" => ("Самолёт: рыскание влево (X)", "Aircraft: yaw left (X)"),
-        "flight_yaw_right" => ("Самолёт: рыскание вправо (B)", "Aircraft: yaw right (B)"),
-        "flight_pitch_down" => ("Самолёт: нос вниз", "Aircraft: pitch forward (nose down)"),
-        "flight_pitch_up" => ("Самолёт: нос вверх", "Aircraft: pitch back (nose up)"),
-        "flight_roll_left" => ("Самолёт: крен влево", "Aircraft: roll left"),
-        "flight_roll_right" => ("Самолёт: крен вправо", "Aircraft: roll right"),
-        "flight_fire" => ("Самолёт: огонь (RB)", "Aircraft: fire (RB)"),
-        "flight_gear" => ("Самолёт: шасси (L3)", "Aircraft: landing gear (L3)"),
+        "flight_throttle_up" => ("Полёт: газ / набор высоты", "Aircraft: throttle up / climb"),
+        "flight_throttle_down" => ("Полёт: сброс газа / снижение", "Aircraft: throttle down / descend"),
+        "flight_yaw_left" => ("Полёт: рыскание влево (X)", "Aircraft: yaw left (X)"),
+        "flight_yaw_right" => ("Полёт: рыскание вправо (B)", "Aircraft: yaw right (B)"),
+        "flight_pitch_down" => ("Полёт: вперёд (нос вниз)", "Aircraft: pitch forward (nose down)"),
+        "flight_pitch_up" => ("Полёт: назад (нос вверх)", "Aircraft: pitch back (nose up)"),
+        "flight_roll_left" => ("Полёт: крен влево", "Aircraft: roll left"),
+        "flight_roll_right" => ("Полёт: крен вправо", "Aircraft: roll right"),
+        "flight_fire" => ("Полёт: огонь (RB)", "Aircraft: fire (RB)"),
+        "flight_gear" => ("Полёт: шасси (L3)", "Aircraft: landing gear (L3)"),
         _ => {
             return mouse::CONTROLS.iter().find(|c| c.key == key).map_or("", |c| c.label);
         }

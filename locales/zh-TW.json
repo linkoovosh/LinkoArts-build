@@ -139,6 +139,8 @@
         "look.start.fg_backend.label": "影格生成節奏",
         "look.start.fixed": "已由環境變數或命令列固定：此處不變更。",
         "look.start.fixed_by": "已由 {0} 固定：不使用選單中的選擇。",
+        "look.start.flight_mouse.about": "In the pilot's seat the mouse pitches the helicopter or plane forward and back and rolls it left and right, as in the classic PC version. Off: the mouse turns the camera; pitch is on I/K (Numpad 8/5), roll on J/L (Numpad 4/6).",
+        "look.start.flight_mouse.label": "Fly with the mouse",
         "look.start.graphics_preset.about": "套用可復原的圖形效能預設：超高效能縮放，並將材質細節降低兩級。不會變更解析度、影格生成、記憶體預算或其他設定。按 A 套用預設或還原先前的數值。",
         "look.start.graphics_preset.label": "效能預設",
         "look.start.haptics_gain.about": "DualSense USB PadHaptics 致動器的即時增益（dB）。預設 +8 dB。",

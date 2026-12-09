@@ -140,6 +140,8 @@
         "look.start.fg_backend.label": "Rythme de la génération d’images",
         "look.start.fixed": "Fixé par l’environnement ou la ligne de commande : non modifié ici.",
         "look.start.fixed_by": "Fixé par {0} : le choix du menu n’est pas utilisé.",
+        "look.start.flight_mouse.about": "In the pilot's seat the mouse pitches the helicopter or plane forward and back and rolls it left and right, as in the classic PC version. Off: the mouse turns the camera; pitch is on I/K (Numpad 8/5), roll on J/L (Numpad 4/6).",
+        "look.start.flight_mouse.label": "Fly with the mouse",
         "look.start.graphics_preset.about": "Applique un préréglage graphique réversible : mise à l’échelle Ultra Performance et textures deux niveaux plus bas. La résolution, la génération d’images, les budgets mémoire et les autres réglages restent inchangés. Appuyez sur A pour appliquer ou restaurer les valeurs précédentes.",
         "look.start.graphics_preset.label": "Préréglage de performances",
         "look.start.haptics_gain.about": "Gain en direct (en dB) pour l’haptique USB PadHaptics de la DualSense. Par défaut +8 dB.",

@@ -1,6 +1,9 @@
 **English** · [Русский ниже](#русский)
 
-> **0.39.1 fixes one thing of 0.39:** the car camera's alignment can be changed in F10 again (Controls → the car
+> **0.39.1 fixes two things of 0.39.** Helicopters and planes: in the pilot's seat the mouse now pitches (forward /
+> back) and rolls, as in the classic PC version (F10 → Controls → "Fly with the mouse", on by default); with the
+> Classic PC keys W/S are the throttle, A/D the rudder, I/K or Numpad 8/5 forward / back, J/L or Numpad 4/6 the roll.
+> And the car camera's alignment can be changed in F10 again (Controls → the car
 > camera row: on / auto / off). The start's `LARP_VEHICLE_AUTO_CENTER` (set by LinkoArts Launcher and Играть.cmd) had
 > locked the row ("Set by LARP_VEHICLE_AUTO_CENTER"); it is now only the default, F10's choice goes into controls.ini
 > and is kept, and the row shows the mode in force (F8 changes it too). Everything else is 0.39, below.
@@ -217,7 +220,10 @@
 
 ## Русский
 
-> **0.39.1 исправляет одно в 0.39:** выравнивание камеры за машиной снова переключается в F10 («Управление» →
+> **0.39.1 исправляет две вещи в 0.39.** Вертолёт и самолёт: в кресле пилота мышь теперь наклоняет нос (вперёд /
+> назад) и даёт крен, как в классической PC-версии (F10 → «Управление» → «Полёт мышью», по умолчанию вкл); на
+> раскладке Classic PC W/S — газ, A/D — поворот, I/K или Numpad 8/5 — вперёд/назад, J/L или Numpad 4/6 — крен.
+> И выравнивание камеры за машиной снова переключается в F10 («Управление» →
 > «Автоцентр камеры в авто»: вкл / авто / выкл). Переменная `LARP_VEHICLE_AUTO_CENTER`, которую ставят LinkoArts
 > Launcher и Играть.cmd, блокировала строку («Задано через LARP_VEHICLE_AUTO_CENTER»); теперь это только значение по
 > умолчанию, выбор в F10 записывается в controls.ini и сохраняется, а строка показывает режим, который действует
