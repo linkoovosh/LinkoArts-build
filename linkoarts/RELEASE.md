@@ -14,6 +14,9 @@
   crash (#4293).
 - **The pipelines' warm manifest** is kept when a diagnostic switch is set and knows modules by their content (#3772, #3062).
 - **Shaders are translated once more at the first start:** the translator changed again.
+- **The camera following a car can be turned off and on while playing:** F10 → Controls → «Выравнивание камеры»
+  (on / auto 1.5 s / off), or F8. Before, it needed a restart when the game started with it on and the mouse not
+  hooked (a pad player always); now it is hooked from the start and the row is in Russian.
 - **Not checked yet:** all of it in a real game on our PC, speed.
 
 ### Earlier, in 0.38
@@ -196,6 +199,9 @@
 - **Исправления перевода шейдеров:** интерполяция половинной точности (#4584), большие коды VALU отклоняются вместо вылета (#4293).
 - **Манифест предзагрузки конвейеров** не теряется при диагностических переключателях и узнаёт модули по содержимому (#3772, #3062).
 - **При первом запуске шейдеры снова переводятся заново:** переводчик опять изменился.
+- **Выравнивание камеры за машиной включается и выключается прямо в игре:** F10 → Controls → «Выравнивание
+  камеры» (вкл / авто 1.5 с / выкл) или F8. Раньше без мыши в режиме захвата (и всегда на геймпаде) это требовало
+  перезапуска; теперь перехват ставится сразу, строка по-русски.
 - **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость.
 
 ### Раньше, в 0.38
