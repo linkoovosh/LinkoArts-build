@@ -101,7 +101,7 @@ export default {
     title: "LinkoArts Online",
     description: "On Kerosene × MurCHAT. One switch: the multiplayer (Kerosene and Kerosene Multi are got by themselves) and MurCHAT — your name, friends, party, game invites. Positions and names go through ROCKNITE's third-party servers; no ports to open.",
     switch: "Online",
-    hint: "Switch it on: the launcher gets and switches on everything and connects MurCHAT (which asks once).",
+    hint: "Switch it on: a setup opens — mods, MurCHAT, name and lobby. Online works after Apply settings.",
     installing: "Getting Kerosene and Kerosene Multi…",
     failed: "It did not work: {why}",
   },

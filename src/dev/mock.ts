@@ -93,12 +93,18 @@ const state = {
     me: params.has("murchat") ? { name: "Linko", tag: "0001", handle: "Linko", avatar: PAW } : null,
     friends: params.has("murchat")
       ? [
-          { id: "2", name: "M1lkTooth", handle: "M1lkTooth", status: "online", playing: true, joinable: true, invite: "joining", avatar: PAW },
+          { id: "2", name: "M1lkTooth", handle: "M1lkTooth", status: "online", playing: true, joinable: true, invite: null, avatar: PAW },
+          { id: "6", name: "Dima", handle: "Dima", status: "online", playing: true, joinable: true, invite: null, join: "failed:not_joinable" },
           { id: "3", name: "Кира", handle: "Kira", status: "online", playing: false, joinable: false, invite: "sent" },
           { id: "4", name: "Ёжик 99", handle: "Yozhik_99", status: "idle", playing: false, joinable: false, invite: null },
           { id: "5", name: "Женя", handle: "Zhenya", status: "offline", playing: false, joinable: false, invite: null },
         ]
       : [],
+    // People from shared MurCHAT servers playing now with an open lobby.
+    players: params.has("murchat")
+      ? [{ id: "9", name: "Bob", handle: "Bob", status: "online", playing: true, joinable: true, invite: null, via: "Котики GTA" }]
+      : [],
+    asked_in: params.has("murchat") ? { from: "Кира", let_in: true } : null,
     join: null,
     reports: "ask",
     report_ask: params.has("crashreport") ? { seq: 1, summary: "device_removed 0x887a0005" } : null,
@@ -321,7 +327,7 @@ function snapshot(): Snapshot {
 }
 
 function modsView(): ModsView {
-  return { mods: state.mods.map((m) => ({ ...m })), build_installed: state.installed, multi: { ...state.multi }, murchat: { ...state.murchat, friends: state.murchat.friends.map((f) => ({ ...f })) } }
+  return { mods: state.mods.map((m) => ({ ...m })), build_installed: state.installed, multi: { ...state.multi }, murchat: { ...state.murchat, friends: state.murchat.friends.map((f) => ({ ...f })), players: (state.murchat.players ?? []).map((f) => ({ ...f })) } }
 }
 
 async function act(a: Action): Promise<unknown> {
@@ -425,6 +431,7 @@ async function act(a: Action): Promise<unknown> {
       if (a.what === "nick") m.use_nick = Boolean(a.on)
       if (a.what === "invite") for (const f of m.friends) if (a.ids?.includes(f.id)) f.invite = "sent"
       if (a.what === "clear_party") for (const f of m.friends) f.invite = null
+      if (a.what === "join_friend") for (const f of [...m.friends, ...(m.players ?? [])]) if (a.ids?.includes(f.id)) f.join = "asking"
       if (a.what === "online") Object.assign(m, { online: Boolean(a.on), wanted: Boolean(a.on) })
       if (a.what === "online_prepare") for (const x of state.mods) if (x.id === "kerosene" || x.id === "kerosene-multi") Object.assign(x, { installed: x.latest, enabled: true })
       if (a.what === "reports_ask" || a.what === "reports_always" || a.what === "reports_never") m.reports = a.what.slice(8) as typeof m.reports
