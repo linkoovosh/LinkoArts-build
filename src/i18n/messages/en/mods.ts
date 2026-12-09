@@ -32,7 +32,7 @@ export default {
     kerosene: {
       title: "Kerosene (mod menu)",
       what: "A trainer menu: cars, weapons, looks, teleport and more. Multiplayer needs it: it brings ViceHook, which the mods run on.",
-      keys: "F5: the menu (pad: RB + d-pad left).",
+      keys: "F5: the menu (pad: RB + d-pad left), F4 ghost, F11 noclip, F12 first person, End clean mode. The launcher sets these so they miss the build's keys (F6-F10); keys you set in Kerosene stay.",
       note: "Story mode only.",
     },
     vise: {

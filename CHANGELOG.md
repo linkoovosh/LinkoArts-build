@@ -13,8 +13,12 @@ from it is in [CHANGES.md](CHANGES.md).
 - **Its licence is now CC BY-NC-SA 4.0** (non-commercial use), as its author put it; the card says so.
 - **A lobby code saved on the Mods page lets go of a public lobby** picked on the game's page (key 1), which the mod would otherwise go back to; the panel says when a public lobby is in use.
 
+### Fixed
+- **Kerosene's menu is on F5 in the build, not F7.** Kerosene picks its keys by the name of the program the game runs in, and the build's is neither larp's nor darner's: it put its menu on F7 (the build's first person), the ghost on F9 (the fps panel) and clean mode on F8 (the car camera switch). The launcher now sets Kerosene's keys at Play where Kerosene has none of its own: F5 menu, F4 ghost, F11 noclip, F12 first person, End clean mode.
+- **What the Mode tab sets for the picture can be changed in F10 while playing.** The upscaler, its render size, frame generation and its generator, Reflex, texture detail, the fps limit and the language went to the game as start variables, and F10 showed them as fixed ("set by the variable LARP_UPSCALER: not changed here"). They now go into F10's own settings file at Play: F10 changes them at once. A value changed in F10 stays until the Mode tab itself is changed; a value the Mode tab no longer sets goes back to F10's default.
+
 ### Not checked yet
-- Not tried in the game; GitHub builds this version and runs its tests (with new ones for the author's ZIP and the public lobby).
+- Not tried in the game; GitHub builds this version and runs its tests (with new ones for the author's ZIP, the public lobby, the F10 file and Kerosene's keys).
 
 ## 0.6.4
 

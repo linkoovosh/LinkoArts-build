@@ -971,12 +971,79 @@ pub(crate) fn deploy() -> Vec<String> {
                 .join(", ")
         ));
     }
+    if on.iter().any(|id| id == "kerosene") {
+        if let Some(note) = kerosene_keys() {
+            notes.push(note);
+        }
+    }
     let _ = std::fs::create_dir_all(root());
     let _ = std::fs::write(
         deployed_file(),
         serde_json::to_string_pretty(&placed).unwrap_or_default(),
     );
     notes
+}
+
+/// Kerosene's hotkeys in a LinkoArts build. Kerosene picks them by the name of the program it
+/// runs in, and the build's `LinkoArts-VI.exe` is neither `larp` nor `darner`: it took
+/// VIctory's keys, the menu on F7 (the build's first-person view), the ghost on F9 (its fps
+/// panel) and clean mode on F8 (its camera switch). These are its keys for larp (F5 is freed by
+/// the launcher while Kerosene is on), with clean mode on End. A key the player set stays;
+/// `auto` or none is set.
+const KEROSENE_KEYS: [(&str, &str); 5] = [
+    ("menu_key", "F5"),
+    ("ghost_key", "F4"),
+    ("noclip_key", "F11"),
+    ("first_person_key", "F12"),
+    ("clean_key", "End"),
+];
+
+/// [`KEROSENE_KEYS`] into `mods\Kerosene\settings.ini`, where they are not set; a note for the log.
+fn kerosene_keys() -> Option<String> {
+    let file = super::linko::package_dir()
+        .join("mods")
+        .join("Kerosene")
+        .join("settings.ini");
+    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let (text, set) = with_kerosene_keys(&text);
+    if set.is_empty() {
+        return None;
+    }
+    if let Some(folder) = file.parent() {
+        let _ = std::fs::create_dir_all(folder);
+    }
+    match std::fs::write(&file, text) {
+        Ok(()) => Some(format!(
+            "mods: Kerosene's keys for this build: {}",
+            set.join(", ")
+        )),
+        Err(error) => Some(format!("mods: could not set Kerosene's keys: {error}")),
+    }
+}
+
+/// `text` with the keys of [`KEROSENE_KEYS`] it lacks (or has as `auto`), and which were set.
+fn with_kerosene_keys(text: &str) -> (String, Vec<String>) {
+    let mut out = text.to_owned();
+    let mut set = Vec::new();
+    for (key, value) in KEROSENE_KEYS {
+        let now = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with(['#', ';', '[']))
+            .find_map(|line| {
+                let (k, v) = line.split_once('=')?;
+                (k.trim() == key).then(|| v.trim().to_owned())
+            });
+        if now
+            .as_deref()
+            .is_some_and(|v| !v.is_empty() && !v.eq_ignore_ascii_case("auto"))
+        {
+            continue;
+        }
+        out = with_ini_value(&out, key, value);
+        set.push(format!("{key}={value}"));
+    }
+    (out, set)
 }
 
 /// After the game: the player's changes to the setting files of the enabled mods come back to
@@ -1456,5 +1523,25 @@ mod tests {
             .map(|m| m.id)
             .collect();
         assert_eq!(f5, ["kerosene", "modmee", "protagonist-swap"]);
+    }
+
+    #[test]
+    fn kerosene_gets_keys_that_miss_the_builds_own() {
+        let (text, set) =
+            with_kerosene_keys("freecam_cam_hash=0x019286A9\nghost_key=Home\nmenu_key=auto\n");
+        assert!(text.contains("menu_key = F5"));
+        assert!(text.contains("ghost_key=Home"));
+        assert!(!text.contains("menu_key=auto"));
+        assert_eq!(
+            set,
+            [
+                "menu_key=F5",
+                "noclip_key=F11",
+                "first_person_key=F12",
+                "clean_key=End"
+            ]
+        );
+        let (_, again) = with_kerosene_keys(&text);
+        assert!(again.is_empty());
     }
 }

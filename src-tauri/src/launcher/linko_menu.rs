@@ -448,6 +448,179 @@ fn ini_set(rows: &[(String, String)], key: &str, value: Option<&str>) -> Result<
     write_ini(&file, &ini_with(&text, section, key, value))
 }
 
+/// The rows of a build on larp with the values each takes (its `values[].value`), as (key,
+/// section, values): from the list the window read, else asked of the runner now. None for a
+/// build before larp or one that cannot list them.
+fn larp_rows_with_values() -> Option<Vec<(String, String, Vec<String>)>> {
+    let cached = ITEMS.lock().unwrap().value.clone();
+    let list = match cached {
+        Some(list) if is_ini(&list) => list,
+        _ => {
+            let exe = linko::runner_exe();
+            let text = run_runner(&exe, &["menu-items"], &[("DARNER_MENU_LANGUAGE", "en")]).ok()?;
+            serde_json::from_str::<Value>(text.trim()).ok()?
+        }
+    };
+    if !is_ini(&list) {
+        return None;
+    }
+    Some(
+        list.get("items")?
+            .as_array()?
+            .iter()
+            .filter_map(|row| {
+                let values = row
+                    .get("values")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|v| v.get("value")?.as_str().map(str::to_owned))
+                    .filter(|v| !v.is_empty())
+                    .collect();
+                Some((
+                    row.get("var")?.as_str()?.to_owned(),
+                    row.get("section")?.as_str()?.to_owned(),
+                    values,
+                ))
+            })
+            .collect(),
+    )
+}
+
+/// The value F10 writes for a switch's value of the launch table: one of the row's own values
+/// (by its text, any case), or for the upscaler's render size a number as larp's own sizes
+/// name it (0.58 is `balanced`). None when F10 has no such value: the switch then stays a
+/// variable of the start, as before.
+fn ini_value_for(key: &str, table_value: &str, values: &[String]) -> Option<String> {
+    let wanted = table_value.trim();
+    if let Some(found) = values.iter().find(|v| v.eq_ignore_ascii_case(wanted)) {
+        return Some(found.clone());
+    }
+    // Numbers the table may use where F10 has words: `3` for frame generation's `3x`, `1` for
+    // the texture detail one level down.
+    let named = match (key, wanted) {
+        ("frame_generation", n) if n.parse::<u8>().is_ok() => Some(format!("{n}x")),
+        ("texture_detail", "0") => Some("full".to_owned()),
+        ("texture_detail", "1") => Some("1 level down".to_owned()),
+        ("texture_detail", "2") => Some("2 levels down".to_owned()),
+        _ => None,
+    };
+    if let Some(named) = named {
+        return values
+            .iter()
+            .find(|v| v.eq_ignore_ascii_case(&named))
+            .cloned();
+    }
+    if key == "upscaler_mode" {
+        let number: f64 = wanted.parse().ok()?;
+        let named = [
+            ("native", 1.0),
+            ("ultra quality", 0.77),
+            ("quality", 2.0 / 3.0),
+            ("balanced", 0.58),
+            ("performance", 0.5),
+            ("ultra performance", 1.0 / 3.0),
+        ];
+        let (name, _) = named
+            .iter()
+            .min_by(|a, b| (a.1 - number).abs().total_cmp(&(b.1 - number).abs()))?;
+        return values
+            .iter()
+            .find(|v| v.eq_ignore_ascii_case(name))
+            .cloned();
+    }
+    None
+}
+
+/// What to write into `settings.ini` for the table's switches F10 also shows: a key gets the
+/// table's value when the file has none (or `default`) or when the table's value changed since
+/// the last start (the Mode tab was changed); otherwise F10's choice stays. Returns the lines to
+/// write as (key, section, value) and the switches handled, which the start then leaves out.
+fn table_into_ini(
+    table: &BTreeMap<String, String>,
+    rows: &[(String, String, Vec<String>)],
+    file: &BTreeMap<String, String>,
+    last: &BTreeMap<String, String>,
+) -> (Vec<(String, String, Option<String>)>, Vec<&'static str>) {
+    let mut writes = Vec::new();
+    let mut handled = Vec::new();
+    for (name, key) in LARP_INI_FIRST {
+        let Some((key, section, values)) = rows.iter().find(|(k, _, _)| k == key) else {
+            continue;
+        };
+        let now = file.get(key).map(String::as_str).unwrap_or("");
+        let Some(value) = table.get(name) else {
+            // The table set it at the last start and no longer does (another set on the Mode
+            // tab): the value it wrote goes back to F10's default, unless F10 changed it since.
+            let before = last.get(name).and_then(|v| ini_value_for(key, v, values));
+            if before.is_some_and(|before| before.eq_ignore_ascii_case(now)) {
+                writes.push((key.clone(), section.clone(), None));
+            }
+            continue;
+        };
+        let Some(text) = ini_value_for(key, value, values) else {
+            continue;
+        };
+        handled.push(name);
+        let unset = now.is_empty() || now.eq_ignore_ascii_case("default");
+        let changed = last.get(name).is_some_and(|before| before != value);
+        if unset || changed {
+            writes.push((key.clone(), section.clone(), Some(text)));
+        }
+    }
+    (writes, handled)
+}
+
+/// The table's values written into the file at the last start (`name=value` lines).
+fn last_table_file() -> PathBuf {
+    linko::menu_file().with_file_name("larp-table.txt")
+}
+
+/// At Play on a build on larp: the launch table's switches that F10 also shows go into
+/// `settings.ini`, the file F10 changes, instead of the start's variables. A variable fixes a
+/// setting so that F10 can neither change nor reset it while playing ("Set by the variable
+/// LARP_UPSCALER: not changed here"); in the file F10 changes it at once. Returns the switches
+/// handled so, which the start leaves out, and notes for the log.
+pub(crate) fn larp_table_into_ini(
+    table: &BTreeMap<String, String>,
+) -> (Vec<&'static str>, Vec<String>) {
+    let Some(rows) = larp_rows_with_values() else {
+        return (Vec::new(), Vec::new());
+    };
+    let file_path = linko::larp_settings_file();
+    let mut text = std::fs::read_to_string(&file_path).unwrap_or_default();
+    let last: BTreeMap<String, String> = std::fs::read_to_string(last_table_file())
+        .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once('='))
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+    let (writes, handled) = table_into_ini(table, &rows, &ini_values(&text), &last);
+    let mut notes = Vec::new();
+    for (key, section, value) in &writes {
+        text = ini_with(&text, section, key, value.as_deref());
+    }
+    if !writes.is_empty() {
+        if let Err(error) = write_ini(&file_path, &text) {
+            notes.push(format!("Could not write F10's settings: {error}"));
+            return (Vec::new(), notes);
+        }
+        notes.push(format!(
+            "Into F10's settings (changeable while playing): {}.",
+            writes
+                .iter()
+                .map(|(k, _, v)| format!("{k} = {}", v.as_deref().unwrap_or("default")))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let record: String = handled
+        .iter()
+        .filter_map(|name| table.get(*name).map(|v| format!("{name}={v}\n")))
+        .collect();
+    let _ = std::fs::write(last_table_file(), record);
+    (handled, notes)
+}
+
 /// The launch table's switches a build on larp takes from its `settings.ini` instead: a value
 /// chosen in F10 or on the Mode tab's list (not `default`) wins over the table's, as a player's
 /// own choice should (the frame generation they picked, 6x say, over the set's 2x).
@@ -955,6 +1128,78 @@ mod tests {
                 .matches('=')
                 .count(),
             0
+        );
+    }
+
+    #[test]
+    fn the_tables_switches_go_into_the_file_f10_changes() {
+        let rows = vec![
+            (
+                "upscaler".to_owned(),
+                "picture".to_owned(),
+                vec!["off".to_owned(), "dlss".to_owned(), "fsr".to_owned()],
+            ),
+            (
+                "upscaler_mode".to_owned(),
+                "picture".to_owned(),
+                vec![
+                    "native".to_owned(),
+                    "quality".to_owned(),
+                    "balanced".to_owned(),
+                    "performance".to_owned(),
+                ],
+            ),
+            (
+                "frame_rate".to_owned(),
+                "picture".to_owned(),
+                vec!["30".to_owned(), "60".to_owned()],
+            ),
+        ];
+        let table: BTreeMap<String, String> = [
+            ("VICTORY_UPSCALER", "dlss"),
+            ("VICTORY_UPSCALER_SCALE", "0.58"),
+            ("VICTORY_FRAME_RATE", "45"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        .collect();
+        // A fresh file: the table's values go in; 45 is no value of F10's, so it stays a variable.
+        let (writes, handled) = table_into_ini(&table, &rows, &BTreeMap::new(), &BTreeMap::new());
+        assert_eq!(
+            writes,
+            [
+                (
+                    "upscaler".to_owned(),
+                    "picture".to_owned(),
+                    "dlss".to_owned()
+                ),
+                (
+                    "upscaler_mode".to_owned(),
+                    "picture".to_owned(),
+                    "balanced".to_owned()
+                ),
+            ]
+        );
+        assert_eq!(handled, ["VICTORY_UPSCALER", "VICTORY_UPSCALER_SCALE"]);
+        // F10 changed the mode since: it stays, while the table did not change.
+        let file: BTreeMap<String, String> = [("upscaler", "dlss"), ("upscaler_mode", "quality")]
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+            .collect();
+        let last: BTreeMap<String, String> = table.clone();
+        let (writes, _) = table_into_ini(&table, &rows, &file, &last);
+        assert!(writes.is_empty());
+        // The Mode tab changed DLSS to performance: that goes in over F10's choice.
+        let mut newer = table.clone();
+        newer.insert("VICTORY_UPSCALER_SCALE".into(), "0.5".into());
+        let (writes, _) = table_into_ini(&newer, &rows, &file, &last);
+        assert_eq!(
+            writes,
+            [(
+                "upscaler_mode".to_owned(),
+                "picture".to_owned(),
+                "performance".to_owned()
+            )]
         );
     }
 

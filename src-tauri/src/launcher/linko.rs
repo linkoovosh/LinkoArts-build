@@ -994,8 +994,12 @@ pub(crate) fn environment(
     }
     // A build on larp: what the player chose in F10 (its settings.ini) wins over the table.
     let chosen = super::linko_menu::larp_ini_chosen();
+    // And what F10 also shows goes into its file instead of a variable, so F10 changes it while
+    // playing (a variable would fix it there).
+    let (in_file, file_notes) = super::linko_menu::larp_table_into_ini(&settings);
+    notes.extend(file_notes);
     for (name, value) in &settings {
-        if chosen.contains(&name.as_str()) {
+        if chosen.contains(&name.as_str()) || in_file.contains(&name.as_str()) {
             continue;
         }
         command.env(name, value);
