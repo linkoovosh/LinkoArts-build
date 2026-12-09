@@ -69,6 +69,8 @@ pub(super) enum Item {
     /// The party: the lobby (its code and the connection), a player of it, inviting every friend
     /// online, and a mod F10 can ask the launcher to get and switch on (`menu::linkomods`).
     Lobby,
+    /// Invite through MurCHAT: MurCHAT shows its own picker over the game.
+    InvitePick,
     Member(usize),
     InviteAll,
     Offer(usize),
@@ -259,6 +261,7 @@ fn tabs(s: &State) -> Vec<Tab> {
     let multi_on = mods.iter().any(|m| m.id == "kerosene-multi");
     if multi_on {
         party.push(Item::Lobby);
+        party.push(Item::InvitePick);
         let members = menu::linkomods::lobby().map(|l| l.members.len()).unwrap_or(0);
         party.extend((0..members).map(Item::Member));
     }
@@ -400,6 +403,7 @@ fn set_to(s: &mut State, item: Item, to: usize) {
         | Item::Mod(_)
         | Item::Friend(_)
         | Item::Lobby
+        | Item::InvitePick
         | Item::Member(_)
         | Item::InviteAll
         | Item::Offer(_) => {}
@@ -567,6 +571,29 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             }
             Some(Item::Mod(_)) => {}
             Some(Item::Lobby | Item::Member(_)) => {}
+            Some(Item::InvitePick) => {
+                if act & (CONFIRM | RIGHT) != 0 {
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(if menu::linkomods::friends().is_none() {
+                        (if ru {
+                            "Сначала подключите MurCHAT в лаунчере: Моды → MurCHAT."
+                        } else {
+                            "Connect MurCHAT in the launcher first: Mods → MurCHAT."
+                        })
+                        .to_owned()
+                    } else {
+                        match menu::linkomods::invite_pick() {
+                            Ok(()) => (if ru {
+                                "MurCHAT открывает выбор друзей…"
+                            } else {
+                                "MurCHAT opens its friend picker…"
+                            })
+                            .to_owned(),
+                            Err(e) => e,
+                        }
+                    });
+                }
+            }
             Some(&Item::KeyBind(i)) => {
                 if act & (CONFIRM | RIGHT) != 0 {
                     menu::start_rebind(s, i);
@@ -922,6 +949,25 @@ fn view(s: &State) -> View {
                         values: vec![value],
                         control: Control::Choice,
                         dim: party.is_none(),
+                        pending: false,
+                    }
+                }
+                Item::InvitePick => {
+                    let linked = !friends.is_empty() || menu::linkomods::friends().is_some();
+                    let value = (if !linked {
+                        if ru { "подключите MurCHAT в лаунчере" } else { "connect MurCHAT in the launcher" }
+                    } else if ru {
+                        "выбрать в MurCHAT"
+                    } else {
+                        "pick in MurCHAT"
+                    })
+                    .to_owned();
+                    Line::Row {
+                        label: (if ru { "Позвать через MurCHAT…" } else { "Invite through MurCHAT…" }).to_owned(),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: !linked,
                         pending: false,
                     }
                 }
@@ -1313,6 +1359,17 @@ fn view(s: &State) -> View {
                 "Ваше лобби: код, связь и сколько игроков. Код можно продиктовать другу: он вводит его в лаунчере (Моды → Мультиплеер) или в игре на клавише 1. С MurCHAT код не нужен: позовите друзей строками ниже."
             } else {
                 "Your lobby: its code, the connection and how many play. A friend can type the code in the launcher (Mods → Multiplayer) or in the game on key 1. With MurCHAT no code is needed: invite friends from the rows below."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Some(Item::InvitePick) => (
+            (if ru { "Позвать через MurCHAT" } else { "Invite through MurCHAT" }).to_owned(),
+            (if ru {
+                "Enter или клик: поверх игры откроется MurCHAT с выбором друзей. Кого выберете, тем придёт приглашение с кнопкой «Присоединиться»; их лаунчер спросит, присоединиться ли, поставит недостающее и запустит игру в ваше лобби."
+            } else {
+                "Enter or a click: MurCHAT opens over the game with your friends to pick. Whoever you pick gets an invite with a Join button; their launcher asks whether to join, gets what is missing and starts the game into your lobby."
             })
             .to_owned(),
             Vec::new(),

@@ -23,6 +23,8 @@
   order, with their keys and the settings that can be changed in game; with only the multiplayer on, only its
   settings are there. A change goes into the mod's own file at once; Kerosene Multi takes "Online" and the
   position rate while playing, the rest at the next start (the tab says which).
+- **Invite through MurCHAT from F10** (Party): MurCHAT opens over the game with your friends to pick; each gets a
+  Join button, and their launcher asks "join?", gets what is missing and starts the game into your lobby.
 - **Keys in the new F10:** Controls → "Keys": the layout (Classic PC, Modern PC, Custom), every control's key with
   its name in Russian (Enter or a click, then the new key or mouse button), and reset every key. Kept in controls.ini,
   which LinkoArts Launcher keeps outside the build's folder: an update does not reset it.
@@ -227,6 +229,8 @@
   по его порядку, с их клавишами и настройками, которые можно менять в игре; если включён только мультиплеер — там
   только его настройки. Изменение сразу пишется в файл мода; Kerosene Multi берёт «Онлайн» и частоту позиций прямо
   в игре, остальное — со следующего запуска (вкладка это показывает).
+- **«Позвать через MurCHAT…» в F10** («Пати»): поверх игры открывается MurCHAT с выбором друзей; у каждого
+  кнопка «Присоединиться», его лаунчер спрашивает «присоединиться?», ставит недостающее и запускает игру в ваше лобби.
 - **Клавиши в новом F10:** «Управление» → «Клавиши»: раскладка (Classic PC, Modern PC, Custom), клавиша каждого
   действия по-русски (Enter или клик, затем новая клавиша или кнопка мыши) и сброс всех клавиш. Хранятся в controls.ini,
   который LinkoArts Launcher держит вне папки билда: обновление их не сбрасывает.

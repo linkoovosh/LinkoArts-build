@@ -347,6 +347,16 @@ pub(in crate::settings) fn ask_enable(id: &str) -> Result<(), String> {
     std::fs::write(path, format!("enable = {id}\r\n")).map_err(|e| e.to_string())
 }
 
+/// Asks the launcher to open MurCHAT's own picker of friends to invite (`pick = 1`).
+pub(in crate::settings) fn invite_pick() -> Result<(), String> {
+    let path = manifest_path()
+        .ok_or("LinkoArts Launcher is not here")?
+        .with_file_name("murchat-invite.ini");
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    text.push_str("pick = 1\r\n");
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
 /// Asks the launcher to invite friend `id` (`mods\murchat-invite.ini`, taken within two seconds).
 pub(in crate::settings) fn invite(id: &str) -> Result<(), String> {
     let path = manifest_path()
