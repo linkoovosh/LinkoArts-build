@@ -1,7 +1,8 @@
 **English** · [Русский ниже](#русский)
 
 > **0.39 updates the base to larp main after v1.3.1-rc** (about 30 changes since 0.38; larp's v1.3.0 is now all in
-> main), with LinkoArts' own changes on top. A test build: **not started by us before the release, speed not measured.**
+> main), with LinkoArts' own changes on top. A test build: **the author tried it before the release with LinkoArts
+> Launcher 0.6.5 and MurCHAT (online setup, F10's Party, invites); speed not measured.**
 > If it runs worse for you, LinkoArts Launcher's Changes tab goes back to 0.38.
 
 ### New in 0.39
@@ -42,7 +43,7 @@
 - **The camera following a car can be turned off and on while playing:** F10 → Controls → «Выравнивание камеры»
   (on / auto 1.5 s / off), or F8. Before, it needed a restart when the game started with it on and the mouse not
   hooked (a pad player always); now it is hooked from the start and the row is in Russian.
-- **Not checked yet:** all of it in a real game on our PC, speed.
+- **Not checked yet:** speed; joining a friend from a shared MurCHAT server (only friends were tried).
 
 ### Earlier, in 0.38
 
@@ -212,7 +213,8 @@
 ## Русский
 
 > **0.39 — основа обновлена до larp main после v1.3.1-rc** (около 30 правок после 0.38; v1.3.0 теперь целиком в
-> main), правки LinkoArts сверху. Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас
+> main), правки LinkoArts сверху. Тестовая сборка: **до выпуска автор попробовал её с LinkoArts Launcher 0.6.5 и
+> MurCHAT (настройка онлайна, «Пати» в F10, приглашения); скорость не измерена.** Если у вас
 > стало хуже, во вкладке «Изменения» LinkoArts Launcher можно вернуться на 0.38.
 
 ### Что нового в 0.39
@@ -252,7 +254,7 @@
 - **Выравнивание камеры за машиной включается и выключается прямо в игре:** F10 → Controls → «Выравнивание
   камеры» (вкл / авто 1.5 с / выкл) или F8. Раньше без мыши в режиме захвата (и всегда на геймпаде) это требовало
   перезапуска; теперь перехват ставится сразу, строка по-русски.
-- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость.
+- **Ещё не проверено:** скорость; вход к человеку с общего сервера MurCHAT (проверяли только с друзьями).
 
 ### Раньше, в 0.38
 
