@@ -6,6 +6,19 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.4
+
+### Fixed
+- **The Mode tab, Apply recommended, Take all F10 changes back and the first-Play settings now reach the game for players with a save profile.** After "Start fresh" or a copied save the game plays from that profile's folder and reads F10's settings.ini and menu_style.ini there, while the launcher read and wrote the ones of the build's own folder: the game kept what F10 had, whatever the launcher showed ("everything is default in the launcher, the game still has my settings"). The launcher now reads and writes the files of the profile the next start plays from.
+- **A new save profile keeps the F10 settings** (settings.ini and menu_style.ini) of the one played before, as it already kept the game's own settings; before, it started with F10 at its defaults.
+- **No second launcher in the folder after an update.** The previous version stayed beside the new one as LinkoArts-Launcher.vilauncher-previous.exe; the new version now deletes it once it runs.
+
+### Added
+- **F10 in Russian.** F10 speaks the language of Windows' own interface, English on many Russian PCs: at Play the launcher writes its own language into F10 once, where F10 has none chosen. F10 can still change it.
+
+### Not checked yet
+- Not tried on a player's PC; GitHub builds this version and runs its tests (with a new one for the settings carried to a new profile).
+
 ## 0.6.3
 
 ### Added

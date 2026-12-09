@@ -269,6 +269,31 @@ fn download_release(release: &Release) -> Result<DownloadedUpdate, String> {
     })
 }
 
+/// After an update the previous exe stays beside the new one as
+/// `<name>.vilauncher-previous.exe`, and players took it for a second launcher. The new version,
+/// once it runs, deletes it: in the background, as the old process may still be closing.
+pub fn remove_previous() {
+    #[cfg(windows)]
+    {
+        let Ok(executable) = std::env::current_exe() else {
+            return;
+        };
+        let backup = executable.with_extension("vilauncher-previous.exe");
+        if !backup.exists() {
+            return;
+        }
+        std::thread::spawn(move || {
+            for _ in 0..30 {
+                match fs::remove_file(&backup) {
+                    Ok(()) => return,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+                    Err(_) => std::thread::sleep(Duration::from_secs(1)),
+                }
+            }
+        });
+    }
+}
+
 /// Replaces the running launcher and starts the new one. Windows: the
 /// portable exe beside it. macOS: the whole `.app` bundle.
 #[cfg(windows)]

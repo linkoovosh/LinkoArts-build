@@ -242,6 +242,7 @@ fn main() {
     // A window that cannot start says why, instead of ending without a word.
     start_error::guard();
     launcher::migrate_old_folders();
+    updater::remove_previous();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())

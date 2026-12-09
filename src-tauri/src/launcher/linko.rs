@@ -270,14 +270,14 @@ pub(crate) fn menu_file() -> PathBuf {
 /// the layer's settings there, under the build's data folder (`<data>\7952987A\settings.ini`);
 /// the Mode tab reads and writes the same file.
 pub(crate) fn larp_settings_file() -> PathBuf {
-    project_data(REPO).join("7952987A").join("settings.ini")
+    larp_data_dir().join("7952987A").join("settings.ini")
 }
 
 /// The F10 menu's own file of a build on larp, beside its settings file (`menu_style.ini`): the
 /// menu's look and the start options, among them how the player plays (`controls`) and which
 /// buttons the game shows (`prompts`).
 pub(crate) fn larp_menu_style_file() -> PathBuf {
-    project_data(REPO).join("7952987A").join("menu_style.ini")
+    larp_data_dir().join("7952987A").join("menu_style.ini")
 }
 
 /// The key layout of a build on larp (`controls.ini`: the F10 Controls tab's profile and keys),
@@ -869,23 +869,45 @@ pub(crate) fn nvidia_ready() -> bool {
 /// the build's frame rates were measured with).
 const TITLE_SETTINGS: &str = "7952987A/storage/settings/settings.xml";
 
-/// Gives a new save profile the title's own settings of the one played before. A profile made for
-/// "Start fresh" or from a copied save holds only the saves; without this the title would start
-/// it with its default settings, and those are slower than the ones the build was measured with.
-/// Nothing is overwritten. Returns the file written, if one was.
-pub(crate) fn carry_title_settings(from: &Path, to: &Path) -> Option<PathBuf> {
-    let part = |root: &Path| {
-        TITLE_SETTINGS
-            .split('/')
+/// The settings a save profile keeps besides its saves: the title's own, and on larp the F10
+/// menu's (`settings.ini`) and its start options (`menu_style.ini`: gamepad or keyboard, prompts).
+const PROFILE_SETTINGS: [&str; 3] = [
+    TITLE_SETTINGS,
+    "7952987A/settings.ini",
+    "7952987A/menu_style.ini",
+];
+
+/// Gives a new save profile the settings of the one played before. A profile made for "Start
+/// fresh" or from a copied save holds only the saves; without this the title would start it with
+/// its default settings (slower than the ones the build was measured with) and F10 with none of
+/// the player's or the Mode tab's choices. Nothing is overwritten. Returns the files written.
+pub(crate) fn carry_title_settings(from: &Path, to: &Path) -> Vec<PathBuf> {
+    let part = |root: &Path, file: &str| {
+        file.split('/')
             .fold(root.to_path_buf(), |path, part| path.join(part))
     };
-    let (source, target) = (part(from), part(to));
-    if from == to || !source.is_file() || target.exists() {
-        return None;
+    if from == to {
+        return Vec::new();
     }
-    std::fs::create_dir_all(target.parent()?).ok()?;
-    std::fs::copy(&source, &target).ok()?;
-    Some(target)
+    PROFILE_SETTINGS
+        .iter()
+        .filter_map(|file| {
+            let (source, target) = (part(from, file), part(to, file));
+            if !source.is_file() || target.exists() {
+                return None;
+            }
+            std::fs::create_dir_all(target.parent()?).ok()?;
+            std::fs::copy(&source, &target).ok()?;
+            Some(target)
+        })
+        .collect()
+}
+
+/// The data folder the next start of LinkoArts build plays from: the active save profile's, else
+/// the build's own. F10's files are read from there, so the launcher reads and writes them there.
+pub(crate) fn larp_data_dir() -> PathBuf {
+    let base = project_data(REPO);
+    crate::saves::active_data(&base).unwrap_or(base)
 }
 
 /// The tag of the installed build ("v0.10"); none when none is installed or it was not recorded.
@@ -2252,6 +2274,31 @@ mod tests {
         }
         assert!(!root.join("escape.exe").exists());
         assert!(!root.parent().unwrap().join("escape.exe").exists());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_new_profile_gets_the_settings_of_the_one_played_before() {
+        let root = std::env::temp_dir().join(format!("linko-carry-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (from, to) = (root.join("from"), root.join("to"));
+        for file in PROFILE_SETTINGS {
+            let path = file.split('/').fold(from.clone(), |p, part| p.join(part));
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, file).unwrap();
+        }
+        // The new profile's own F10 file is kept.
+        std::fs::create_dir_all(to.join("7952987A")).unwrap();
+        std::fs::write(to.join("7952987A").join("settings.ini"), "mine").unwrap();
+        let copied = carry_title_settings(&from, &to);
+        assert_eq!(copied.len(), 2);
+        assert_eq!(
+            std::fs::read_to_string(to.join("7952987A").join("settings.ini")).unwrap(),
+            "mine"
+        );
+        assert!(to.join("7952987A").join("menu_style.ini").is_file());
+        assert!(to.join("7952987A/storage/settings/settings.xml").is_file());
+        assert!(carry_title_settings(&from, &from).is_empty());
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

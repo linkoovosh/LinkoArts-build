@@ -10,6 +10,8 @@ import type { LinkoMenuView, LinkoNvView, SystemInfo } from "@/lib/types"
 const DONE = "linko.autoRecommended.v2"
 /** Set once the launcher asked Windows to raise NVIDIA's shader heap (whatever the answer). */
 const HEAP_ASKED = "linko.nvHeapAsked.v1"
+/** Set once the launcher wrote its own language into F10 (only where F10 had none chosen). */
+const LANGUAGE_SET = "linko.menuLanguage.v1"
 
 /**
  * Before LinkoArts build starts, what players' logs showed to matter, chosen for this PC:
@@ -33,12 +35,22 @@ export async function recommendOnFirstPlay(repo: string): Promise<void> {
     if (!project || project.kind !== "release") return
     const system = withSpec(snap.system, snap.settings)
     await raiseShaderHeap(system)
-    if (localStorage.getItem(DONE)) return
     const language = getLocale().startsWith("ru") ? "ru" : "en"
     const menu = await act<LinkoMenuView>({ type: "linko_menu", language })
     // The build's list is still being read: which kind of build it is is not known yet.
     if (menu.state === "loading") return
-    const own = Object.values(menu.values ?? {}).some((v) => v.from === "f1" || v.from === "options")
+    // F10 speaks the language of Windows' own interface, which is English on many Russian PCs: the
+    // launcher's language goes into F10 once, as a value of its file (F10 can still change it).
+    if (menu.format === "larp-ini" && !localStorage.getItem(LANGUAGE_SET)) {
+      const now = menu.values?.language
+      if (language === "ru" && (!now || now.from === "default" || now.from === "build")) {
+        await act({ type: "set_linko_menu", var: "language", value: "ru" })
+      }
+      localStorage.setItem(LANGUAGE_SET, "done")
+    }
+    if (localStorage.getItem(DONE)) return
+    // The language is not a choice of picture: the launcher may have put it in itself.
+    const own = Object.entries(menu.values ?? {}).some(([key, v]) => key !== "language" && (v.from === "f1" || v.from === "options"))
     if (own) {
       localStorage.setItem(DONE, "the player's own")
       return

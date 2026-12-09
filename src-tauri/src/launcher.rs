@@ -4967,9 +4967,9 @@ fn play(
     let data = saves::prepare(&project_data, choice)
         .map_err(|error| format!("Could not prepare saves: {error}"))?;
     if ours {
-        if let Some(file) = linko::carry_title_settings(&played_before, &data) {
+        for file in linko::carry_title_settings(&played_before, &data) {
             job.lock().unwrap().log.push(format!(
-                "The game's own settings were copied to the new save profile: {}",
+                "Settings were copied to the new save profile: {}",
                 file.display()
             ));
         }
