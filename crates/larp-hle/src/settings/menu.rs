@@ -683,11 +683,7 @@ fn control_edit_choice_text(row: ControlRow, idx: usize) -> String {
             "menu.choice.on"
         })
         .to_owned(),
-        ControlRow::VehicleAutoCenter => match idx {
-            0 => "off".to_owned(),
-            1 => "auto (1.5s)".to_owned(),
-            _ => "on".to_owned(),
-        },
+        ControlRow::VehicleAutoCenter => auto_center_text(idx),
         ControlRow::Sensitivity => format!("{:.2}", SENS_STEPS[idx.min(SENS_STEPS.len() - 1)]),
         ControlRow::ResetDefaults => match idx {
             1 => "Classic PC".to_owned(),
@@ -1025,6 +1021,22 @@ fn title_row(page: usize) -> Row {
     row(Band::Title, title)
 }
 
+/// LinkoArts: the menu speaks Russian (the Controls page's rows have no catalog keys).
+fn russian() -> bool {
+    larp_core::i18n::language() == "ru"
+}
+
+/// The vehicle camera's auto-center choice `idx` (0 off, 1 auto, 2 on), as the menu shows it.
+fn auto_center_text(idx: usize) -> String {
+    let ru = russian();
+    let text = match idx {
+        0 => ["off", "выкл"],
+        1 => ["auto (1.5s)", "авто (1.5 с)"],
+        _ => ["on", "вкл (как в игре)"],
+    };
+    text[usize::from(ru)].to_owned()
+}
+
 fn control_row_info(item: ControlRow) -> (&'static str, String, &'static str, &'static str) {
     let on_off = |v: bool| if v { "on".to_owned() } else { "off".to_owned() };
     match item {
@@ -1063,18 +1075,26 @@ fn control_row_info(item: ControlRow) -> (&'static str, String, &'static str, &'
             "Reverse scroll wheel direction for weapon/radio cycling.",
         ),
         ControlRow::VehicleAutoCenter => (
-            "Vehicle auto-center",
-            match mouse::vehicle_auto_center_mode() {
-                mouse::AutoCenterMode::Off => "off".to_owned(),
-                mouse::AutoCenterMode::Auto => "auto (1.5s)".to_owned(),
-                mouse::AutoCenterMode::On => "on".to_owned(),
+            if russian() {
+                "Выравнивание камеры"
+            } else {
+                "Vehicle auto-center"
             },
+            auto_center_text(match mouse::vehicle_auto_center_mode() {
+                mouse::AutoCenterMode::Off => 0,
+                mouse::AutoCenterMode::Auto => 1,
+                mouse::AutoCenterMode::On => 2,
+            }),
             if crate::vehicle::auto_center_hook_active() {
                 "now"
             } else {
                 "restart"
             },
-            "Vehicle camera auto-center: on (stock), auto (1.5s mouse hold), or off (F8 cycles live when hooked).",
+            if russian() {
+                "Камера за машиной: вкл - как в игре, сама встаёт за машину; авто - встаёт за машину через 1.5 с после движения мыши; выкл - остаётся там, куда вы её повернули. Меняется сразу, F8 переключает по кругу."
+            } else {
+                "Vehicle camera auto-center: on (stock), auto (1.5s mouse hold), or off. Changes at once; F8 cycles it."
+            },
         ),
         ControlRow::KeyboardDriving => (
             larp_core::i18n::text("controls.keyboard_driving.label"),

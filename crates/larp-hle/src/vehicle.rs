@@ -198,7 +198,11 @@ pub fn keyboard_driving() -> bool {
 pub unsafe fn install(blake3_hex: &str, base: usize) {
     let driving = mouse::keyboard_driving_wanted();
     let ac_mode = mouse::vehicle_auto_center_mode();
-    let hook_auto_center = ac_mode != AutoCenterMode::On || crate::mousehook::active();
+    // LinkoArts: hooked always (on build 1.0.2.1), so the camera's following of a car can be
+    // turned off and on while playing, in F10 or with F8, by a pad player too. In `on` the hook
+    // passes every call through: the title's own camera, as without it. Players asked for it:
+    // the switch needed a restart when the game started with it on and the mouse not hooked.
+    let hook_auto_center = true;
     let weapon_read = mouse::weapon_read_wanted();
     let flight_keys = mouse::flight_keys_wanted();
     if !driving && !hook_auto_center && !weapon_read && !flight_keys {
