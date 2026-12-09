@@ -263,6 +263,8 @@ fn main() {
                 let _ = handle.emit("launcher://changed", ());
             });
             let app = App::new(ctx, settings_store::load());
+            // F10's Linkomods may ask for the multiplayer mod.
+            launcher::mods::start_offers();
             // MurCHAT on this PC: its channel, while the player wants it.
             let murchat_handle = tauri_app.handle().clone();
             launcher::murchat::start(move || {

@@ -821,6 +821,101 @@ pub(crate) fn install(id: &str) -> Result<(), String> {
     Ok(())
 }
 
+// ---------------------------------------------------------------------------------------------
+// F10 asks for a mod (Linkomods).
+
+/// The mods F10's Linkomods tab may ask the launcher to get and switch on: the multiplayer (and
+/// so what it needs).
+const OFFERED: [&str; 1] = [MULTI];
+
+fn offer_dir() -> PathBuf {
+    super::linko::package_dir().join("mods")
+}
+
+/// Where each offered mod stands, as F10 shows it: `on` (on: in the game from its next start
+/// when it was not deployed yet), `busy`, `failed:<why>`, `off` (installed, switched off) or
+/// `missing`.
+fn offer_state(id: &str) -> String {
+    let busy = WORK.lock().unwrap().get(id).map(|w| match w {
+        Work::Busy => "busy".to_owned(),
+        Work::Failed(e) => format!(
+            "failed:{}",
+            crate::i18n::localize(e).replace(['\r', '\n', '='], " ")
+        ),
+    });
+    if let Some(state) = busy {
+        return state;
+    }
+    match (installed(id), enabled().contains(id)) {
+        (true, true) => "on".into(),
+        (true, false) => "off".into(),
+        _ => "missing".into(),
+    }
+}
+
+fn offers_text() -> String {
+    let mut out =
+        String::from("# LinkoArts Launcher: mods F10 can switch on. Rewritten while it runs.\r\n");
+    for id in OFFERED {
+        let name = find(id).map_or(id, |d| d.name);
+        out.push_str(&format!(
+            "[offer]\r\nid = {id}\r\nname = {name}\r\nstate = {}\r\n",
+            offer_state(id)
+        ));
+    }
+    out
+}
+
+/// Watches F10's requests (`mods\linkomods-request.ini`: `enable = <id>`) while the launcher runs:
+/// an offered mod is downloaded (with what it needs) and switched on; `mods\linkomods-offer.ini`
+/// says how it stands. The game takes it at its next start (F10's Restart).
+pub(crate) fn start_offers() {
+    std::thread::spawn(|| {
+        let mut wanted: Vec<String> = Vec::new();
+        let mut last = String::new();
+        loop {
+            std::thread::sleep(Duration::from_secs(2));
+            let dir = offer_dir();
+            if !dir.is_dir() {
+                continue;
+            }
+            let ask = dir.join("linkomods-request.ini");
+            if let Ok(text) = std::fs::read_to_string(&ask) {
+                let _ = std::fs::remove_file(&ask);
+                for line in text.lines() {
+                    if let Some((k, v)) = line.split_once('=') {
+                        let id = v.trim();
+                        if k.trim() == "enable"
+                            && OFFERED.contains(&id)
+                            && !wanted.iter().any(|w| w == id)
+                        {
+                            wanted.push(id.to_owned());
+                            let all_there = find(id).is_some_and(|d| {
+                                installed(d.id) && d.requires.iter().all(|r| installed(r))
+                            });
+                            if !all_there {
+                                let _ = install(id);
+                            }
+                        }
+                    }
+                }
+            }
+            // Installed: switched on, with what it needs and without what clashes with it.
+            wanted.retain(|id| {
+                if WORK.lock().unwrap().contains_key(id.as_str()) {
+                    return !matches!(WORK.lock().unwrap().get(id.as_str()), Some(Work::Failed(_)));
+                }
+                let _ = set_enabled(id, true);
+                false
+            });
+            let text = offers_text();
+            if text != last && std::fs::write(dir.join("linkomods-offer.ini"), &text).is_ok() {
+                last = text;
+            }
+        }
+    });
+}
+
 /// Turns a mod on (with those it needs) or off (with those that need it).
 pub(crate) fn set_enabled(id: &str, on: bool) -> Result<(), String> {
     let def = find(id).ok_or_else(|| msg!("No mod {id}."))?;
