@@ -56,6 +56,8 @@ struct JoinAsk {
     from: String,
     lobby: String,
     state: String,
+    /// MurCHAT's invite, answered with `invite.respond` (an invite that came to the launcher).
+    invite_id: Option<String>,
 }
 
 #[derive(Default)]
@@ -297,6 +299,36 @@ pub(crate) fn lobby_of_link(link: &str) -> Option<String> {
     valid_lobby(&lobby).then_some(lobby)
 }
 
+/// Who invited, as a `linkoarts://join?...&from=<name>` link says (text to show only).
+fn from_of_link(link: &str) -> String {
+    let Some(query) = link.split_once('?').map(|(_, q)| q) else {
+        return String::new();
+    };
+    let Some(raw) = query.split('&').find_map(|p| p.strip_prefix("from=")) else {
+        return String::new();
+    };
+    // Percent-decoding, kept to text.
+    let bytes = raw.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(b) = u8::from_str_radix(&raw[i + 1..i + 3], 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out)
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(40)
+        .collect()
+}
+
 /// The multiplayer name from MurCHAT's: its `handle`, or the agreed transliteration of the name
 /// when MurCHAT gave none (2-20 of `A-Z a-z 0-9 _ . -`; `player` and the tag when too short).
 pub(crate) fn nick(handle: &str, name: &str, tag: &str) -> String {
@@ -478,16 +510,28 @@ fn take_line(link: &mut Link, line: &str) {
                 }
                 ask_avatars(link);
             }
+            // A friend invited this player: the launcher asks.
+            "invite.received" => {
+                let lobby = data["lobby"].as_str().unwrap_or_default();
+                let who = data["fromName"].as_str().unwrap_or_default().to_owned();
+                let id = data["inviteId"].as_str().map(str::to_owned);
+                join(link, lobby, &who, true, id);
+            }
+            // The player pressed Join in MurCHAT: no second question.
             "invite.accepted" => {
                 let lobby = data["lobby"].as_str().unwrap_or_default();
                 let from = data["fromUserId"].as_str().unwrap_or_default();
-                let who = link
-                    .friends
-                    .iter()
-                    .find(|f| f.id == from)
-                    .map(|f| f.name.clone())
-                    .unwrap_or_default();
-                join(link, lobby, &who);
+                let who = data["fromName"]
+                    .as_str()
+                    .map(str::to_owned)
+                    .unwrap_or_else(|| {
+                        link.friends
+                            .iter()
+                            .find(|f| f.id == from)
+                            .map(|f| f.name.clone())
+                            .unwrap_or_default()
+                    });
+                join(link, lobby, &who, false, None);
             }
             "invite.joining" | "invite.declined" | "invite.expired" => {
                 if let Some(to) = data["toUserId"].as_str() {
@@ -567,6 +611,12 @@ fn take_line(link: &mut Link, line: &str) {
             {
                 link.invites.insert(id.to_owned(), "sent".into());
             }
+            for (id, why) in data["failed"].as_object().into_iter().flatten() {
+                link.invites.insert(
+                    id.clone(),
+                    format!("failed:{}", why.as_str().unwrap_or("error")),
+                );
+            }
         }
         "hello" => {
             if let Some(key) = data["appKey"].as_str() {
@@ -616,9 +666,11 @@ fn take_line(link: &mut Link, line: &str) {
     }
 }
 
-/// An invite the player took: kept for the window's question ("X invites you to play online:
-/// join?"); nothing is changed until the player says yes ([`join_yes`]).
-fn join(link: &mut Link, lobby: &str, from: &str) {
+/// An invite: `ask` keeps it for the window's question ("X invites you to play online:
+/// join?", an invite that came to the launcher, `invite_id` to answer MurCHAT with); without
+/// it the player already said yes in MurCHAT (its Join button, or a link it opened), and the
+/// launcher goes on at once (`auto`). Nothing is changed before a yes ([`join_yes`]).
+fn join(link: &mut Link, lobby: &str, from: &str, ask: bool, invite_id: Option<String>) {
     if !valid_lobby(lobby) {
         link.error = format!("invite: not a lobby: {lobby}");
         return;
@@ -628,7 +680,8 @@ fn join(link: &mut Link, lobby: &str, from: &str) {
         seq,
         from: from.to_owned(),
         lobby: lobby.to_owned(),
-        state: "ask".to_owned(),
+        state: (if ask { "ask" } else { "auto" }).to_owned(),
+        invite_id,
     });
 }
 
@@ -639,8 +692,18 @@ fn join_yes(changed: impl Fn() + Send + 'static) {
     let Some(ask) = with(|l| l.join.clone()) else {
         return;
     };
-    if ask.state != "ask" {
+    if ask.state != "ask" && ask.state != "auto" {
         return;
+    }
+    // An invite that came to the launcher: MurCHAT is told yes (the host sees "joining").
+    if let Some(id) = &ask.invite_id {
+        with(|l| {
+            send(
+                l,
+                "invite.respond",
+                json!({ "inviteId": id, "accept": true }),
+            )
+        });
     }
     let seq = ask.seq;
     let set = move |state: String| {
@@ -890,11 +953,17 @@ fn run_on(pipe_name: &str, changed: impl Fn(), stop: &dyn Fn() -> bool) {
     while !stop() {
         std::thread::sleep(Duration::from_millis(150));
         let mut dirty = BUMP.swap(false, std::sync::atomic::Ordering::Relaxed);
+        // An invite already said yes to in MurCHAT goes on at once.
+        if with(|l| l.join.as_ref().is_some_and(|j| j.state == "auto")) {
+            join_yes(|| {});
+            dirty = true;
+        }
         // A link a second start handed over.
         if let Ok(text) = std::fs::read_to_string(join_file()) {
             let _ = std::fs::remove_file(join_file());
             if let Some(lobby) = lobby_of_link(&text) {
-                with(|l| join(l, &lobby, ""));
+                let from = from_of_link(&text);
+                with(|l| join(l, &lobby, &from, false, None));
                 dirty = true;
             }
         }
@@ -1304,8 +1373,16 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
             }
             "clear_party" => l.invites.clear(),
             "join_no" => {
-                if let Some(j) = l.join.as_mut() {
+                let id = l.join.as_mut().and_then(|j| {
                     j.state = "declined".into();
+                    j.invite_id.clone()
+                });
+                if let Some(id) = id {
+                    send(
+                        l,
+                        "invite.respond",
+                        json!({ "inviteId": id, "accept": false }),
+                    );
                 }
             }
             // The report waiting: this one goes / never, and the standing choice.
@@ -1407,6 +1484,33 @@ mod tests {
         assert!(!l.out.iter().any(|o| o.contains("avatar.get")));
         // Not a picture: not kept.
         assert_eq!(kept_avatar(&json!("javascript:alert(1)")), None);
+    }
+
+    #[test]
+    fn an_invite_that_comes_asks_and_one_taken_in_murchat_does_not() {
+        let mut l = Link {
+            state: "on",
+            ..Link::default()
+        };
+        take_line(
+            &mut l,
+            r#"{"evt":"invite.received","data":{"inviteId":"i1","fromUserId":"7","fromName":"Kira#0042","lobby":"code:ABC123"}}"#,
+        );
+        let j = l.join.clone().unwrap();
+        assert_eq!(
+            (j.state.as_str(), j.from.as_str(), j.invite_id.as_deref()),
+            ("ask", "Kira#0042", Some("i1"))
+        );
+        take_line(
+            &mut l,
+            r#"{"evt":"invite.accepted","data":{"fromUserId":"7","fromName":"Kira#0042","lobby":"code:ABC123"}}"#,
+        );
+        assert_eq!(l.join.as_ref().unwrap().state, "auto");
+        assert_eq!(
+            from_of_link("linkoarts://join?lobby=code%3AABC123&from=Kira%230042"),
+            "Kira#0042"
+        );
+        assert_eq!(from_of_link("linkoarts://join?lobby=code%3AABC123"), "");
     }
 
     #[test]
@@ -1538,7 +1642,7 @@ mod tests {
         std::env::set_var("LINKOARTS_MURCHAT_DIR", &dir);
         DRY.store(true, std::sync::atomic::Ordering::Relaxed);
         let script = r#"
-$s = New-Object System.IO.Pipes.NamedPipeServerStream('murchat-rpc-test','InOut')
+$s = New-Object System.IO.Pipes.NamedPipeServerStream($env:MC_PIPE,'InOut')
 $s.WaitForConnection()
 $enc = New-Object System.Text.UTF8Encoding($false)
 $r = New-Object System.IO.StreamReader($s, $enc); $w = New-Object System.IO.StreamWriter($s, $enc); $w.AutoFlush = $true
@@ -1555,9 +1659,12 @@ while (($l = $r.ReadLine()) -ne $null) {
 }
 "#;
         let log = dir.join("server.log");
+        // A channel of this test's own: never a MurCHAT that runs on this PC.
+        let pipe_name = format!("linkoarts-unit-{}", std::process::id());
         let mut server = std::process::Command::new("powershell")
             .args(["-NoProfile", "-Command", script])
             .env("MC_LOG", &log)
+            .env("MC_PIPE", &pipe_name)
             .spawn()
             .unwrap();
         std::thread::sleep(Duration::from_millis(3000));
@@ -1566,7 +1673,7 @@ while (($l = $r.ReadLine()) -ne $null) {
             l.state = "off";
         });
         let until = Instant::now() + Duration::from_secs(8);
-        run_on(r"\\.\pipe\murchat-rpc-test", || {}, &|| {
+        run_on(&format!(r"\\.\pipe\{pipe_name}"), || {}, &|| {
             Instant::now() > until
         });
         let _ = server.kill();
