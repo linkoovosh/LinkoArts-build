@@ -971,10 +971,21 @@ pub(crate) fn deploy() -> Vec<String> {
                 .join(", ")
         ));
     }
-    if on.iter().any(|id| id == "kerosene") {
-        if let Some(note) = kerosene_keys() {
-            notes.push(note);
+    for (id, folder, keys) in PRESET_KEYS {
+        if on.iter().any(|on| on == id) {
+            if let Some(note) = preset_keys(folder, keys) {
+                notes.push(note);
+            }
         }
+    }
+    // Linkomods: what is on, in the Mods page's order, for the build's F10 tab.
+    let listed: Vec<(&str, &str)> = CATALOGUE
+        .iter()
+        .filter(|d| on.contains(d.id) && installed(d.id))
+        .map(|d| (d.id, d.name))
+        .collect();
+    if let Some(note) = super::linkomods::write(&listed) {
+        notes.push(note);
     }
     let _ = std::fs::create_dir_all(root());
     let _ = std::fs::write(
@@ -988,24 +999,37 @@ pub(crate) fn deploy() -> Vec<String> {
 /// runs in, and the build's `LinkoArts-VI.exe` is neither `larp` nor `darner`: it took
 /// VIctory's keys, the menu on F7 (the build's first-person view), the ghost on F9 (its fps
 /// panel) and clean mode on F8 (its camera switch). These are its keys for larp (F5 is freed by
-/// the launcher while Kerosene is on), with clean mode on End. A key the player set stays;
-/// `auto` or none is set.
+/// the launcher while Kerosene is on), with the ghost on Page Up (F4 is VISE's menu) and clean
+/// mode on End. A key the player set stays; `auto` or none is set.
 const KEROSENE_KEYS: [(&str, &str); 5] = [
     ("menu_key", "F5"),
-    ("ghost_key", "F4"),
+    ("ghost_key", "Page Up"),
     ("noclip_key", "F11"),
     ("first_person_key", "F12"),
     ("clean_key", "End"),
 ];
 
-/// [`KEROSENE_KEYS`] into `mods\Kerosene\settings.ini`, where they are not set; a note for the log.
-fn kerosene_keys() -> Option<String> {
+/// Kerosene Multi's status line, on F8 by its author, which is the build's car camera switch:
+/// F3 (read by LinkoArts' Kerosene Multi; the author's version does not know the key yet).
+const MULTI_KEYS: [(&str, &str); 1] = [("hud_key", "f3")];
+
+/// One key of a mod's settings file and the value the launcher gives it.
+type IniKey = (&'static str, &'static str);
+
+/// The keys the launcher gives a mod while it is on: (mod, its folder under `mods`, keys).
+const PRESET_KEYS: [(&str, &str, &[IniKey]); 2] = [
+    ("kerosene", "Kerosene", &KEROSENE_KEYS),
+    ("kerosene-multi", "Multi", &MULTI_KEYS),
+];
+
+/// `keys` into `mods\<folder>\settings.ini`, where they are not set; a note for the log.
+fn preset_keys(folder: &str, keys: &[(&str, &str)]) -> Option<String> {
     let file = super::linko::package_dir()
         .join("mods")
-        .join("Kerosene")
+        .join(folder)
         .join("settings.ini");
     let text = std::fs::read_to_string(&file).unwrap_or_default();
-    let (text, set) = with_kerosene_keys(&text);
+    let (text, set) = with_keys(&text, keys);
     if set.is_empty() {
         return None;
     }
@@ -1014,18 +1038,18 @@ fn kerosene_keys() -> Option<String> {
     }
     match std::fs::write(&file, text) {
         Ok(()) => Some(format!(
-            "mods: Kerosene's keys for this build: {}",
+            "mods: {folder}'s keys for this build: {}",
             set.join(", ")
         )),
-        Err(error) => Some(format!("mods: could not set Kerosene's keys: {error}")),
+        Err(error) => Some(format!("mods: could not set {folder}'s keys: {error}")),
     }
 }
 
-/// `text` with the keys of [`KEROSENE_KEYS`] it lacks (or has as `auto`), and which were set.
-fn with_kerosene_keys(text: &str) -> (String, Vec<String>) {
+/// `text` with the `keys` it lacks (or has as `auto`), and which were set.
+fn with_keys(text: &str, keys: &[(&str, &str)]) -> (String, Vec<String>) {
     let mut out = text.to_owned();
     let mut set = Vec::new();
-    for (key, value) in KEROSENE_KEYS {
+    for &(key, value) in keys {
         let now = text
             .lines()
             .map(str::trim)
@@ -1527,8 +1551,10 @@ mod tests {
 
     #[test]
     fn kerosene_gets_keys_that_miss_the_builds_own() {
-        let (text, set) =
-            with_kerosene_keys("freecam_cam_hash=0x019286A9\nghost_key=Home\nmenu_key=auto\n");
+        let (text, set) = with_keys(
+            "freecam_cam_hash=0x019286A9\nghost_key=Home\nmenu_key=auto\n",
+            &KEROSENE_KEYS,
+        );
         assert!(text.contains("menu_key = F5"));
         assert!(text.contains("ghost_key=Home"));
         assert!(!text.contains("menu_key=auto"));
@@ -1541,7 +1567,7 @@ mod tests {
                 "clean_key=End"
             ]
         );
-        let (_, again) = with_kerosene_keys(&text);
+        let (_, again) = with_keys(&text, &KEROSENE_KEYS);
         assert!(again.is_empty());
     }
 }

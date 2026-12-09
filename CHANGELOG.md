@@ -14,11 +14,15 @@ from it is in [CHANGES.md](CHANGES.md).
 - **A lobby code saved on the Mods page lets go of a public lobby** picked on the game's page (key 1), which the mod would otherwise go back to; the panel says when a public lobby is in use.
 
 ### Fixed
-- **Kerosene's menu is on F5 in the build, not F7.** Kerosene picks its keys by the name of the program the game runs in, and the build's is neither larp's nor darner's: it put its menu on F7 (the build's first person), the ghost on F9 (the fps panel) and clean mode on F8 (the car camera switch). The launcher now sets Kerosene's keys at Play where Kerosene has none of its own: F5 menu, F4 ghost, F11 noclip, F12 first person, End clean mode.
+- **Kerosene's menu is on F5 in the build, not F7.** Kerosene picks its keys by the name of the program the game runs in, and the build's is neither larp's nor darner's: it put its menu on F7 (the build's first person), the ghost on F9 (the fps panel) and clean mode on F8 (the car camera switch). The launcher now sets Kerosene's keys at Play where Kerosene has none of its own: F5 menu, Page Up ghost (F4 is VISE's), F11 noclip, F12 first person, End clean mode.
 - **What the Mode tab sets for the picture can be changed in F10 while playing.** The upscaler, its render size, frame generation and its generator, Reflex, texture detail, the fps limit and the language went to the game as start variables, and F10 showed them as fixed ("set by the variable LARP_UPSCALER: not changed here"). They now go into F10's own settings file at Play: F10 changes them at once. A value changed in F10 stays until the Mode tab itself is changed; a value the Mode tab no longer sets goes back to F10's default.
 
+### Added
+- **Linkomods.** At every Play the launcher writes `mods\linkomods.ini`: the mods that are on, in the Mods page's order, with their keys and the settings that can be changed in the game. Build 0.39 shows them in a new F10 tab, Linkomods: with only the multiplayer on, only its settings (online on/off, the position rate, the host's street and its radius, a guest's own city, walking people, drivers in cars). A change goes into the mod's file at once; the tab says which are taken while playing.
+- **Kerosene Multi's status line on F3**, where the mod knows the key (`hud_key`, LinkoArts' version of the mod): F8 is the build's car camera switch.
+
 ### Not checked yet
-- Not tried in the game; GitHub builds this version and runs its tests (with new ones for the author's ZIP, the public lobby, the F10 file and Kerosene's keys).
+- Not tried in the game; GitHub builds this version and runs its tests (with new ones for the author's ZIP, the public lobby, the F10 file, the mods' keys and the Linkomods file).
 
 ## 0.6.4
 

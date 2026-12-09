@@ -23,6 +23,7 @@ pub(crate) mod cleanup;
 pub(crate) mod crash;
 pub(crate) mod linko;
 pub(crate) mod linko_menu;
+pub(crate) mod linkomods;
 pub(crate) mod mods;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
