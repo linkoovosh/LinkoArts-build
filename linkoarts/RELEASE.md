@@ -23,6 +23,8 @@
   order, with their keys and the settings that can be changed in game; with only the multiplayer on, only its
   settings are there. A change goes into the mod's own file at once; Kerosene Multi takes "Online" and the
   position rate while playing, the rest at the next start (the tab says which).
+- **Join by code in F10** (Party): type a private lobby's code right in the menu (letters and digits, Enter); the
+  game moves to that lobby within a second.
 - **Invite through MurCHAT from F10** (Party): MurCHAT opens over the game with your friends to pick; each gets a
   Join button, and their launcher asks "join?", gets what is missing and starts the game into your lobby.
 - **Keys in the new F10:** Controls → "Keys": the layout (Classic PC, Modern PC, Custom), every control's key with
@@ -229,6 +231,8 @@
   по его порядку, с их клавишами и настройками, которые можно менять в игре; если включён только мультиплеер — там
   только его настройки. Изменение сразу пишется в файл мода; Kerosene Multi берёт «Онлайн» и частоту позиций прямо
   в игре, остальное — со следующего запуска (вкладка это показывает).
+- **«Присоединиться по коду…» в F10** («Пати»): код закрытого лобби набирается прямо в меню (буквы и цифры, Enter),
+  игра переходит в это лобби за секунду.
 - **«Позвать через MurCHAT…» в F10** («Пати»): поверх игры открывается MurCHAT с выбором друзей; у каждого
   кнопка «Присоединиться», его лаунчер спрашивает «присоединиться?», ставит недостающее и запускает игру в ваше лобби.
 - **Клавиши в новом F10:** «Управление» → «Клавиши»: раскладка (Classic PC, Modern PC, Custom), клавиша каждого

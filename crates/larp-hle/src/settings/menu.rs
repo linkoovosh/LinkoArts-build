@@ -371,6 +371,7 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
     };
     let now = Instant::now();
     s.menu.last_pad_buttons = pad_buttons;
+    let before = s.menu.last_vks.clone();
     s.menu.last_vks.clear();
     s.menu.last_vks.extend_from_slice(raw_vks);
     // The settings import's file dialog ran on a thread of its own: take its
@@ -484,6 +485,17 @@ pub fn input_with_state(held: u32, pad_buttons: u32, raw_vks: &[u8]) -> bool {
         }
     }
 
+    // LinkoArts: typing a lobby code in the new look takes the keyboard (the keys newly down);
+    // a pad's B leaves it.
+    if s.menu.open && !classic(s) && s.menu.look.typing.is_some() {
+        let fresh: Vec<u8> = raw_vks.iter().copied().filter(|vk| !before.contains(vk)).collect();
+        let back = held & !s.menu.held & BACK != 0;
+        s.menu.held = held;
+        if super::look::type_keys(s, &fresh, back) {
+            show(s);
+        }
+        return true;
+    }
     let pressed = held & !s.menu.held;
     s.menu.held = held;
     if pressed & FIRST_PERSON != 0

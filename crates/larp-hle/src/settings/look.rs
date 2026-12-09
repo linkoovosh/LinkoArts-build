@@ -36,6 +36,8 @@ pub(super) struct Place {
     pub(super) choosing: Option<usize>,
     /// The last input came from a pad: its buttons are shown at the foot.
     pub(super) pad: bool,
+    /// LinkoArts: a lobby code being typed (F10 → Linkomods → Join by code).
+    pub(super) typing: Option<String>,
 }
 
 /// A row of a tab: an option (an index into the state's) or the menu's style.
@@ -71,6 +73,8 @@ pub(super) enum Item {
     Lobby,
     /// Invite through MurCHAT: MurCHAT shows its own picker over the game.
     InvitePick,
+    /// Join a private lobby by its code, typed here.
+    JoinCode,
     Member(usize),
     InviteAll,
     Offer(usize),
@@ -262,6 +266,7 @@ fn tabs(s: &State) -> Vec<Tab> {
     if multi_on {
         party.push(Item::Lobby);
         party.push(Item::InvitePick);
+        party.push(Item::JoinCode);
         let members = menu::linkomods::lobby().map(|l| l.members.len()).unwrap_or(0);
         party.extend((0..members).map(Item::Member));
     }
@@ -404,6 +409,7 @@ fn set_to(s: &mut State, item: Item, to: usize) {
         | Item::Friend(_)
         | Item::Lobby
         | Item::InvitePick
+        | Item::JoinCode
         | Item::Member(_)
         | Item::InviteAll
         | Item::Offer(_) => {}
@@ -571,6 +577,12 @@ pub(super) fn act_on(s: &mut State, act: u32) {
             }
             Some(Item::Mod(_)) => {}
             Some(Item::Lobby | Item::Member(_)) => {}
+            Some(Item::JoinCode) => {
+                if act & (CONFIRM | RIGHT) != 0 {
+                    s.menu.look.typing = Some(String::new());
+                    s.menu.note = Some(typing_note(""));
+                }
+            }
             Some(Item::InvitePick) => {
                 if act & (CONFIRM | RIGHT) != 0 {
                     let ru = larp_core::i18n::language() == "ru";
@@ -950,6 +962,20 @@ fn view(s: &State) -> View {
                         control: Control::Choice,
                         dim: party.is_none(),
                         pending: false,
+                    }
+                }
+                Item::JoinCode => {
+                    let value = match &s.menu.look.typing {
+                        Some(code) => format!("[ {code}{} ]", "_".repeat(6 - code.chars().count().min(6))),
+                        None => (if ru { "ввести код" } else { "type the code" }).to_owned(),
+                    };
+                    Line::Row {
+                        label: (if ru { "Присоединиться по коду…" } else { "Join by code…" }).to_owned(),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: false,
+                        pending: s.menu.look.typing.is_some(),
                     }
                 }
                 Item::InvitePick => {
@@ -1364,6 +1390,17 @@ fn view(s: &State) -> View {
             Vec::new(),
             Vec::new(),
         ),
+        Some(Item::JoinCode) => (
+            (if ru { "Присоединиться по коду" } else { "Join by code" }).to_owned(),
+            (if ru {
+                "Enter или клик, затем наберите код закрытого лобби (6 букв и цифр, как его показывает хост). Enter - войти, Backspace - стереть, Esc - отмена. Игра перейдёт в это лобби за секунду. С геймпада код удобнее ввести в лаунчере (Моды → LinkoArts Online)."
+            } else {
+                "Enter or a click, then type the private lobby's code (6 letters and digits, as its host sees it). Enter joins, Backspace deletes, Esc cancels. The game moves to that lobby within a second. With a pad, the launcher is easier (Mods → LinkoArts Online)."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
         Some(Item::InvitePick) => (
             (if ru { "Позвать через MurCHAT" } else { "Invite through MurCHAT" }).to_owned(),
             (if ru {
@@ -1578,6 +1615,72 @@ pub(super) fn show(s: &State) -> bool {
     }
     larp_gpu::overlay::show_painted(Arc::new(move |w, h| paint(&v, w, h)));
     true
+}
+
+/// The foot line while a code is typed.
+fn typing_note(code: &str) -> String {
+    let shown = format!("{code}{}", "_".repeat(6 - code.chars().count().min(6)));
+    if larp_core::i18n::language() == "ru" {
+        format!("Код лобби: {shown}  ·  Enter - войти, Backspace - стереть, Esc - отмена")
+    } else {
+        format!("Lobby code: {shown}  ·  Enter joins, Backspace deletes, Esc cancels")
+    }
+}
+
+/// The keys newly down while a lobby code is typed (`menu::input_with_state`): letters and
+/// digits (the number pad's too) up to six, Backspace, Enter to join, Esc (or a pad's B) to
+/// leave. Whether the picture changed.
+pub(super) fn type_keys(s: &mut State, fresh: &[u8], back: bool) -> bool {
+    let ru = larp_core::i18n::language() == "ru";
+    let Some(mut code) = s.menu.look.typing.take() else { return false };
+    if back {
+        s.menu.note = Some((if ru { "Ввод кода отменён." } else { "Code entry cancelled." }).to_owned());
+        return true;
+    }
+    let mut changed = false;
+    for &vk in fresh {
+        match vk {
+            0x30..=0x39 | 0x41..=0x5A if code.len() < 6 => {
+                code.push(vk as char);
+                changed = true;
+            }
+            0x60..=0x69 if code.len() < 6 => {
+                code.push((b'0' + (vk - 0x60)) as char);
+                changed = true;
+            }
+            0x08 => {
+                code.pop();
+                changed = true;
+            }
+            0x1B => {
+                s.menu.note = Some((if ru { "Ввод кода отменён." } else { "Code entry cancelled." }).to_owned());
+                return true;
+            }
+            0x0D => {
+                if code.len() == 6 {
+                    s.menu.note = Some(match menu::linkomods::join_code(&code) {
+                        Ok(()) => {
+                            if ru {
+                                format!("Переходим в лобби {code}…")
+                            } else {
+                                format!("Moving to lobby {code}…")
+                            }
+                        }
+                        Err(e) => e,
+                    });
+                    return true;
+                }
+                s.menu.note = Some((if ru { "Код - 6 букв и цифр." } else { "A code is 6 letters and digits." }).to_owned());
+                changed = true;
+            }
+            _ => {}
+        }
+    }
+    if changed && !s.menu.note.as_deref().is_some_and(|n| n.starts_with("Код - 6") || n.starts_with("A code is 6")) {
+        s.menu.note = Some(typing_note(&code));
+    }
+    s.menu.look.typing = Some(code);
+    changed
 }
 
 /// A control's name in the menu's language (`mouse::CONTROLS`' labels are English).

@@ -347,6 +347,24 @@ pub(in crate::settings) fn ask_enable(id: &str) -> Result<(), String> {
     std::fs::write(path, format!("enable = {id}\r\n")).map_err(|e| e.to_string())
 }
 
+/// Joins the private lobby `code` (6 letters and digits): it goes into the multiplayer's own
+/// settings, which it reads again every second (a public lobby chosen before is let go).
+pub(in crate::settings) fn join_code(code: &str) -> Result<(), String> {
+    let path = manifest_path()
+        .ok_or("LinkoArts Launcher is not here")?
+        .with_file_name("Multi")
+        .join("settings.ini");
+    let mut text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    for (key, value) in [("lobby_public", "0"), ("lobby_room", ""), ("lobby_node", "")] {
+        if ini_get(&text, key).is_some() {
+            text = ini_set(&text, key, value);
+        }
+    }
+    text = ini_set(&text, "lobby_code", code);
+    text = ini_set(&text, "enabled", "1");
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
 /// Asks the launcher to open MurCHAT's own picker of friends to invite (`pick = 1`).
 pub(in crate::settings) fn invite_pick() -> Result<(), String> {
     let path = manifest_path()
