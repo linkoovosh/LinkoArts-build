@@ -761,6 +761,7 @@ fn run_on(pipe_name: &str, changed: impl Fn(), stop: &dyn Fn() -> bool) {
                     l.out.clear();
                     l.asked.clear();
                     l.presence.clear();
+                    clear_f10(l);
                 });
                 changed();
             }
@@ -828,7 +829,10 @@ fn run_on(pipe_name: &str, changed: impl Fn(), stop: &dyn Fn() -> bool) {
         }
         if broken {
             pipe = None;
-            with(|l| l.state = "waiting");
+            with(|l| {
+                l.state = "waiting";
+                clear_f10(l);
+            });
             changed();
             continue;
         }
@@ -918,6 +922,15 @@ fn tick(link: &mut Link) -> bool {
         }
     }
     changed
+}
+
+/// No friends for F10 while the link is down: F10 then shows no MurCHAT section.
+fn clear_f10(link: &mut Link) {
+    if dry() {
+        return;
+    }
+    let _ = std::fs::remove_file(super::linko::package_dir().join("mods").join("murchat.ini"));
+    link.f10.clear();
 }
 
 /// The friends as F10 reads them (`settings/menu/linkomods.rs` of the build): online ones
