@@ -507,6 +507,7 @@ export default {
   },
   /** Texts the general ones are replaced by for LinkoArts build (it is not built here, and has a Mode tab). */
   own: {
+    autoRecommended: "First start: the launcher chose the settings for your graphics card and memory by itself. Change them on the Mode tab and in F10.",
     pressEnter: "A plain grey or blue screen after the shaders are prepared is not a hang: the game waits for a press. Press Enter (Start or A on a controller) and the menu appears.",
     modeTab: "Mode",
     installNote: "Downloads the build from its releases on GitHub (about 7 MB) and checks it against GitHub's checksum. Nothing is built on this PC.",

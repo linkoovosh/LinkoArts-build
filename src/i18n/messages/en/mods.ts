@@ -59,6 +59,18 @@ export default {
       keys: "Its settings are in ViceMon.ini beside it.",
       note: "Some antivirus programs flag overlays that hook the picture, this one too.",
     },
+    menyoo: {
+      title: "Menyoo DX12 (menu and co-op)",
+      what: "A trainer menu with cars, weapons, weather, object placement and co-op of its own (P2P).",
+      keys: "F3 opens the menu (the launcher moved it from F7: F7 is first person in the build). On a controller RB + D-pad down.",
+      note: "Not on together with Kerosene and Kerosene Multi: two menus with multiplayer of their own, so the launcher turns the other off. The mod's core is closed source (the rest MIT). Installed into the build's mods folder, without dxgi.dll and without the programs in its ZIP.",
+    },
+    meritline: {
+      title: "Meritline (achievements)",
+      what: "Achievements over the game: they pop up as you earn them, the progress counted by itself.",
+      keys: "No keys: it works by itself.",
+      note: "A pre-release; its author tried it on LARP AMD. The progress is kept in %LOCALAPPDATA%\\victory\\Achievements.",
+    },
   },
   multi: {
     title: "Multiplayer",

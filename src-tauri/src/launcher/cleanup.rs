@@ -180,6 +180,8 @@ fn measure() {
 
 /// Below this the sidebar warns: the build's cache alone is some 5 GB and grows while playing.
 pub(crate) const LOW_FREE: u64 = 10 * 1024 * 1024 * 1024;
+/// Below this Play is refused: the build would stop at once, unable to write its cache.
+pub(crate) const TOO_LITTLE: u64 = 3 * 1024 * 1024 * 1024;
 
 static FREE: Mutex<Option<(Instant, Option<u64>)>> = Mutex::new(None);
 static ASKING_FREE: Mutex<bool> = Mutex::new(false);

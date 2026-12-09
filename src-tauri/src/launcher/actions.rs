@@ -561,6 +561,9 @@ impl App {
                 if super::cleanup::busy() {
                     return Err(msg_str!("Wait until clearing finishes.").into());
                 }
+                if linko::is(&p.repo) {
+                    self.before_linko_play(&ctx)?;
+                }
                 let launch = self.saved.project_launch.get(&project_key(&p.repo));
                 // LinkoArts build has its mode (the Mode tab) in place of launch presets.
                 let picker = if linko::is(&p.repo) {
@@ -1366,6 +1369,34 @@ impl App {
 
     /// Deletes `p`'s folder under the workspace's `part` folder (`cache` or `previous`).
     /// Saves (`data`) and sources are never touched.
+    /// Before LinkoArts build starts: what it needs and the launcher can fetch is fetched, and
+    /// what would make it fail at once is said instead of starting. The build itself, the game's
+    /// files and the save are checked on the way as before.
+    fn before_linko_play(&self, ctx: &crate::notify::Ctx) -> Result<(), String> {
+        // A drive this full cannot take the shader cache: the build stops at "creating …".
+        let (drive, free) = super::cleanup::cache_free();
+        if let Some(free) = free.filter(|free| *free < super::cleanup::TOO_LITTLE) {
+            return Err(msg!(
+                "Only {free} MB is free on {drive}: the build cannot write its shader cache there. Free some space, or choose a cache folder on another drive in Settings, Folders and disk space.",
+                free = free >> 20
+            ));
+        }
+        // NVIDIA's files for DLSS, on a card that uses them: fetched now when they are not there.
+        let nvidia = self
+            .hardware()
+            .gpus
+            .iter()
+            .any(|(vendor, _)| *vendor == Some("nvidia"));
+        if nvidia && self.saved.linko_mode.dlss != linko::Dlss::Off && !linko::nvidia_ready() {
+            let busy = self.streamline.lock().unwrap().busy;
+            if !busy {
+                crate::streamline::start(&self.streamline, ctx, linko::nvidia_dir());
+            }
+            return Err(msg_str!("NVIDIA's files for DLSS are not downloaded yet, so the launcher is downloading them now (Settings, Game shows how far). Press Play again when it is done.").into());
+        }
+        Ok(())
+    }
+
     fn clear_folder(&self, p: &Project, part: &str) -> Result<(), String> {
         if self.job_running().0 {
             return Err(msg_str!("Wait until the current job finishes.").into());

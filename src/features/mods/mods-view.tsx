@@ -21,7 +21,7 @@ const TESTED: Record<string, [number, number]> = {
   vicemon: [1, 1],
 }
 
-type ItemId = "kerosene-multi" | "kerosene" | "vise" | "modmee" | "protagonist-swap" | "vicemon"
+type ItemId = "kerosene-multi" | "kerosene" | "vise" | "modmee" | "protagonist-swap" | "vicemon" | "menyoo" | "meritline"
 
 /** The Mods page: the catalogue the launcher ships, and the Multiplayer panel once it is installed. */
 export function ModsView() {

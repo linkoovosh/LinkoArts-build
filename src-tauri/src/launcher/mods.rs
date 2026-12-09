@@ -52,6 +52,12 @@ enum Take {
         sub: &'static str,
         skip: &'static [&'static str],
     },
+    /// The ZIP's folder of this name (at any depth), with everything in it, as `place`/`sub`.
+    FolderAs {
+        folder: &'static str,
+        place: Place,
+        sub: &'static str,
+    },
     /// One file of the ZIP (its path ends so), as `name` in `place`.
     File {
         ends: &'static str,
@@ -85,6 +91,15 @@ pub(crate) struct ModDef {
     /// Whether it talks to a server while playing.
     pub network: bool,
     pub licence: &'static str,
+    /// Mods that cannot be on with it (two menus with multiplayer of their own); turning it on
+    /// turns them off.
+    pub conflicts: &'static [&'static str],
+    /// Lines of its settings files set at install (file, key, value): a key of the build taken
+    /// by the mod's default moved elsewhere. Settings files are copied into the build only while
+    /// missing there, so a player's own change stays.
+    ini: &'static [(&'static str, &'static str, &'static str)],
+    /// Whether it opens its menu on F5, which the build also uses (on-foot mode).
+    pub frees_f5: bool,
 }
 
 /// The catalogue, in the order the Mods tab shows it.
@@ -105,6 +120,9 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         requires: &["kerosene"],
         network: true,
         licence: "GPL-3.0",
+        conflicts: &["menyoo"],
+        ini: &[],
+        frees_f5: false,
     },
     ModDef {
         id: "kerosene",
@@ -124,6 +142,9 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         requires: &[],
         network: false,
         licence: "MIT",
+        conflicts: &["menyoo"],
+        ini: &[],
+        frees_f5: true,
     },
     ModDef {
         id: "vise",
@@ -147,6 +168,9 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         requires: &[],
         network: false,
         licence: "MIT",
+        conflicts: &[],
+        ini: &[],
+        frees_f5: false,
     },
     ModDef {
         id: "modmee",
@@ -166,6 +190,9 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         requires: &["vise"],
         network: false,
         licence: "GPL-3.0",
+        conflicts: &[],
+        ini: &[],
+        frees_f5: true,
     },
     ModDef {
         id: "protagonist-swap",
@@ -184,6 +211,9 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         requires: &[],
         network: false,
         licence: "GPL-3.0",
+        conflicts: &[],
+        ini: &[],
+        frees_f5: true,
     },
     ModDef {
         id: "vicemon",
@@ -201,6 +231,61 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         requires: &[],
         network: false,
         licence: "GPL-3.0",
+        conflicts: &[],
+        ini: &[],
+        frees_f5: false,
+    },
+    ModDef {
+        id: "menyoo",
+        name: "Menyoo DX12",
+        source: "https://github.com/joeplenty/menyoo-dx12",
+        release_repo: "joeplenty/menyoo-dx12",
+        tag_prefix: "",
+        asset_prefix: "Menyoo-DX12-",
+        asset_suffix: "-Windows-x64.zip",
+        // In the build's mods folder, as its author says for a runner's mods folder: the core
+        // renamed (not a dxgi.dll proxy) and its menyooStuff folder beside it. The installer,
+        // the preview program and the relay server are left out.
+        take: &[
+            Take::File {
+                ends: "dxgi.dll",
+                place: Place::Mods,
+                name: "MenyooDX12.dll",
+            },
+            Take::FolderAs {
+                folder: "menyooStuff",
+                place: Place::Mods,
+                sub: "menyooStuff",
+            },
+        ],
+        moves: &[],
+        requires: &[],
+        network: true,
+        licence: "core closed, rest MIT",
+        conflicts: &["kerosene", "kerosene-multi"],
+        // It opens on F7, which turns first person on and off in the build.
+        ini: &[("mods/menyooStuff/menyooConfig.ini", "open_key", "F3")],
+        frees_f5: false,
+    },
+    ModDef {
+        id: "meritline",
+        name: "Meritline",
+        source: "https://github.com/iamdopamine/Meritline",
+        release_repo: "iamdopamine/Meritline",
+        tag_prefix: "",
+        asset_prefix: "Achievements",
+        asset_suffix: ".dll",
+        take: &[Take::Asset {
+            place: Place::Mods,
+            name: "Achievements.dll",
+        }],
+        moves: &[],
+        requires: &[],
+        network: false,
+        licence: "MIT",
+        conflicts: &[],
+        ini: &[],
+        frees_f5: false,
     },
 ];
 
@@ -460,7 +545,11 @@ fn plan(def: &ModDef, names: &[String]) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for take in def.take {
         match *take {
-            Take::Folder { folder, place } => {
+            Take::Folder { folder, place } | Take::FolderAs { folder, place, .. } => {
+                let into = match *take {
+                    Take::FolderAs { sub, .. } => format!("{}/{sub}", place.word()),
+                    _ => place.word().to_owned(),
+                };
                 // The shallowest folder of that name.
                 let prefix = names
                     .iter()
@@ -472,10 +561,7 @@ fn plan(def: &ModDef, names: &[String]) -> Vec<(String, String)> {
                     .min_by_key(|p| p.matches('/').count());
                 if let Some(prefix) = prefix {
                     for n in names.iter().filter(|n| n.starts_with(&prefix)) {
-                        out.push((
-                            format!("{}/{}", place.word(), &n[prefix.len()..]),
-                            n.clone(),
-                        ));
+                        out.push((format!("{into}/{}", &n[prefix.len()..]), n.clone()));
                     }
                 }
             }
@@ -600,8 +686,48 @@ fn unpack(def: &ModDef, found: &Found, bytes: &[u8], to: &Path) -> Result<Vec<St
             files[at] = (*into).to_owned();
         }
     }
+    for (file, key, value) in def.ini {
+        let path = to.join(file);
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            std::fs::write(&path, with_ini_value(&text, key, value))
+                .map_err(|error| error.to_string())?;
+        }
+    }
     files.sort();
     Ok(files)
+}
+
+/// `text` (an ini) with `key`'s line set to `value`, its other lines kept; added at the end when
+/// the key is not there.
+fn with_ini_value(text: &str, key: &str, value: &str) -> String {
+    let mut found = false;
+    let mut out: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let named = line
+                .split_once('=')
+                .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+                && !line.trim_start().starts_with([';', '#']);
+            if named && !found {
+                found = true;
+                format!("{key} = {value}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect();
+    if !found {
+        out.push(format!("{key} = {value}"));
+    }
+    let mut joined = out.join(
+        "
+",
+    );
+    joined.push_str(
+        "
+",
+    );
+    joined
 }
 
 fn install_now(def: &ModDef) -> Result<(), String> {
@@ -706,6 +832,18 @@ pub(crate) fn set_enabled(id: &str, on: bool) -> Result<(), String> {
         if !installed(id) {
             return Err(msg!("Install {name} first.", name = def.name));
         }
+        // What cannot be on with it goes off, and with it what needs that.
+        let clashing: Vec<&str> = CATALOGUE
+            .iter()
+            .filter(|m| def.conflicts.contains(&m.id) || m.conflicts.contains(&def.id))
+            .map(|m| m.id)
+            .collect();
+        for off in &clashing {
+            set.remove(*off);
+            for other in CATALOGUE.iter().filter(|m| m.requires.contains(off)) {
+                set.remove(other.id);
+            }
+        }
         set.insert(id.to_owned());
     } else {
         set.remove(id);
@@ -714,6 +852,14 @@ pub(crate) fn set_enabled(id: &str, on: bool) -> Result<(), String> {
         }
     }
     save_enabled(&set)
+}
+
+/// Whether a mod that is on opens its menu on F5 (the build then leaves the key to it).
+pub(crate) fn frees_f5() -> bool {
+    let on = enabled();
+    CATALOGUE
+        .iter()
+        .any(|m| m.frees_f5 && on.contains(m.id) && installed(m.id))
 }
 
 /// Removes a mod from the launcher (and, at the next start, from the build).
@@ -1194,6 +1340,65 @@ mod tests {
             for need in def.requires {
                 assert!(find(need).is_some(), "{} needs {need}", def.id);
             }
+            for clash in def.conflicts {
+                assert!(find(clash).is_some(), "{} clashes with {clash}", def.id);
+                assert!(
+                    !def.requires.contains(clash),
+                    "{} needs and clashes with {clash}",
+                    def.id
+                );
+            }
         }
+    }
+
+    #[test]
+    fn menyoo_goes_into_mods_without_its_programs() {
+        let def = find("menyoo").unwrap();
+        let zip = names(&[
+            "Menyoo-DX12-v3.4.2-Windows-x64/dxgi.dll",
+            "Menyoo-DX12-v3.4.2-Windows-x64/Install-Menyoo.cmd",
+            "Menyoo-DX12-v3.4.2-Windows-x64/menyoo-preview.exe",
+            "Menyoo-DX12-v3.4.2-Windows-x64/relay/menyoo-relay.exe",
+            "Menyoo-DX12-v3.4.2-Windows-x64/config/menyooConfig.example.ini",
+            "Menyoo-DX12-v3.4.2-Windows-x64/menyooStuff/menyooConfig.ini",
+            "Menyoo-DX12-v3.4.2-Windows-x64/menyooStuff/plugins/a.dll",
+        ]);
+        let mut plan: Vec<String> = plan(def, &zip).into_iter().map(|(to, _)| to).collect();
+        plan.sort();
+        assert_eq!(
+            plan,
+            [
+                "mods/MenyooDX12.dll",
+                "mods/menyooStuff/menyooConfig.ini",
+                "mods/menyooStuff/plugins/a.dll",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_settings_line_is_set_and_the_rest_kept() {
+        let text = "; Open key\r\nopen_key = 118\r\nquick_hotkeys = true\r\n";
+        assert_eq!(
+            with_ini_value(text, "open_key", "F3"),
+            "; Open key\r\nopen_key = F3\r\nquick_hotkeys = true\r\n"
+        );
+        assert_eq!(
+            with_ini_value("a = 1\n", "open_key", "F3"),
+            "a = 1\r\nopen_key = F3\r\n"
+        );
+        assert_eq!(
+            with_ini_value("; open_key = 118\nopen_key=119\n", "open_key", "F3"),
+            "; open_key = 118\r\nopen_key = F3\r\n"
+        );
+    }
+
+    #[test]
+    fn only_mods_with_a_menu_on_f5_take_the_key() {
+        let f5: Vec<&str> = CATALOGUE
+            .iter()
+            .filter(|m| m.frees_f5)
+            .map(|m| m.id)
+            .collect();
+        assert_eq!(f5, ["kerosene", "modmee", "protagonist-swap"]);
     }
 }

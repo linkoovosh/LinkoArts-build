@@ -9,6 +9,7 @@ import { useShallow } from "zustand/react/shallow"
 import type { PlayNext, Project, Snapshot } from "@/lib/types"
 import { requestInstall } from "@/features/dialogs/trust-dialog"
 import { loadInputPrefs } from "@/lib/pad-check"
+import { recommendOnFirstPlay } from "@/lib/auto-recommended"
 import { UpdateButton } from "./update-button"
 
 export type ActionState =
@@ -61,6 +62,7 @@ export async function startPlay(repo: string) {
 
 /** Play without the question. */
 export async function playNow(repo: string) {
+  await recommendOnFirstPlay(repo)
   const next = await run<PlayNext>({ type: "play", repo })
   if (!next) return
   const open = useStore.getState().open

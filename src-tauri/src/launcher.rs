@@ -4930,6 +4930,15 @@ fn play(
         command.args(&l.args);
         let notes = linko::environment(&mut command, true, &l.linko, &l.extra, linko_card(l))?;
         job.lock().unwrap().log.extend(notes);
+        // A mod that opens its menu on F5 gets the key: the build's F5 would also turn keyboard
+        // driving and flight off (build 0.38 and newer read this; older ones ignore it).
+        if mods::frees_f5() {
+            command.env("VICTORY_F5_ON_FOOT", "0");
+            job.lock()
+                .unwrap()
+                .log
+                .push("F5 is left to a mod's menu (VICTORY_F5_ON_FOOT=0).".into());
+        }
         command
     } else {
         let mut command = Command::new(&exe);

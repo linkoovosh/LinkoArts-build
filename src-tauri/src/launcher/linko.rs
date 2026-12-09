@@ -47,19 +47,18 @@ pub(crate) fn project() -> Project {
         render: None,
         verified: false,
         summary: msg_str!(
-            "A test build on Darner (the new name of VIctory-NVIDIA), tuned for NVIDIA cards with 8 GB of video memory; AMD and Intel cards get memory settings of their own (not checked by us). Measured on a Ryzen 5 7500F with an RTX 4060 at 1080p. The game with this build uses 17-22 GB of RAM. It needs your own copy of the game."
+            "A test build on larp (CNF build), tuned for NVIDIA cards; AMD and Intel cards get memory settings of their own (not checked by us). It needs a lot of memory: PortWatch's testers report over 18 GB of RAM with larp. It needs your own copy of the game."
         )
         .into(),
         custom: false,
         local_exe: None,
         archive_exe: None,
         highlights: vec![
-            msg_str!("Build 0.21 on a busy street, RTX 4060, DLSS balanced with frame generation 2x: game graphics Medium 48.7 frames a second on screen (40 in 0.20), Low 35.7 real.").into(),
-            msg_str!("DLSS quality, balanced or performance, and DLSS frame generation that F6 and F5 turn on and off while playing.").into(),
-            msg_str!("The game's own graphics settings on the Mode tab, and a recommendation for your PC. Keyboard and mouse as in GTA V; the mouse is captured at once (F9 lets it go).").into(),
+            msg_str!("The settings are in the game's F10 menu: DLSS on its Upscaling tab, frame generation on its Frames tab. The Mode tab holds the same settings and a recommendation for your PC.").into(),
+            msg_str!("Keys of the build: F5 on-foot mode, F6 lets the mouse go and takes it back, F7 first person, F8 a car's steering auto-centre, F9 the frame counter, F10 the menu.").into(),
         ],
         blockers: vec![
-            msg_str!("Frame generation doubles the frames only while the game's window is in front. The first 1-3 minutes after new shaders can freeze for up to 20 seconds.").into(),
+            msg_str!("After every build update the first start translates and compiles the shaders again: minutes on a weak CPU. Then a plain grey or blue screen waits for Enter (Start on a controller).").into(),
             msg_str!("A test build: the game can crash. Save your open work before you play.").into(),
         ],
     }
