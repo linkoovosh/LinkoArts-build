@@ -1,5 +1,10 @@
 **English** · [Русский ниже](#русский)
 
+> **0.39.1 fixes one thing of 0.39:** the car camera's alignment can be changed in F10 again (Controls → the car
+> camera row: on / auto / off). The start's `LARP_VEHICLE_AUTO_CENTER` (set by LinkoArts Launcher and Играть.cmd) had
+> locked the row ("Set by LARP_VEHICLE_AUTO_CENTER"); it is now only the default, F10's choice goes into controls.ini
+> and is kept, and the row shows the mode in force (F8 changes it too). Everything else is 0.39, below.
+
 > **0.39 updates the base to larp main after v1.3.1-rc** (about 30 changes since 0.38; larp's v1.3.0 is now all in
 > main), with LinkoArts' own changes on top. A test build: **the author tried it before the release with LinkoArts
 > Launcher 0.6.5 and MurCHAT (online setup, F10's Party, invites); speed not measured.**
@@ -211,6 +216,12 @@
 ---
 
 ## Русский
+
+> **0.39.1 исправляет одно в 0.39:** выравнивание камеры за машиной снова переключается в F10 («Управление» →
+> «Автоцентр камеры в авто»: вкл / авто / выкл). Переменная `LARP_VEHICLE_AUTO_CENTER`, которую ставят LinkoArts
+> Launcher и Играть.cmd, блокировала строку («Задано через LARP_VEHICLE_AUTO_CENTER»); теперь это только значение по
+> умолчанию, выбор в F10 записывается в controls.ini и сохраняется, а строка показывает режим, который действует
+> сейчас (F8 его тоже меняет). Остальное — как в 0.39, ниже.
 
 > **0.39 — основа обновлена до larp main после v1.3.1-rc** (около 30 правок после 0.38; v1.3.0 теперь целиком в
 > main), правки LinkoArts сверху. Тестовая сборка: **до выпуска автор попробовал её с LinkoArts Launcher 0.6.5 и

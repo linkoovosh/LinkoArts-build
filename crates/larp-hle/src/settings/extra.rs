@@ -296,6 +296,16 @@ pub(super) fn current(s: &State, i: usize) -> usize {
         // (What shows now: F9 changes it too.)
         return larp_gpu::overlay::perf::size() as usize;
     }
+    if o.key == "vehicle_auto_center" {
+        // (What is in force now: the start's variable when the file has none, F8 changes it too.)
+        use crate::modules::gameinput::mouse::AutoCenterMode;
+        let now = match crate::vehicle::auto_center_mode() {
+            AutoCenterMode::On => "1",
+            AutoCenterMode::Auto => "auto",
+            AutoCenterMode::Off => "0",
+        };
+        return o.values.iter().position(|(v, _)| *v == now).unwrap_or(0);
+    }
     let kept = match o.store {
         Store::Menu => menu::value(s, o.key),
         Store::Controls => controls_value(o.key),
@@ -311,6 +321,13 @@ fn default_of(o: &Start) -> usize {
 
 /// Whether what goes first (the environment, the command line) fixes the option.
 pub(super) fn fixed(i: usize) -> bool {
+    // LinkoArts: the car camera's alignment is never fixed. Its variable is only the start's
+    // default (`controls.ini`'s value goes over it, see `gameinput::mouse`), and F8 changes it
+    // while playing anyway; a launcher's or Играть.cmd's LARP_VEHICLE_AUTO_CENTER=0 had locked
+    // the row ("Set by LARP_VEHICLE_AUTO_CENTER").
+    if STARTS[i].key == "vehicle_auto_center" {
+        return false;
+    }
     match STARTS[i].first {
         Some(first) if first.starts_with("--") => std::env::args().any(|a| a == first || a.starts_with(&format!("{first}="))),
         Some(var) => std::env::var_os(var).is_some_and(|v| !v.is_empty()) && !SET_BY_MENU.lock().unwrap_or_else(|e| e.into_inner()).contains(&var),

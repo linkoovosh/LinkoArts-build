@@ -130,6 +130,11 @@ fn should_bypass_auto_center() -> bool {
     should_bypass_auto_center_at(mode, LAST_MOUSE_MOVE_US.load(Ordering::Relaxed), now_us())
 }
 
+/// The vehicle camera auto-center mode in force now (F10 shows it; F8 changes it too).
+pub fn auto_center_mode() -> AutoCenterMode {
+    AutoCenterMode::from_u8(AUTO_CENTER_MODE.load(Ordering::Acquire))
+}
+
 /// Updates the live vehicle camera auto-center mode (used by `F10 -> Controls`).
 pub fn set_auto_center_mode(mode: AutoCenterMode) {
     AUTO_CENTER_MODE.store(mode as u8, Ordering::Release);
