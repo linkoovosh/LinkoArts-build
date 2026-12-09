@@ -11,6 +11,7 @@ import { openUrl } from "@/lib/api"
 import { run } from "@/lib/store"
 import type { ModsView as Mods, ModView } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { MurchatPanel } from "./murchat-panel"
 
 /** What PortWatch's testers say of each mod on LarpCity (larp), 9 Dec 2026: yes of n. */
 const TESTED: Record<string, [number, number]> = {
@@ -66,6 +67,7 @@ export function ModsView() {
           </div>
         ) : (
           <>
+            {mods.murchat && <MurchatPanel mods={mods} onChange={setMods} multiReady={Boolean(multi?.installed && multi.enabled)} />}
             {multi?.installed && <MultiPanel mods={mods} onChange={setMods} />}
             <div className="space-y-3">
               {mods.mods.map((m) => (

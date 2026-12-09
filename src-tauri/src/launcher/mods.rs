@@ -1184,6 +1184,99 @@ pub(crate) fn set_multi(enabled: bool, code: &str, name: &str) -> Result<(), Str
     Ok(())
 }
 
+/// Writes the multiplayer settings `text` into the build and the launcher's copy.
+fn write_multi(text: &str) -> Result<(), String> {
+    for path in [
+        target(MULTI_SETTINGS),
+        Some(files_dir(MULTI).join(MULTI_SETTINGS)),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if path.parent().is_some_and(Path::is_dir) {
+            std::fs::write(&path, text).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// The multiplayer name, from MurCHAT (`murchat`), when it is a valid one.
+pub(crate) fn set_multi_name(name: &str) -> Result<(), String> {
+    if !valid_name(name) || name.is_empty() || !installed(MULTI) {
+        return Err("not a multiplayer name".into());
+    }
+    let text = multi_settings_text();
+    if ini_lines(&text).get("name").map(String::as_str) == Some(name) {
+        return Ok(());
+    }
+    write_multi(&ini_put(&text, "name", name))
+}
+
+/// An invite taken in MurCHAT: its lobby (`code:ABC123` or `room:<id>@<node>`) becomes the
+/// multiplayer's, switched on. The game reads it within a second when it runs.
+pub(crate) fn join_lobby(lobby: &str) -> Result<(), String> {
+    if !installed(MULTI) {
+        return Err(msg!("Install {name} first.", name = "Kerosene Multi"));
+    }
+    let mut text = without_public_lobby(&multi_settings_text());
+    if let Some(code) = lobby.strip_prefix("code:") {
+        text = ini_put(&text, "lobby_code", &code.to_ascii_uppercase());
+    } else if let Some((room, node)) = lobby.strip_prefix("room:").and_then(|r| r.split_once('@')) {
+        text = ini_put(&text, "lobby_code", "");
+        text = ini_put(&text, "lobby_room", room);
+        text = ini_put(&text, "lobby_node", node);
+    } else {
+        return Err(format!("not a lobby: {lobby}"));
+    }
+    text = ini_put(&text, "enabled", "1");
+    write_multi(&text)
+}
+
+/// The game's lobby while the multiplayer runs: how many are in it, how many it takes, and the
+/// lobby in the form MurCHAT carries (none until the node gave one).
+pub(crate) struct Lobby {
+    pub players: u32,
+    pub max: u32,
+    pub lobby: Option<String>,
+}
+
+pub(crate) fn multi_lobby() -> Option<Lobby> {
+    let path = target(MULTI_STATUS)?;
+    let age = std::fs::metadata(&path)
+        .ok()?
+        .modified()
+        .ok()?
+        .elapsed()
+        .ok()?;
+    if age > Duration::from_secs(5) {
+        return None;
+    }
+    let status = ini_lines(&std::fs::read_to_string(&path).ok()?);
+    let settings = ini_lines(&multi_settings_text());
+    let code = status.get("code").cloned().unwrap_or_default();
+    let room = settings.get("lobby_room").cloned().unwrap_or_default();
+    let node = settings.get("lobby_node").cloned().unwrap_or_default();
+    let lobby = if !code.is_empty() {
+        Some(format!("code:{code}"))
+    } else if !room.is_empty() && !node.is_empty() {
+        Some(format!("room:{room}@{node}"))
+    } else {
+        None
+    };
+    Some(Lobby {
+        players: status
+            .get("players")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1)
+            .max(1),
+        max: settings
+            .get("max_players")
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8),
+        lobby: lobby.filter(|l| super::murchat::valid_lobby(l)),
+    })
+}
+
 /// The settings with no public lobby chosen (Kerosene Multi 1.0 and newer keep it in
 /// `lobby_public`, `lobby_room` and `lobby_node`); keys the file does not have stay out.
 fn without_public_lobby(text: &str) -> String {
@@ -1276,6 +1369,7 @@ pub(crate) fn view() -> Value {
         "mods": mods,
         "build_installed": super::linko::package_dir().is_dir(),
         "multi": multi_view(),
+        "murchat": super::murchat::view(),
     })
 }
 

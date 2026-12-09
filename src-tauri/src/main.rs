@@ -239,6 +239,11 @@ fn main() {
         eprintln!("the project list did not arrive in 10 s");
         return;
     }
+    // `linkoarts://join?lobby=...` (an invite taken in MurCHAT): it goes to the launcher that
+    // runs, which takes it within a second; this start then ends.
+    if launcher::murchat::hand_over_link() && other_launcher_running().unwrap_or(false) {
+        return;
+    }
     // A window that cannot start says why, instead of ending without a word.
     start_error::guard();
     launcher::migrate_old_folders();
@@ -258,6 +263,11 @@ fn main() {
                 let _ = handle.emit("launcher://changed", ());
             });
             let app = App::new(ctx, settings_store::load());
+            // MurCHAT on this PC: its channel, while the player wants it.
+            let murchat_handle = tauri_app.handle().clone();
+            launcher::murchat::start(move || {
+                let _ = murchat_handle.emit("launcher://changed", ());
+            });
             tauri_app.manage(Shared {
                 app: Mutex::new(app),
                 written: Mutex::new(String::new()),

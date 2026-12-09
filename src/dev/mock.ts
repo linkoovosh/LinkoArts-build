@@ -82,6 +82,23 @@ const state = {
   nvidiaBusy: false,
   // `?mods=1`: Kerosene with its multiplayer and VISE installed, the multiplayer on and connected.
   mods: MOCK_MODS(params.has("mods")),
+  // MurCHAT (?murchat=1: connected, with friends).
+  murchat: {
+    state: params.has("murchat") ? "on" : "off",
+    wanted: params.has("murchat"),
+    use_nick: true,
+    error: "",
+    me: params.has("murchat") ? { name: "Linko", tag: "0001", handle: "Linko" } : null,
+    friends: params.has("murchat")
+      ? [
+          { id: "2", name: "M1lkTooth", handle: "M1lkTooth", status: "online", playing: true, joinable: true, invite: "joining" },
+          { id: "3", name: "Кира", handle: "Kira", status: "online", playing: false, joinable: false, invite: "sent" },
+          { id: "4", name: "Ёжик 99", handle: "Yozhik_99", status: "idle", playing: false, joinable: false, invite: null },
+          { id: "5", name: "Женя", handle: "Zhenya", status: "offline", playing: false, joinable: false, invite: null },
+        ]
+      : [],
+    join: null,
+  } as ModsView["murchat"],
   multi: { enabled: params.has("mods"), lobby_code: "", name: "Linko", status: params.has("mods") ? { state: "connected", role: "host", node: "ROCKNITE EU-FR 1", code: "K7Q2ZP", players: 3, ping: 41, note: "Multi: lobby K7Q2ZP" } : null } as ModsView["multi"],
   wanted: null as string | null,
   args: null as string | null,
@@ -295,7 +312,7 @@ function snapshot(): Snapshot {
 }
 
 function modsView(): ModsView {
-  return { mods: state.mods.map((m) => ({ ...m })), build_installed: state.installed, multi: { ...state.multi } }
+  return { mods: state.mods.map((m) => ({ ...m })), build_installed: state.installed, multi: { ...state.multi }, murchat: { ...state.murchat, friends: state.murchat.friends.map((f) => ({ ...f })) } }
 }
 
 async function act(a: Action): Promise<unknown> {
@@ -390,6 +407,15 @@ async function act(a: Action): Promise<unknown> {
     case "remove_mod": {
       for (const m of state.mods.filter((x) => x.id === a.id || x.requires.includes(a.id))) Object.assign(m, { installed: null, enabled: false })
       changed()
+      return modsView()
+    }
+    case "murchat": {
+      const m = state.murchat
+      if (a.what === "connect") Object.assign(m, { wanted: true, state: "asking" })
+      if (a.what === "disconnect") Object.assign(m, { wanted: false, state: "off", me: null, friends: [] })
+      if (a.what === "nick") m.use_nick = Boolean(a.on)
+      if (a.what === "invite") for (const f of m.friends) if (a.ids?.includes(f.id)) f.invite = "sent"
+      if (a.what === "clear_party") for (const f of m.friends) f.invite = null
       return modsView()
     }
     case "set_multi":

@@ -31,6 +31,8 @@ pub(crate) struct Snapshot {
     system: Option<crate::system::SystemInfo>,
     /// LinkoArts build: how it is started, and what that needs.
     linko: LinkoView,
+    /// MurCHAT on this PC (`murchat::view`): the link, the friends, an invite taken.
+    murchat: serde_json::Value,
 }
 
 #[derive(Serialize)]
@@ -531,6 +533,7 @@ impl App {
                 .map(|p| p.display().to_string())
                 .collect(),
             system: self.system.lock().unwrap().clone(),
+            murchat: super::murchat::view(),
             linko: LinkoView {
                 mode: self.saved.linko_mode.checked(),
                 nvidia_ready: linko::nvidia_ready(),

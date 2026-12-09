@@ -1,0 +1,1196 @@
+//! MurCHAT and the launcher: the player's MurCHAT for PC on this computer, through its local
+//! channel `\\.\pipe\murchat-rpc`, as agreed with the MurCHAT project (its
+//! `docs/launcher-integration.md`, §2 and §4a). The launcher never sees the account's password
+//! or token: MurCHAT asks the player once ("Allow LinkoArts Launcher?") and gives this launcher
+//! its own key, kept here with Windows' DPAPI for this Windows user only.
+//!
+//! What it gives the player:
+//! - the MurCHAT name as the multiplayer name (`handle`, Latin, 2-20 characters);
+//! - the friends and whether they are online or playing;
+//! - a party: friends picked in the launcher (or in F10) are invited as soon as the game has a
+//!   lobby; the invite comes to them in MurCHAT with a Join button, which hands the lobby to
+//!   their launcher (`invite.accepted`) or opens `linkoarts://join?lobby=...`;
+//! - the status in MurCHAT: "Playing LinkoArts build · Lobby 3/8".
+//!
+//! The channel is lines of JSON: `{id, cmd, args}` -> `{id, ok, data | error}`, and events
+//! `{evt, data}`. Everything here runs on one thread of its own; the window reads [`view`].
+
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const PIPE: &str = r"\\.\pipe\murchat-rpc";
+const SCHEME: &str = "linkoarts";
+const GAME: &str = "LinkoArts build";
+
+/// One friend, as MurCHAT says and as the party has them.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Friend {
+    id: String,
+    name: String,
+    handle: String,
+    /// `online`, `idle`, `dnd` or `offline`.
+    status: String,
+    /// Playing LinkoArts build now.
+    playing: bool,
+    joinable: bool,
+}
+
+#[derive(Default)]
+struct Link {
+    /// The player pressed "Connect MurCHAT" (kept in `link.json`).
+    wanted: bool,
+    /// Use the MurCHAT name in the multiplayer (kept, on by default).
+    use_nick: bool,
+    /// `off`, `waiting` (MurCHAT is not running), `asking` (MurCHAT asks the player),
+    /// `on`, `revoked`, `denied`.
+    state: &'static str,
+    error: String,
+    me: Option<Value>,
+    friends: Vec<Friend>,
+    /// The party: friend -> `pending` (waits for the lobby), `sent`, `declined`, `expired`.
+    invites: BTreeMap<String, String>,
+    out: Vec<String>,
+    next_id: u64,
+    asked: BTreeMap<u64, String>,
+    /// The last invite this player took: (its number, who, the lobby), for the window to start
+    /// the game when it does not run.
+    join: Option<(u64, String, String)>,
+    /// The status last given to MurCHAT ("" when none).
+    presence: String,
+    /// The F10 file as last written.
+    f10: String,
+}
+
+static LINK: Mutex<Option<Link>> = Mutex::new(None);
+
+/// A test's run: nothing is written into the game's files (the player's own name and lobby).
+static DRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn dry() -> bool {
+    DRY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn with<T>(f: impl FnOnce(&mut Link) -> T) -> T {
+    let mut guard = LINK.lock().unwrap();
+    let link = guard.get_or_insert_with(|| {
+        let kept = load();
+        Link {
+            wanted: kept.0,
+            use_nick: kept.1,
+            state: "off",
+            ..Link::default()
+        }
+    });
+    f(link)
+}
+
+fn folder() -> PathBuf {
+    // (A test keeps its files out of the player's.)
+    if let Some(dir) = std::env::var_os("LINKOARTS_MURCHAT_DIR") {
+        return PathBuf::from(dir);
+    }
+    crate::brand::local_base()
+        .join(crate::brand::FOLDER)
+        .join("murchat")
+}
+
+fn load() -> (bool, bool) {
+    let v: Value = std::fs::read_to_string(folder().join("link.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    (
+        v["wanted"].as_bool().unwrap_or(false),
+        v["use_nick"].as_bool().unwrap_or(true),
+    )
+}
+
+fn save(link: &Link) {
+    let _ = std::fs::create_dir_all(folder());
+    let _ = std::fs::write(
+        folder().join("link.json"),
+        json!({ "wanted": link.wanted, "use_nick": link.use_nick }).to_string(),
+    );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The key, kept with DPAPI.
+
+fn key_file() -> PathBuf {
+    folder().join("key.bin")
+}
+
+fn load_key() -> Option<String> {
+    let sealed = std::fs::read(key_file()).ok()?;
+    String::from_utf8(dpapi::open(&sealed)?).ok()
+}
+
+fn save_key(key: &str) {
+    if let Some(sealed) = dpapi::seal(key.as_bytes()) {
+        let _ = std::fs::create_dir_all(folder());
+        let _ = std::fs::write(key_file(), sealed);
+    }
+}
+
+fn forget_key() {
+    let _ = std::fs::remove_file(key_file());
+}
+
+#[cfg(windows)]
+mod dpapi {
+    use windows_sys::Win32::Foundation::LocalFree;
+    use windows_sys::Win32::Security::Cryptography::{
+        CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB,
+    };
+
+    fn call(data: &[u8], seal: bool) -> Option<Vec<u8>> {
+        let input = CRYPT_INTEGER_BLOB {
+            cbData: data.len() as u32,
+            pbData: data.as_ptr() as *mut u8,
+        };
+        let mut output = CRYPT_INTEGER_BLOB {
+            cbData: 0,
+            pbData: std::ptr::null_mut(),
+        };
+        // Flag 1: no UI. The data is bound to this Windows user.
+        let ok = unsafe {
+            if seal {
+                CryptProtectData(
+                    &input,
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    &mut output,
+                )
+            } else {
+                CryptUnprotectData(
+                    &input,
+                    std::ptr::null_mut(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    1,
+                    &mut output,
+                )
+            }
+        };
+        if ok == 0 || output.pbData.is_null() {
+            return None;
+        }
+        let out =
+            unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize) }.to_vec();
+        unsafe { LocalFree(output.pbData as _) };
+        Some(out)
+    }
+
+    pub(super) fn seal(data: &[u8]) -> Option<Vec<u8>> {
+        call(data, true)
+    }
+
+    pub(super) fn open(data: &[u8]) -> Option<Vec<u8>> {
+        call(data, false)
+    }
+}
+
+#[cfg(not(windows))]
+mod dpapi {
+    // MurCHAT's channel is Windows' only: nothing is kept elsewhere.
+    pub(super) fn seal(_: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+    pub(super) fn open(_: &[u8]) -> Option<Vec<u8>> {
+        None
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Lobbies, names, invites.
+
+/// Whether `lobby` is one the agreed form allows:
+/// `^(code:[A-Za-z0-9]{4,16}|room:[A-Za-z0-9_-]{1,64}@[A-Za-z0-9_.-]{1,64})$`.
+pub(crate) fn valid_lobby(lobby: &str) -> bool {
+    if let Some(code) = lobby.strip_prefix("code:") {
+        return (4..=16).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_alphanumeric());
+    }
+    if let Some(rest) = lobby.strip_prefix("room:") {
+        let Some((room, node)) = rest.split_once('@') else {
+            return false;
+        };
+        return (1..=64).contains(&room.len())
+            && room
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            && (1..=64).contains(&node.len())
+            && node
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b));
+    }
+    false
+}
+
+/// The lobby of `linkoarts://join?lobby=...` (percent-encoding of `:` and `@` taken back).
+pub(crate) fn lobby_of_link(link: &str) -> Option<String> {
+    let rest = link.trim().strip_prefix(&format!("{SCHEME}://join"))?;
+    let query = rest.trim_start_matches('/').strip_prefix('?')?;
+    let value = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("lobby="))?;
+    let lobby = value
+        .replace("%3A", ":")
+        .replace("%3a", ":")
+        .replace("%40", "@");
+    valid_lobby(&lobby).then_some(lobby)
+}
+
+/// The multiplayer name from MurCHAT's: its `handle`, or the agreed transliteration of the name
+/// when MurCHAT gave none (2-20 of `A-Z a-z 0-9 _ . -`; `player` and the tag when too short).
+pub(crate) fn nick(handle: &str, name: &str, tag: &str) -> String {
+    let ok = |s: &str| {
+        (2..=20).contains(&s.len())
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+    };
+    if ok(handle) {
+        return handle.to_owned();
+    }
+    let mut out = String::new();
+    for c in name.chars() {
+        let low = c.to_lowercase().next().unwrap_or(c);
+        let upper = c != low;
+        let latin = match low {
+            'а' => "a",
+            'б' => "b",
+            'в' => "v",
+            'г' => "g",
+            'д' => "d",
+            'е' | 'э' => "e",
+            'ё' => "yo",
+            'ж' => "zh",
+            'з' => "z",
+            'и' | 'й' => "i",
+            'к' => "k",
+            'л' => "l",
+            'м' => "m",
+            'н' => "n",
+            'о' => "o",
+            'п' => "p",
+            'р' => "r",
+            'с' => "s",
+            'т' => "t",
+            'у' => "u",
+            'ф' => "f",
+            'х' => "kh",
+            'ц' => "ts",
+            'ч' => "ch",
+            'ш' => "sh",
+            'щ' => "sch",
+            'ы' => "y",
+            'ю' => "yu",
+            'я' => "ya",
+            'ъ' | 'ь' => "",
+            ' ' => "_",
+            c if c.is_ascii_alphanumeric() || "_.-".contains(c) => {
+                out.push(if upper { c.to_ascii_uppercase() } else { c });
+                continue;
+            }
+            _ => "",
+        };
+        if upper {
+            let mut chars = latin.chars();
+            if let Some(first) = chars.next() {
+                out.push(first.to_ascii_uppercase());
+                out.extend(chars);
+            }
+        } else {
+            out.push_str(latin);
+        }
+    }
+    let mut squeezed = String::new();
+    for c in out.chars() {
+        if c == '_' && squeezed.ends_with('_') {
+            continue;
+        }
+        squeezed.push(c);
+    }
+    let cut: String = squeezed.chars().take(20).collect();
+    if ok(&cut) {
+        cut
+    } else {
+        format!(
+            "player{}",
+            tag.chars()
+                .filter(char::is_ascii_digit)
+                .take(4)
+                .collect::<String>()
+        )
+    }
+}
+
+fn friend_of(v: &Value) -> Option<Friend> {
+    let id = v["userId"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| v["userId"].as_u64().map(|n| n.to_string()))?;
+    let activity = &v["activity"];
+    let playing = v["playing"]
+        .as_str()
+        .is_some_and(|p| p.contains("LinkoArts"))
+        || activity["name"]
+            .as_str()
+            .is_some_and(|n| n.contains("LinkoArts"));
+    Some(Friend {
+        id,
+        name: v["username"].as_str().unwrap_or_default().to_owned(),
+        handle: v["handle"].as_str().unwrap_or_default().to_owned(),
+        status: v["status"].as_str().unwrap_or("offline").to_owned(),
+        playing,
+        joinable: v["joinable"].as_bool().unwrap_or(false)
+            || activity["joinable"].as_bool().unwrap_or(false),
+    })
+}
+
+fn send(link: &mut Link, cmd: &str, args: Value) {
+    link.next_id += 1;
+    let id = link.next_id;
+    link.asked.insert(id, cmd.to_owned());
+    // (`invite.send:<friend>` is kept here to know whose invite failed; MurCHAT gets the command.)
+    let wire = cmd.split(':').next().unwrap_or(cmd);
+    link.out
+        .push(json!({ "id": id, "cmd": wire, "args": args }).to_string());
+}
+
+fn hello(link: &mut Link) {
+    let mut args = json!({
+        "app": "linkoarts",
+        "name": "LinkoArts Launcher",
+        "version": env!("CARGO_PKG_VERSION"),
+        "scopes": ["identity", "friends", "presence", "invites"],
+        "scheme": SCHEME,
+    });
+    match load_key() {
+        Some(key) => args["appKey"] = json!(key),
+        // MurCHAT asks the player: the window says so.
+        None => link.state = "asking",
+    }
+    send(link, "hello", args);
+}
+
+/// A line MurCHAT sent.
+fn take_line(link: &mut Link, line: &str) {
+    let Ok(v) = serde_json::from_str::<Value>(line) else {
+        return;
+    };
+    if let Some(evt) = v["evt"].as_str() {
+        let data = &v["data"];
+        match evt {
+            "friends.update" => {
+                let list = data
+                    .as_array()
+                    .or_else(|| data["friends"].as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                if !list.is_empty() || data.is_array() {
+                    link.friends = list.iter().filter_map(friend_of).collect();
+                } else if let Some(one) = friend_of(data) {
+                    match link.friends.iter_mut().find(|f| f.id == one.id) {
+                        Some(f) => *f = one,
+                        None => link.friends.push(one),
+                    }
+                }
+            }
+            "invite.accepted" => {
+                let lobby = data["lobby"].as_str().unwrap_or_default();
+                let from = data["fromUserId"].as_str().unwrap_or_default();
+                let who = link
+                    .friends
+                    .iter()
+                    .find(|f| f.id == from)
+                    .map(|f| f.name.clone())
+                    .unwrap_or_default();
+                join(link, lobby, &who);
+            }
+            "invite.joining" | "invite.declined" | "invite.expired" => {
+                if let Some(to) = data["toUserId"].as_str() {
+                    let state = match evt {
+                        "invite.joining" => "joining",
+                        "invite.declined" => "declined",
+                        _ => "expired",
+                    };
+                    link.invites.insert(to.to_owned(), state.to_owned());
+                }
+            }
+            // The player left MurCHAT's account or changed it: the channel closes, and the
+            // next hello finds out whether the key still holds.
+            "session.ended" => link.state = "waiting",
+            // "Disconnect" in MurCHAT's settings: the key holds no more.
+            "revoked" => {
+                forget_key();
+                link.wanted = false;
+                link.state = "revoked";
+                save(link);
+            }
+            _ => {}
+        }
+        return;
+    }
+    let Some(id) = v["id"].as_u64() else { return };
+    let cmd = link.asked.remove(&id).unwrap_or_default();
+    let ok = v["ok"].as_bool().unwrap_or(false);
+    let data = &v["data"];
+    if !ok {
+        let error = v["error"].as_str().unwrap_or("error").to_owned();
+        if cmd == "hello" {
+            match error.as_str() {
+                // A key MurCHAT no longer knows, or the player said no: asked again only at
+                // the player's own button.
+                "key_revoked" | "denied" => {
+                    if error == "key_revoked" {
+                        forget_key();
+                    }
+                    link.wanted = false;
+                    link.state = if error == "denied" {
+                        "denied"
+                    } else {
+                        "revoked"
+                    };
+                    save(link);
+                }
+                // Nobody signed in to MurCHAT, or its question is open: tried again in five
+                // seconds (the channel closes after an error).
+                "not_signed_in" => link.state = "not_signed_in",
+                "busy" => link.state = "asking",
+                _ => link.state = "waiting",
+            }
+        }
+        // An invite that did not go: that friend's row says so.
+        if let Some(to) = cmd.strip_prefix("invite.send:") {
+            link.invites
+                .insert(to.to_owned(), format!("failed:{error}"));
+        }
+        link.error = format!("{cmd}: {error}");
+        return;
+    }
+    match cmd.as_str() {
+        "hello" => {
+            if let Some(key) = data["appKey"].as_str() {
+                save_key(key);
+            }
+            link.state = "on";
+            link.error.clear();
+            send(link, "identity", json!({}));
+            send(link, "friends", json!({}));
+        }
+        "identity" => {
+            link.me = Some(data.clone());
+            if link.use_nick && !dry() {
+                let name = nick(
+                    data["handle"].as_str().unwrap_or_default(),
+                    data["username"].as_str().unwrap_or_default(),
+                    data["discriminator"].as_str().unwrap_or_default(),
+                );
+                let _ = super::mods::set_multi_name(&name);
+            }
+        }
+        "friends" => {
+            let list = data
+                .as_array()
+                .or_else(|| data["friends"].as_array())
+                .cloned()
+                .unwrap_or_default();
+            link.friends = list.iter().filter_map(friend_of).collect();
+        }
+        _ => {}
+    }
+}
+
+/// The lobby of an invite the player took: it goes into the multiplayer's settings (the game
+/// takes it within a second when it runs), and the window starts the game when it does not.
+fn join(link: &mut Link, lobby: &str, from: &str) {
+    if !valid_lobby(lobby) {
+        link.error = format!("invite: not a lobby: {lobby}");
+        return;
+    }
+    if !dry() {
+        if let Err(error) = super::mods::join_lobby(lobby) {
+            link.error = error;
+            return;
+        }
+    }
+    let seq = link.join.as_ref().map_or(1, |(n, _, _)| n + 1);
+    link.join = Some((seq, from.to_owned(), lobby.to_owned()));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The thread.
+
+/// `linkoarts://...` given to a second start of the launcher: kept here for the one running.
+fn join_file() -> PathBuf {
+    folder().join("join.txt")
+}
+
+/// For `main`: a `linkoarts://` link among the arguments goes to the launcher that runs (or to
+/// this one, once it is up). Whether there was one.
+pub(crate) fn hand_over_link() -> bool {
+    let Some(link) = std::env::args().find(|a| a.starts_with(&format!("{SCHEME}://"))) else {
+        return false;
+    };
+    let _ = std::fs::create_dir_all(folder());
+    std::fs::write(join_file(), link).is_ok()
+}
+
+/// Registers `linkoarts://` for this Windows user (HKCU, no administrator), pointing at this
+/// launcher, once per path of the launcher.
+#[cfg(windows)]
+fn register_scheme() {
+    use std::os::windows::process::CommandExt;
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let exe = exe.display().to_string();
+    let marker = folder().join("scheme.txt");
+    if std::fs::read_to_string(&marker).ok().as_deref() == Some(exe.as_str()) {
+        return;
+    }
+    let base = format!(r"HKCU\Software\Classes\{SCHEME}");
+    let command = format!("\"{exe}\" \"%1\"");
+    let steps: [Vec<&str>; 3] = [
+        vec!["add", &base, "/ve", "/d", "URL:LinkoArts Launcher", "/f"],
+        vec!["add", &base, "/v", "URL Protocol", "/d", "", "/f"],
+        vec![
+            "add",
+            r"HKCU\Software\Classes\linkoarts\shell\open\command",
+            "/ve",
+            "/d",
+            &command,
+            "/f",
+        ],
+    ];
+    let mut all = true;
+    for args in steps {
+        let done = std::process::Command::new("reg")
+            .args(&args)
+            .creation_flags(0x0800_0000)
+            .status()
+            .is_ok_and(|s| s.success());
+        all &= done;
+    }
+    if all {
+        let _ = std::fs::create_dir_all(folder());
+        let _ = std::fs::write(marker, exe);
+    }
+}
+
+#[cfg(not(windows))]
+fn register_scheme() {}
+
+/// The channel to MurCHAT, opened for overlapped I/O: a thread of its own reads while lines
+/// are written, so neither side waits on the other (an unbuffered pipe whose two ends both
+/// write would otherwise stall for good).
+#[cfg(windows)]
+mod chan {
+    use std::sync::mpsc::{channel, Receiver};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_IO_PENDING, GENERIC_READ, GENERIC_WRITE, HANDLE,
+        INVALID_HANDLE_VALUE,
+    };
+    use windows_sys::Win32::Storage::FileSystem::{
+        CreateFileW, ReadFile, WriteFile, FILE_FLAG_OVERLAPPED, OPEN_EXISTING,
+    };
+    use windows_sys::Win32::System::Threading::CreateEventW;
+    use windows_sys::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
+
+    /// The handle, as a number the threads can share.
+    pub(super) struct Chan {
+        h: usize,
+        /// What the reader got: bytes, or `None` once the channel broke.
+        pub(super) got: Receiver<Option<Vec<u8>>>,
+    }
+
+    /// One read or write, waited for.
+    fn io(h: usize, buf: &mut [u8], write: bool) -> std::io::Result<usize> {
+        unsafe {
+            let event = CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
+            if event.is_null() {
+                return Err(std::io::Error::last_os_error());
+            }
+            let mut ov: OVERLAPPED = std::mem::zeroed();
+            ov.hEvent = event;
+            let mut n = 0u32;
+            let done = if write {
+                WriteFile(h as HANDLE, buf.as_ptr(), buf.len() as u32, &mut n, &mut ov)
+            } else {
+                ReadFile(
+                    h as HANDLE,
+                    buf.as_mut_ptr(),
+                    buf.len() as u32,
+                    &mut n,
+                    &mut ov,
+                )
+            };
+            let result = if done != 0 {
+                Ok(n as usize)
+            } else if GetLastError() == ERROR_IO_PENDING {
+                if GetOverlappedResult(h as HANDLE, &ov, &mut n, 1) != 0 {
+                    Ok(n as usize)
+                } else {
+                    Err(std::io::Error::last_os_error())
+                }
+            } else {
+                Err(std::io::Error::last_os_error())
+            };
+            CloseHandle(event);
+            result
+        }
+    }
+
+    pub(super) fn open(name: &str) -> std::io::Result<Chan> {
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let h = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                0,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_OVERLAPPED,
+                std::ptr::null_mut(),
+            )
+        };
+        if h == INVALID_HANDLE_VALUE || h.is_null() {
+            return Err(std::io::Error::last_os_error());
+        }
+        let h = h as usize;
+        let (tx, got) = channel();
+        std::thread::spawn(move || {
+            let mut buf = vec![0u8; 8192];
+            loop {
+                match io(h, &mut buf, false) {
+                    Ok(0) | Err(_) => {
+                        let _ = tx.send(None);
+                        return;
+                    }
+                    Ok(n) => {
+                        if tx.send(Some(buf[..n].to_vec())).is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+        Ok(Chan { h, got })
+    }
+
+    impl Chan {
+        pub(super) fn write_line(&self, line: &str) -> std::io::Result<()> {
+            let mut bytes = format!("{line}\n").into_bytes();
+            let mut at = 0;
+            while at < bytes.len() {
+                let n = io(self.h, &mut bytes[at..], true)?;
+                if n == 0 {
+                    return Err(std::io::Error::other("channel closed"));
+                }
+                at += n;
+            }
+            Ok(())
+        }
+    }
+
+    impl Drop for Chan {
+        fn drop(&mut self) {
+            // The reader's pending read ends with an error and the thread with it.
+            unsafe { CloseHandle(self.h as HANDLE) };
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod chan {
+    use std::sync::mpsc::Receiver;
+    pub(super) struct Chan {
+        pub(super) got: Receiver<Option<Vec<u8>>>,
+    }
+    pub(super) fn open(_: &str) -> std::io::Result<Chan> {
+        Err(std::io::Error::other("MurCHAT's channel is Windows' only"))
+    }
+    impl Chan {
+        pub(super) fn write_line(&self, _: &str) -> std::io::Result<()> {
+            Err(std::io::Error::other("no channel"))
+        }
+    }
+}
+
+/// Starts the thread (once): registers the scheme and keeps the channel while the player wants
+/// it. `changed` tells the window to read [`view`] again.
+pub(crate) fn start(changed: impl Fn() + Send + 'static) {
+    std::thread::spawn(move || {
+        register_scheme();
+        run_on(PIPE, changed, &|| false);
+    });
+}
+
+/// The thread's loop on the channel `pipe_name`, until `stop` says so.
+fn run_on(pipe_name: &str, changed: impl Fn(), stop: &dyn Fn() -> bool) {
+    let mut pipe: Option<chan::Chan> = None;
+    let mut buf: Vec<u8> = Vec::new();
+    let mut next_try = Instant::now();
+    let mut next_tick = Instant::now();
+    while !stop() {
+        std::thread::sleep(Duration::from_millis(150));
+        let mut dirty = false;
+        // A link a second start handed over.
+        if let Ok(text) = std::fs::read_to_string(join_file()) {
+            let _ = std::fs::remove_file(join_file());
+            if let Some(lobby) = lobby_of_link(&text) {
+                with(|l| join(l, &lobby, ""));
+                dirty = true;
+            }
+        }
+        if !with(|l| l.wanted) {
+            if pipe.take().is_some() || with(|l| !matches!(l.state, "off" | "revoked" | "denied")) {
+                with(|l| {
+                    if !matches!(l.state, "revoked" | "denied") {
+                        l.state = "off";
+                    }
+                    l.me = None;
+                    l.friends.clear();
+                    l.out.clear();
+                    l.asked.clear();
+                    l.presence.clear();
+                });
+                changed();
+            }
+            if dirty {
+                changed();
+            }
+            continue;
+        }
+        if pipe.is_none() {
+            // A "Connect" press tries at once; otherwise every five seconds.
+            if Instant::now() < next_try && with(|l| l.state != "off") {
+                if dirty {
+                    changed();
+                }
+                continue;
+            }
+            next_try = Instant::now() + Duration::from_secs(5);
+            match chan::open(pipe_name) {
+                Ok(c) => {
+                    pipe = Some(c);
+                    buf.clear();
+                    with(|l| {
+                        l.out.clear();
+                        l.asked.clear();
+                        l.presence.clear();
+                        hello(l);
+                    });
+                }
+                Err(_) => {
+                    if with(|l| std::mem::replace(&mut l.state, "waiting") != "waiting") || dirty {
+                        changed();
+                    }
+                    continue;
+                }
+            }
+            dirty = true;
+        }
+        let Some(p) = pipe.as_ref() else { continue };
+        let mut broken = false;
+        // In.
+        loop {
+            match p.got.try_recv() {
+                Ok(Some(bytes)) => buf.extend_from_slice(&bytes),
+                Ok(None) | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    broken = true;
+                    break;
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+            }
+        }
+        while let Some(at) = buf.iter().position(|&b| b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=at).collect();
+            let text = String::from_utf8_lossy(&line);
+            with(|l| take_line(l, text.trim().trim_start_matches('\u{feff}')));
+            dirty = true;
+        }
+        // Out.
+        if !broken {
+            for line in with(|l| std::mem::take(&mut l.out)) {
+                if p.write_line(&line).is_err() {
+                    broken = true;
+                    break;
+                }
+            }
+        }
+        if broken {
+            pipe = None;
+            with(|l| l.state = "waiting");
+            changed();
+            continue;
+        }
+        if Instant::now() >= next_tick {
+            next_tick = Instant::now() + Duration::from_secs(2);
+            dirty |= with(tick);
+        }
+        if dirty {
+            changed();
+        }
+    }
+}
+
+/// Every two seconds while connected: the status in MurCHAT, the party's invites once the game
+/// has a lobby, and the friends for F10 (and what F10 asked for). Whether something changed.
+fn tick(link: &mut Link) -> bool {
+    if link.state != "on" {
+        return false;
+    }
+    let mut changed = false;
+    // F10's requests: `invite = <userId>` lines.
+    let ask_file = super::linko::package_dir()
+        .join("mods")
+        .join("murchat-invite.ini");
+    if let Ok(text) = std::fs::read_to_string(&ask_file) {
+        let _ = std::fs::remove_file(&ask_file);
+        for line in text.lines() {
+            if let Some((k, v)) = line.split_once('=') {
+                if k.trim() == "invite" && link.friends.iter().any(|f| f.id == v.trim()) {
+                    link.invites.insert(v.trim().to_owned(), "pending".into());
+                    changed = true;
+                }
+            }
+        }
+    }
+    let game = super::mods::multi_lobby();
+    // The status.
+    let presence = match &game {
+        Some(g) => format!("{}/{}", g.players, g.max),
+        None => String::new(),
+    };
+    if presence != link.presence {
+        match &game {
+            Some(g) => send(
+                link,
+                "presence.set",
+                json!({
+                    "game": GAME,
+                    "details": format!("Лобби {}/{}", g.players, g.max),
+                    "state": "Kerosene Multi",
+                    "partySize": g.players,
+                    "partyMax": g.max,
+                    "joinable": g.lobby.is_some(),
+                }),
+            ),
+            None => send(link, "presence.clear", json!({})),
+        }
+        link.presence = presence;
+    }
+    // The party: invited as soon as the lobby is known.
+    if let Some(g) = &game {
+        if let Some(lobby) = &g.lobby {
+            let label = format!("Лобби {}/{}", g.players, g.max);
+            let pending: Vec<String> = link
+                .invites
+                .iter()
+                .filter(|(_, s)| s.as_str() == "pending")
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in pending {
+                send(
+                    link,
+                    &format!("invite.send:{id}"),
+                    json!({ "toUserId": id, "lobby": lobby, "lobbyLabel": label, "game": GAME }),
+                );
+                link.invites.insert(id, "sent".into());
+                changed = true;
+            }
+        }
+    }
+    // The friends for F10.
+    let text = f10_text(link, game.as_ref().and_then(|g| g.lobby.as_deref()));
+    if text != link.f10 {
+        let file = super::linko::package_dir().join("mods").join("murchat.ini");
+        if file.parent().is_some_and(|p| p.is_dir()) && std::fs::write(&file, &text).is_ok() {
+            link.f10 = text;
+        }
+    }
+    changed
+}
+
+/// The friends as F10 reads them (`settings/menu/linkomods.rs` of the build): online ones
+/// first, with what became of their invite.
+fn f10_text(link: &Link, lobby: Option<&str>) -> String {
+    let mut out =
+        String::from("# LinkoArts Launcher: MurCHAT friends for F10. Rewritten while it runs.\r\n");
+    let me = link
+        .me
+        .as_ref()
+        .and_then(|m| m["username"].as_str())
+        .unwrap_or_default();
+    out.push_str(&format!("me = {me}\r\nlobby = {}\r\n", lobby.unwrap_or("")));
+    let mut friends: Vec<&Friend> = link.friends.iter().collect();
+    friends.sort_by_key(|f| (f.status == "offline", !f.playing, f.name.to_lowercase()));
+    for f in friends.into_iter().take(40) {
+        let name = f.name.replace(['\r', '\n', '='], " ");
+        out.push_str(&format!(
+            "[friend]\r\nid = {}\r\nname = {}\r\nstatus = {}\r\nplaying = {}\r\ninvite = {}\r\n",
+            f.id,
+            name,
+            f.status,
+            u8::from(f.playing),
+            link.invites.get(&f.id).map(String::as_str).unwrap_or("")
+        ));
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------------
+// The window's side.
+
+/// What the Mods page shows: the link, the player, the friends and the party.
+pub(crate) fn view() -> Value {
+    with(|l| {
+        let friends: Vec<Value> = l
+            .friends
+            .iter()
+            .map(|f| {
+                json!({
+                    "id": f.id,
+                    "name": f.name,
+                    "handle": f.handle,
+                    "status": f.status,
+                    "playing": f.playing,
+                    "joinable": f.joinable,
+                    "invite": l.invites.get(&f.id),
+                })
+            })
+            .collect();
+        json!({
+            "state": l.state,
+            "wanted": l.wanted,
+            "use_nick": l.use_nick,
+            "error": l.error,
+            "me": l.me.as_ref().map(|m| json!({
+                "name": m["username"],
+                "tag": m["discriminator"],
+                "handle": m["handle"],
+            })),
+            "friends": friends,
+            "join": l.join.as_ref().map(|(n, who, lobby)| json!({ "seq": n, "from": who, "lobby": lobby })),
+        })
+    })
+}
+
+/// The player's buttons: `connect`, `disconnect`, `nick` (on/off), `invite` (friends).
+pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
+    with(|l| {
+        match what {
+            "connect" => {
+                l.wanted = true;
+                l.state = "off";
+                l.error.clear();
+            }
+            "disconnect" => {
+                l.wanted = false;
+                l.state = "off";
+                forget_key();
+            }
+            "nick" => l.use_nick = on,
+            "invite" => {
+                for id in ids {
+                    l.invites.insert(id.clone(), "pending".into());
+                }
+            }
+            "clear_party" => l.invites.clear(),
+            _ => return Err(format!("murchat: unknown action {what}")),
+        }
+        save(l);
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lobbies_are_the_agreed_forms_only() {
+        assert!(valid_lobby("code:ABC123"));
+        assert!(valid_lobby("room:r_1-2@node.eu-1"));
+        assert!(!valid_lobby("code:AB"));
+        assert!(!valid_lobby("code:ABC 12"));
+        assert!(!valid_lobby("room:x"));
+        assert!(!valid_lobby("http://evil"));
+        assert_eq!(
+            lobby_of_link("linkoarts://join?lobby=code%3AABC123").as_deref(),
+            Some("code:ABC123")
+        );
+        assert_eq!(
+            lobby_of_link("linkoarts://join/?lobby=room:r1@n1&x=1").as_deref(),
+            Some("room:r1@n1")
+        );
+        assert_eq!(lobby_of_link("linkoarts://join?lobby=code:A;rm"), None);
+        assert_eq!(lobby_of_link("murchat://join?lobby=code:ABC123"), None);
+    }
+
+    #[test]
+    fn the_name_is_murchats_handle_or_its_transliteration() {
+        assert_eq!(nick("Kira_99", "Кира", "1234"), "Kira_99");
+        assert_eq!(nick("", "Женя Щукин", "1234"), "Zhenya_Schukin");
+        assert_eq!(nick("", "Вася 🎮 Пупкин", "1"), "Vasya_Pupkin");
+        assert_eq!(nick("", "Ъ", "0042"), "player0042");
+        assert_eq!(nick("", "Очень длинное имя игрока", "1").len(), 20);
+    }
+
+    #[test]
+    fn murchats_lines_change_the_link() {
+        let mut l = Link {
+            state: "asking",
+            ..Link::default()
+        };
+        send(&mut l, "hello", json!({}));
+        l.out.clear();
+        take_line(&mut l, r#"{"id":1,"ok":true,"data":{}}"#);
+        assert_eq!(l.state, "on");
+        // identity and friends were asked for.
+        assert_eq!(l.out.len(), 2);
+        take_line(
+            &mut l,
+            r#"{"id":3,"ok":true,"data":[{"userId":"7","username":"Кира","handle":"Kira","status":"online","activity":{"name":"LinkoArts build","joinable":true}}]}"#,
+        );
+        assert_eq!(l.friends.len(), 1);
+        assert!(l.friends[0].playing && l.friends[0].joinable);
+        take_line(
+            &mut l,
+            r#"{"evt":"invite.declined","data":{"toUserId":"7","lobby":"code:ABC123"}}"#,
+        );
+        assert_eq!(l.invites.get("7").map(String::as_str), Some("declined"));
+        // An invite MurCHAT refused: the wire has the command, the friend's row the reason.
+        l.out.clear();
+        send(&mut l, "invite.send:7", json!({ "toUserId": "7" }));
+        assert!(l.out[0].contains(r#""cmd":"invite.send""#));
+        let id = l.next_id;
+        take_line(
+            &mut l,
+            &format!(r#"{{"id":{id},"ok":false,"error":"rate_limited"}}"#),
+        );
+        assert_eq!(
+            l.invites.get("7").map(String::as_str),
+            Some("failed:rate_limited")
+        );
+        take_line(
+            &mut l,
+            r#"{"evt":"invite.joining","data":{"toUserId":"7"}}"#,
+        );
+        assert_eq!(l.invites.get("7").map(String::as_str), Some("joining"));
+        // Not signed in: kept, tried again.
+        let mut n = Link {
+            wanted: true,
+            ..Link::default()
+        };
+        send(&mut n, "hello", json!({}));
+        take_line(&mut n, r#"{"id":1,"ok":false,"error":"not_signed_in"}"#);
+        assert!(n.wanted);
+        assert_eq!(n.state, "not_signed_in");
+        // A refused key: asked again only at the player's button.
+        let mut l = Link {
+            wanted: true,
+            ..Link::default()
+        };
+        send(&mut l, "hello", json!({}));
+        take_line(&mut l, r#"{"id":1,"ok":false,"error":"key_revoked"}"#);
+        assert!(!l.wanted);
+        assert_eq!(l.state, "revoked");
+    }
+
+    #[test]
+    fn f10_gets_online_friends_first_and_their_invites() {
+        let mut l = Link {
+            friends: vec![
+                Friend {
+                    id: "1".into(),
+                    name: "Zed".into(),
+                    status: "offline".into(),
+                    ..Friend::default()
+                },
+                Friend {
+                    id: "2".into(),
+                    name: "Ann".into(),
+                    status: "online".into(),
+                    ..Friend::default()
+                },
+            ],
+            ..Link::default()
+        };
+        l.invites.insert("2".into(), "sent".into());
+        let text = f10_text(&l, Some("code:ABC123"));
+        assert!(text.contains("lobby = code:ABC123\r\n"));
+        let ann = text.find("name = Ann").unwrap();
+        let zed = text.find("name = Zed").unwrap();
+        assert!(ann < zed);
+        assert!(text.contains("invite = sent\r\n"));
+    }
+
+    /// Talks to a stand-in MurCHAT (PowerShell's named pipe server, the agreed protocol) on a
+    /// channel of its own; the files go to a temporary folder.
+    #[test]
+    #[ignore = "starts PowerShell; run by hand"]
+    #[cfg(windows)]
+    fn talks_to_a_stand_in_murchat() {
+        let dir = std::env::temp_dir().join(format!("murchat-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::env::set_var("LINKOARTS_MURCHAT_DIR", &dir);
+        DRY.store(true, std::sync::atomic::Ordering::Relaxed);
+        let script = r#"
+$s = New-Object System.IO.Pipes.NamedPipeServerStream('murchat-rpc-test','InOut')
+$s.WaitForConnection()
+$enc = New-Object System.Text.UTF8Encoding($false)
+$r = New-Object System.IO.StreamReader($s, $enc); $w = New-Object System.IO.StreamWriter($s, $enc); $w.AutoFlush = $true
+while (($l = $r.ReadLine()) -ne $null) {
+  $m = $l | ConvertFrom-Json
+  Add-Content -Path $env:MC_LOG -Value $l -Encoding UTF8
+  switch ($m.cmd) {
+    'hello'    { $w.WriteLine('{"id":' + $m.id + ',"ok":true,"data":{"appKey":"k-0123456789"}}') }
+    'identity' { $w.WriteLine('{"id":' + $m.id + ',"ok":true,"data":{"userId":"1","username":"Kira","discriminator":"0042","handle":"Kira"}}') }
+    'friends'  { $w.WriteLine('{"id":' + $m.id + ',"ok":true,"data":[{"userId":"7","username":"Zhenya","handle":"Zhenya","status":"online"}]}')
+                 $w.WriteLine('{"evt":"invite.accepted","data":{"fromUserId":"7","lobby":"code:QWE123"}}') }
+    default    { $w.WriteLine('{"id":' + $m.id + ',"ok":true,"data":{}}') }
+  }
+}
+"#;
+        let log = dir.join("server.log");
+        let mut server = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", script])
+            .env("MC_LOG", &log)
+            .spawn()
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(3000));
+        with(|l| {
+            l.wanted = true;
+            l.state = "off";
+        });
+        let until = Instant::now() + Duration::from_secs(8);
+        run_on(r"\\.\pipe\murchat-rpc-test", || {}, &|| {
+            Instant::now() > until
+        });
+        let _ = server.kill();
+        let _ = server.wait();
+        let sent = std::fs::read_to_string(&log).unwrap_or_default();
+        let v = view();
+        println!("sent:\n{sent}\nview: {v}");
+        assert!(sent.contains(r#""cmd":"hello""#) && sent.contains(r#""scheme":"linkoarts""#));
+        assert_eq!(v["state"], "on");
+        assert_eq!(v["me"]["handle"], "Kira");
+        assert_eq!(v["friends"][0]["name"], "Zhenya");
+        // The key was kept (sealed with DPAPI), and the taken invite is there for the window.
+        assert_eq!(load_key().as_deref(), Some("k-0123456789"));
+        assert!(std::fs::read(dir.join("key.bin"))
+            .is_ok_and(|b| !b.windows(12).any(|w| w == b"k-0123456789")));
+        assert_eq!(v["join"]["from"], "Zhenya");
+        assert_eq!(v["join"]["lobby"], "code:QWE123");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

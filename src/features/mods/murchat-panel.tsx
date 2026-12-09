@@ -1,0 +1,246 @@
+import { useEffect, useRef, useState } from "react";
+import { Check, MessageCircle, Play, UserPlus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Group, Row } from "@/components/ui/group";
+import { Switch } from "@/components/ui/switch";
+import { useT } from "@/i18n";
+import { playNow } from "@/features/library/primary-action";
+import { run, useStore } from "@/lib/store";
+import type { ModsView, MurchatFriend } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+/** The LinkoArts build's project, for "Play together". */
+function linkoRepo(): string | null {
+  const snap = useStore.getState().snap;
+  return (
+    snap?.list.items.find((p) => p.repo.endsWith("/LinkoArts-build"))?.repo ??
+    snap?.selected ??
+    null
+  );
+}
+
+/** MurCHAT on this PC: the link, the name, the friends and the party (src-tauri/src/launcher/murchat.rs). */
+export function MurchatPanel({
+  mods,
+  onChange,
+  multiReady,
+}: {
+  mods: ModsView;
+  onChange: (view: ModsView) => void;
+  multiReady: boolean;
+}) {
+  const t = useT();
+  const m = mods.murchat;
+  const [chosen, setChosen] = useState<string[]>([]);
+  const act = async (
+    what: "connect" | "disconnect" | "nick" | "invite" | "clear_party",
+    extra: { on?: boolean; ids?: string[] } = {},
+  ) => {
+    const view = await run<ModsView>({ type: "murchat", what, ...extra });
+    if (view) onChange(view);
+  };
+  const stateText =
+    (t(`mods.murchat.state.${m.state}` as never) as string) || m.state;
+  const toggle = (id: string) =>
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const inviteChosen = async (play: boolean) => {
+    await act("invite", { ids: chosen });
+    setChosen([]);
+    const running = useStore.getState().snap?.job.running;
+    const repo = linkoRepo();
+    if (play && !running && repo) await playNow(repo);
+  };
+  return (
+    <Group
+      title={t("mods.murchat.title")}
+      description={t("mods.murchat.description")}
+    >
+      <Row
+        label={stateText}
+        hint={
+          m.me
+            ? t("mods.murchat.me", { name: `${m.me.name}#${m.me.tag}` })
+            : undefined
+        }
+      >
+        {m.wanted || m.state === "on" ? (
+          <Button size="sm" onClick={() => void act("disconnect")}>
+            {t("mods.murchat.disconnect")}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => void act("connect")}
+          >
+            <MessageCircle className="size-4" /> {t("mods.murchat.connect")}
+          </Button>
+        )}
+      </Row>
+      {m.state === "on" && (
+        <>
+          <Row
+            label={t("mods.murchat.nick")}
+            hint={
+              m.me?.handle
+                ? t("mods.murchat.nickHint", { handle: m.me.handle })
+                : undefined
+            }
+          >
+            <Switch
+              checked={m.use_nick}
+              onCheckedChange={(on) => void act("nick", { on })}
+              aria-label={t("mods.murchat.nick")}
+            />
+          </Row>
+          <Row
+            stacked
+            label={t("mods.murchat.friends")}
+            hint={
+              multiReady
+                ? t("mods.murchat.partyHint")
+                : t("mods.murchat.needMulti")
+            }
+          >
+            <div className="w-full">
+              {m.friends.length === 0 ? (
+                <p className="text-secondary text-fg-3">
+                  {t("mods.murchat.noFriends")}
+                </p>
+              ) : (
+                <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                  {m.friends.map((f) => (
+                    <FriendRow
+                      key={f.id}
+                      friend={f}
+                      ticked={chosen.includes(f.id)}
+                      onTick={() => toggle(f.id)}
+                      disabled={!multiReady}
+                    />
+                  ))}
+                </ul>
+              )}
+              {multiReady && m.friends.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={chosen.length === 0}
+                    onClick={() => void inviteChosen(true)}
+                  >
+                    <Play className="size-4" /> {t("mods.murchat.playTogether")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={chosen.length === 0}
+                    onClick={() => void inviteChosen(false)}
+                  >
+                    <UserPlus className="size-4" />{" "}
+                    {t("mods.murchat.inviteChosen")}
+                  </Button>
+                  {m.friends.some((f) => f.invite) && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void act("clear_party")}
+                    >
+                      {t("mods.murchat.clearParty")}
+                    </Button>
+                  )}
+                  {chosen.length > 0 && (
+                    <span className="text-secondary text-fg-3">
+                      {t("mods.murchat.chosen", { n: chosen.length })}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </Row>
+        </>
+      )}
+      {m.error && (
+        <div className="px-4 py-2 text-secondary text-fg-3">{m.error}</div>
+      )}
+    </Group>
+  );
+}
+
+function FriendRow({
+  friend: f,
+  ticked,
+  onTick,
+  disabled,
+}: {
+  friend: MurchatFriend;
+  ticked: boolean;
+  onTick: () => void;
+  disabled: boolean;
+}) {
+  const t = useT();
+  const dot = f.playing
+    ? "bg-accent"
+    : f.status === "online"
+      ? "bg-ok"
+      : f.status === "offline"
+        ? "bg-fg-4"
+        : "bg-warn";
+  const status = f.playing
+    ? t("mods.murchat.status.playing")
+    : (t(`mods.murchat.status.${f.status}` as never) as string) || f.status;
+  const invite = f.invite
+    ? (t(`mods.murchat.invite.${f.invite.split(":")[0]}` as never) as string) ||
+      f.invite
+    : null;
+  return (
+    <li>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onTick}
+        className={cn(
+          "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-fill-1 disabled:opacity-60",
+          ticked && "bg-fill-2",
+        )}
+      >
+        <span
+          className={cn(
+            "flex size-4 shrink-0 items-center justify-center rounded border border-line",
+            ticked && "border-accent bg-accent text-white",
+          )}
+        >
+          {ticked && <Check className="size-3" />}
+        </span>
+        <span className={cn("size-2 shrink-0 rounded-full", dot)} />
+        <span className="min-w-0 flex-1 truncate text-body text-fg">
+          {f.name}
+        </span>
+        <span className="shrink-0 text-secondary text-fg-3">
+          {invite ?? status}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** Over every page: an invite taken in MurCHAT starts the game when it does not run (the lobby is
+ * already in the multiplayer's settings; a running game takes it within a second). */
+export function MurchatJoin() {
+  const t = useT();
+  const join = useStore((s) => s.snap?.murchat?.join ?? null);
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!join) return;
+    if (seen.current === join.seq) return;
+    seen.current = join.seq;
+    toast(
+      join.from
+        ? t("mods.murchat.joining", { from: join.from })
+        : t("mods.murchat.joiningNoName"),
+    );
+    const snap = useStore.getState().snap;
+    const repo = linkoRepo();
+    if (!snap?.job.running && repo) void playNow(repo);
+  }, [join, t]);
+  return null;
+}

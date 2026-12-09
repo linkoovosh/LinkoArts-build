@@ -347,6 +347,8 @@ export interface Snapshot {
   /** Null while the launcher is still looking. */
   system: SystemInfo | null
   /** LinkoArts build: how it is started, and what that needs. */
+  /** MurCHAT on this PC (absent in older snapshots). */
+  murchat?: MurchatView
   linko: {
     mode: LinkoMode
     /** NVIDIA's files are there: without them DLSS and frame generation stay off. */
@@ -414,10 +416,36 @@ export interface CleanupView {
   error: { part: CleanupPart; text: string } | null
 }
 
+/** A MurCHAT friend (src-tauri/src/launcher/murchat.rs). */
+export interface MurchatFriend {
+  id: string
+  name: string
+  handle: string
+  status: "online" | "idle" | "dnd" | "offline" | string
+  playing: boolean
+  joinable: boolean
+  /** The party invite: pending (waits for the lobby), sent, joining, declined, expired, failed:<why>. */
+  invite: string | null
+}
+
+/** MurCHAT on this PC, through its local channel. */
+export interface MurchatView {
+  /** off, waiting (MurCHAT not running), asking (MurCHAT asks), not_signed_in, on, revoked, denied. */
+  state: string
+  wanted: boolean
+  use_nick: boolean
+  error: string
+  me: { name: string; tag: string; handle: string } | null
+  friends: MurchatFriend[]
+  /** The last invite the player took in MurCHAT: the window starts the game for it. */
+  join: { seq: number; from: string; lobby: string } | null
+}
+
 export interface ModsView {
   mods: ModView[]
   build_installed: boolean
   multi: { enabled: boolean; lobby_code: string; name: string; public_lobby?: boolean; status: MultiStatus | null }
+  murchat: MurchatView
 }
 
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */
@@ -556,6 +584,7 @@ export type Action =
   | { type: "set_mod_enabled"; id: string; enabled: boolean }
   | { type: "remove_mod"; id: string }
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
+  | { type: "murchat"; what: "connect" | "disconnect" | "nick" | "invite" | "clear_party"; on?: boolean; ids?: string[] }
   | { type: "install_tools" }
   | { type: "set_game_dir"; path: string }
   | { type: "find_game_files" }

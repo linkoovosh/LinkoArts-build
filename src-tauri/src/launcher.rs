@@ -25,6 +25,7 @@ pub(crate) mod linko;
 pub(crate) mod linko_menu;
 pub(crate) mod linkomods;
 pub(crate) mod mods;
+pub(crate) mod murchat;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
 mod presets;

@@ -169,6 +169,14 @@ pub(crate) enum Action {
     ClearPart {
         part: String,
     },
+    /// MurCHAT: `connect`, `disconnect`, `nick` (`on`), `invite` (`ids`), `clear_party`.
+    Murchat {
+        what: String,
+        #[serde(default)]
+        on: bool,
+        #[serde(default)]
+        ids: Vec<String>,
+    },
     /// Kerosene Multi: its switch, the lobby code and the player's name.
     SetMulti {
         enabled: bool,
@@ -836,6 +844,10 @@ impl App {
                 name,
             } => {
                 super::mods::set_multi(enabled, &lobby_code, &name)?;
+                super::mods::view()
+            }
+            Action::Murchat { what, on, ids } => {
+                super::murchat::act(&what, on, &ids)?;
                 super::mods::view()
             }
             Action::Cleanup => super::cleanup::view(),
