@@ -162,7 +162,8 @@ export function suggestedMemory(system: SystemInfo | null): LinkoMemory | null {
  * set was tested on an RTX 4060 8 GB with a Ryzen 5 7500F and 32 GB (7 Dec 2026): the card was the limit
  * at every setting; this gave the most real frames with the picture close to the game's. The others are
  * the same idea, lighter below 8 GB and the game's own above 11 GB: not measured. Written to the build's
- * settings.ini, the file F10 keeps.
+ * settings.ini, the file F10 keeps. object_detail_distance is larp's lod_scale before build 0.36; the launcher
+ * writes it under the name the installed build lists.
  */
 const LARP_6X = { frame_generation: "6x", frame_generator: "mvfg" }
 
@@ -174,7 +175,7 @@ export const LARP_SMALL: Record<string, string> = {
   shadow_soft_shadows: "low",
   volumetrics_quality: "low",
   grass_lod: "0.25",
-  lod_scale: "0.5",
+  object_detail_distance: "0.5",
 }
 
 export const LARP_8GB: Record<string, string> = {
@@ -185,7 +186,7 @@ export const LARP_8GB: Record<string, string> = {
   shadow_soft_shadows: "medium",
   volumetrics_quality: "medium",
   grass_lod: "0.5",
-  lod_scale: "0.75",
+  object_detail_distance: "0.75",
 }
 
 export const LARP_BIG: Record<string, string> = { ...LARP_6X, texture_detail: "full" }

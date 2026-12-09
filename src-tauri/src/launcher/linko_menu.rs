@@ -405,16 +405,45 @@ fn write_ini(file: &Path, text: &str) -> Result<(), String> {
     std::fs::write(file, text).map_err(|e| e.to_string())
 }
 
+/// Keys of `settings.ini` that larp renamed (old, new), as its `RENAMED_KEYS` lists them: larp
+/// main after v1.2.6-rc.2 (build 0.36) calls `lod_scale` `object_detail_distance`. The Mode
+/// tab's sets name a key one way; a build lists it the other way when it is older or newer.
+const RENAMED: &[(&str, &str)] = &[("lod_scale", "object_detail_distance")];
+
+/// The other name of a renamed key, if it has one.
+fn other_name(key: &str) -> Option<&'static str> {
+    RENAMED.iter().find_map(|&(old, new)| match key {
+        k if k == old => Some(new),
+        k if k == new => Some(old),
+        _ => None,
+    })
+}
+
+/// The row of `key` in a build's list, as (key, section): under its own name or, for a key larp
+/// renamed, under the name this build lists.
+fn ini_row<'a>(rows: &'a [(String, String)], key: &str) -> Option<&'a (String, String)> {
+    rows.iter().find(|(k, _)| k == key).or_else(|| {
+        let other = other_name(key)?;
+        rows.iter().find(|(k, _)| k == other)
+    })
+}
+
 /// Sets one row of a build on larp in its `settings.ini` (`None`: back to its default).
 fn ini_set(rows: &[(String, String)], key: &str, value: Option<&str>) -> Result<(), String> {
-    let Some((_, section)) = rows.iter().find(|(k, _)| k == key) else {
+    let Some((key, section)) = ini_row(rows, key) else {
         return Err(format!("{key} is not a setting of the build's menu."));
     };
     if value.is_some_and(|value| value.contains(['\r', '\n', ';', '#'])) {
         return Err("A value is one line, without ; or #.".into());
     }
     let file = linko::larp_settings_file();
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
+    let mut text = std::fs::read_to_string(&file).unwrap_or_default();
+    // A line under the key's other name (from an older build) would say the setting twice.
+    if let Some(other) = other_name(key) {
+        if ini_values(&text).contains_key(other) {
+            text = ini_without(&text, &[other]);
+        }
+    }
     let value = value.filter(|value| !value.trim().is_empty());
     write_ini(&file, &ini_with(&text, section, key, value))
 }
@@ -927,5 +956,25 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[test]
+    fn a_renamed_key_finds_the_row_the_build_lists() {
+        let row = |key: &str| (key.to_owned(), "untested".to_owned());
+        let newer = [row("grass_lod"), row("object_detail_distance")];
+        let older = [row("grass_lod"), row("lod_scale")];
+        assert_eq!(
+            ini_row(&newer, "lod_scale").map(|(k, _)| k.as_str()),
+            Some("object_detail_distance")
+        );
+        assert_eq!(
+            ini_row(&older, "object_detail_distance").map(|(k, _)| k.as_str()),
+            Some("lod_scale")
+        );
+        assert_eq!(
+            ini_row(&newer, "grass_lod").map(|(k, _)| k.as_str()),
+            Some("grass_lod")
+        );
+        assert!(ini_row(&newer, "texture_lod").is_none());
     }
 }
