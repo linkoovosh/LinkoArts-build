@@ -25,9 +25,9 @@ export default {
   items: {
     "kerosene-multi": {
       title: "Multiplayer (Kerosene Multi)",
-      what: "Co-op in the open world: the players of one lobby see each other. The time, the weather and the wanted level come from the lobby's host, and the people and cars around the host appear for the others.",
-      keys: "F8: the status line (server, lobby code, ping, who is in).",
-      note: "While it is on it sends your position and name through ROCKNITE's relay servers (someone else's); nobody has to host anything. Weapons, damage and the story are not shared. Built by GitHub from the author's source: the author ships no built file.",
+      what: "Co-op in the open world: the players of a lobby see each other and get into cars together; time, weather, wanted level, people and cars around come from the lobby's host. Since 1.0.1 its author also syncs weapons, bullets and damage.",
+      keys: "1 opens the multiplayer page in the game: your own private and public lobbies, the list of public lobbies, joining by code, your name. F8: the status line. Hold Alt: the list of players.",
+      note: "Its author says 1.0.1 is not tried in the game yet (the new weapon and damage sync). While multiplayer is on, your position and name go through ROCKNITE's servers (third-party); nobody needs a server of their own. The mod's licence is CC BY-NC-SA 4.0: non-commercial use only.",
     },
     kerosene: {
       title: "Kerosene (mod menu)",
@@ -78,7 +78,8 @@ export default {
     enabled: "Multiplayer on",
     enabledHint: "Off: nothing is sent and no other players are shown.",
     code: "Lobby code",
-    codeHint: "Empty: the game makes a new private lobby and shows its code here. To join friends, enter their code.",
+    codeHint: "Empty: the game makes a new private lobby and shows its code here. To join friends, enter their code. Public lobbies and their list are in the game on key 1.",
+    publicLobby: "A public lobby picked on the game's multiplayer page (key 1) is in use now. A new code here replaces it.",
     name: "Your name",
     nameHint: "2-20 Latin letters, digits, _ . -; empty: the server picks one.",
     save: "Save",

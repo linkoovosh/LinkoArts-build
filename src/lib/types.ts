@@ -417,7 +417,7 @@ export interface CleanupView {
 export interface ModsView {
   mods: ModView[]
   build_installed: boolean
-  multi: { enabled: boolean; lobby_code: string; name: string; status: MultiStatus | null }
+  multi: { enabled: boolean; lobby_code: string; name: string; public_lobby?: boolean; status: MultiStatus | null }
 }
 
 /** What a job's stage is about (src-tauri/src/launcher/view.rs, `stage_kind`). */

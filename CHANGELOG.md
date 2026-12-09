@@ -6,6 +6,16 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.5
+
+### Changed
+- **Kerosene Multi comes from its author's own releases** (1.0.1 of 9 Dec 2026) instead of the build GitHub made for us from his source of 8 Dec: lobbies can be changed while playing, its own page on key 1 with public lobbies and a list of them, the car a player sits in is carried, and since 1.0.1 weapons, bullets and damage are synced. Its author says 1.0.1 is not tried in the game yet. Only Multi.asi and its Multi folder are taken from his ZIP: the Kerosene.asi and ViceHook.dll in it come with the Kerosene mod's own newest release. An installed Kerosene Multi shows Update.
+- **Its licence is now CC BY-NC-SA 4.0** (non-commercial use), as its author put it; the card says so.
+- **A lobby code saved on the Mods page lets go of a public lobby** picked on the game's page (key 1), which the mod would otherwise go back to; the panel says when a public lobby is in use.
+
+### Not checked yet
+- Not tried in the game; GitHub builds this version and runs its tests (with new ones for the author's ZIP and the public lobby).
+
 ## 0.6.4
 
 ### Fixed

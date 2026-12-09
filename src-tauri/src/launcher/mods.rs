@@ -108,18 +108,30 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         id: "kerosene-multi",
         name: "Kerosene Multi",
         source: "https://github.com/Satanas1275/Kerosene-multiplayer",
-        release_repo: "linkoovosh/LinkoArts-build",
-        tag_prefix: "mod-kerosene-multi-",
-        asset_prefix: "kerosene-multi",
+        // The author's own releases since 1.0.0 (9 Dec 2026); before, GitHub built it for us from
+        // his source (our mod-kerosene-multi-* releases).
+        release_repo: "Satanas1275/Kerosene-multiplayer",
+        tag_prefix: "",
+        asset_prefix: "kerosene-multiplayer-",
         asset_suffix: ".zip",
-        take: &[Take::Folder {
-            folder: "mods",
-            place: Place::Mods,
-        }],
+        // Only the mod: its ZIP also carries a Kerosene.asi and an optional ViceHook.dll, which the
+        // Kerosene mod brings in its own (newest) release.
+        take: &[
+            Take::File {
+                ends: "Multi.asi",
+                place: Place::Mods,
+                name: "Multi.asi",
+            },
+            Take::FolderAs {
+                folder: "Multi",
+                place: Place::Mods,
+                sub: "Multi",
+            },
+        ],
         moves: &[],
         requires: &["kerosene"],
         network: true,
-        licence: "GPL-3.0",
+        licence: "CC BY-NC-SA 4.0",
         conflicts: &["menyoo"],
         ini: &[],
         frees_f5: false,
@@ -1055,6 +1067,15 @@ pub(crate) fn set_multi(enabled: bool, code: &str, name: &str) -> Result<(), Str
         return Err(msg!("Install {name} first.", name = "Kerosene Multi"));
     }
     let mut text = multi_settings_text();
+    // A new code is a private lobby: the public one the game's page (key 1) chose is let go, or
+    // the mod would go back to it.
+    let before = ini_lines(&text)
+        .get("lobby_code")
+        .cloned()
+        .unwrap_or_default();
+    if before != code {
+        text = without_public_lobby(&text);
+    }
     text = ini_put(&text, "enabled", if enabled { "1" } else { "0" });
     text = ini_put(&text, "lobby_code", &code);
     text = ini_put(&text, "name", name);
@@ -1070,6 +1091,23 @@ pub(crate) fn set_multi(enabled: bool, code: &str, name: &str) -> Result<(), Str
         }
     }
     Ok(())
+}
+
+/// The settings with no public lobby chosen (Kerosene Multi 1.0 and newer keep it in
+/// `lobby_public`, `lobby_room` and `lobby_node`); keys the file does not have stay out.
+fn without_public_lobby(text: &str) -> String {
+    let lines = ini_lines(text);
+    let mut text = text.to_owned();
+    for (key, value) in [
+        ("lobby_public", "0"),
+        ("lobby_room", ""),
+        ("lobby_node", ""),
+    ] {
+        if lines.contains_key(key) {
+            text = ini_put(&text, key, value);
+        }
+    }
+    text
 }
 
 fn multi_view() -> Value {
@@ -1091,6 +1129,9 @@ fn multi_view() -> Value {
         "enabled": settings.get("enabled").is_some_and(|v| v == "1"),
         "lobby_code": settings.get("lobby_code").cloned().unwrap_or_default(),
         "name": settings.get("name").cloned().unwrap_or_default(),
+        // A public lobby picked in the game (key 1): it has no code.
+        "public_lobby": settings.get("lobby_room").is_some_and(|v| !v.is_empty())
+            || settings.get("lobby_public").is_some_and(|v| v == "1"),
         "status": status.map(|s| json!({
             "state": s.get("state").cloned().unwrap_or_default(),
             "role": s.get("role").cloned().unwrap_or_default(),
@@ -1188,15 +1229,35 @@ mod tests {
     }
 
     #[test]
-    fn a_top_folder_in_the_zip_is_passed_over() {
+    fn kerosene_multi_takes_only_the_mod_from_its_authors_zip() {
         let def = find("kerosene-multi").unwrap();
         let zip = names(&[
-            "kerosene-multi/mods/Multi.asi",
-            "kerosene-multi/mods/Multi/settings.ini",
-            "kerosene-multi/LICENSE",
+            "LIRE-MOI.txt",
+            "LICENSE",
+            "Kerosene.asi",
+            "Multi.asi",
+            "ViceHook-optionnel/ViceHook.dll",
+            "ViceHook-optionnel/licenses/ViceHook-LICENSE.txt",
+            "Multi/settings.ini",
         ]);
-        let to: Vec<String> = plan(def, &zip).into_iter().map(|(t, _)| t).collect();
+        let mut to: Vec<String> = plan(def, &zip).into_iter().map(|(t, _)| t).collect();
+        to.sort();
         assert_eq!(to, ["mods/Multi.asi", "mods/Multi/settings.ini"]);
+    }
+
+    #[test]
+    fn a_new_lobby_code_lets_the_public_lobby_go() {
+        let text =
+            "enabled=1\nlobby_code=\nlobby_public=1\nlobby_room=42\nlobby_node=eu-fr-1\nname=me\n";
+        assert_eq!(
+            without_public_lobby(text),
+            "enabled=1\nlobby_code=\nlobby_public=0\nlobby_room=\nlobby_node=\nname=me\n"
+        );
+        // An older settings file without those keys is left as it is.
+        assert_eq!(
+            without_public_lobby("enabled=1\nname=me\n"),
+            "enabled=1\nname=me\n"
+        );
     }
 
     #[test]
@@ -1302,15 +1363,16 @@ mod tests {
         assert_eq!(found.asset, "Kerosene-0.10.0-alpha-larp.zip");
         assert_eq!(found.sha256.as_deref(), Some("ab"));
         let multi = find("kerosene-multi").unwrap();
-        assert!(pick(multi, vec![release("v0.37", &["kerosene-multi.zip"])]).is_none());
-        assert!(pick(
-            multi,
-            vec![release(
-                "mod-kerosene-multi-903237013",
-                &["kerosene-multi.zip"]
-            )]
-        )
-        .is_some());
+        assert!(pick(multi, vec![release("1.0.1", &["Archive.zip"])]).is_none());
+        assert_eq!(
+            pick(
+                multi,
+                vec![release("1.0.1", &["kerosene-multiplayer-1.0.1.zip"])]
+            )
+            .map(|found| found.asset)
+            .as_deref(),
+            Some("kerosene-multiplayer-1.0.1.zip")
+        );
     }
 
     #[test]

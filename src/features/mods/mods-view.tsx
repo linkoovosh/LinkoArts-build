@@ -180,7 +180,7 @@ function MultiPanel({ mods, onChange }: { mods: Mods; onChange: (view: Mods) => 
           aria-label={t("mods.multi.enabled")}
         />
       </Row>
-      <Row stacked label={t("mods.multi.code")} hint={t("mods.multi.codeHint")}>
+      <Row stacked label={t("mods.multi.code")} hint={saved.public_lobby ? <>{t("mods.multi.codeHint")}<br /><span className="text-fg-2">{t("mods.multi.publicLobby")}</span></> : t("mods.multi.codeHint")}>
         <Input value={code} maxLength={6} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} className="w-40 font-mono tracking-[0.2em]" aria-label={t("mods.multi.code")} />
       </Row>
       <Row stacked label={t("mods.multi.name")} hint={t("mods.multi.nameHint")}>
