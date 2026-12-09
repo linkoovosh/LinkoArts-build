@@ -2835,7 +2835,7 @@ pub fn handle_window_message(
                 && !menu_open
                 && !REBIND_CAPTURING.load(Ordering::Relaxed)
             {
-                if wparam == 0x74 /* VK_F5 */ {
+                if wparam == 0x74 /* VK_F5 */ && f5_toggles_on_foot() {
                     let next = !FORCE_ON_FOOT_MODE.fetch_xor(true, Ordering::SeqCst);
                     tracing::info!(active = next, "mouse: force on-foot mode toggled (F5)");
                     return true;
@@ -2979,6 +2979,33 @@ fn is_mouse_vk(vk: u8) -> bool {
 /// `F5` temporarily overrides `keyboard_driving` back to on-foot bindings
 /// (useful in scripted vehicle seats where the game expects normal prompts).
 static FORCE_ON_FOOT_MODE: AtomicBool = AtomicBool::new(false);
+
+/// LinkoArts: whether `F5` toggles [`FORCE_ON_FOOT_MODE`]. `LARP_F5_ON_FOOT=0`
+/// leaves the key to mods that open their menus on it (Kerosene, Modmee's
+/// editor, Protagonist Swap): pressing it for their menu would otherwise also
+/// turn keyboard driving and flight off. LinkoArts Launcher sets it while such
+/// a mod is on.
+fn f5_toggles_on_foot() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| f5_on_foot_from(std::env::var("LARP_F5_ON_FOOT").ok().as_deref()))
+}
+
+fn f5_on_foot_from(value: Option<&str>) -> bool {
+    !matches!(value.map(str::trim), Some("0" | "off" | "false" | "no"))
+}
+
+#[cfg(test)]
+mod f5_on_foot_tests {
+    #[test]
+    fn only_an_off_word_frees_the_key() {
+        assert!(super::f5_on_foot_from(None));
+        assert!(super::f5_on_foot_from(Some("1")));
+        assert!(super::f5_on_foot_from(Some("")));
+        for off in ["0", " 0 ", "off", "false", "no"] {
+            assert!(!super::f5_on_foot_from(Some(off)), "{off:?}");
+        }
+    }
+}
 
 fn normalize_unit_circle(x: f32, y: f32) -> (f32, f32) {
     let len = x.hypot(y);

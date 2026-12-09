@@ -14,6 +14,8 @@
 - **Ray-traced reflections:** a negative ray start is clamped before it is used (larp #3586).
 - **Buffer formats the card cannot use are checked** before a view is made (larp #4179).
 - **Two shader optimisation passes** (larp #3758, #3883).
+- **F5 can be left to mods:** with `LARP_F5_ON_FOOT=0` (LinkoArts Launcher sets it while Kerosene, Modmee's editor or
+  Protagonist Swap is on) F5 opens the mod's menu only and no longer also turns keyboard driving and flight off.
 - **Shaders are translated once more at the first start:** the shader translator changed, so the cache of 0.37
   does not match. The first start is long again, as after every such update; later starts are quick. The driver's own
   cache keeps what it can.
@@ -179,6 +181,8 @@
 - **Отражения с трассировкой:** отрицательное начало луча теперь обрезается до использования (larp #3586).
 - **Проверяются форматы буферов**, которые видеокарта не умеет, до создания вида (larp #4179).
 - **Два прохода оптимизации шейдеров** (larp #3758, #3883).
+- **F5 можно отдать модам:** с `LARP_F5_ON_FOOT=0` (LinkoArts Launcher ставит его, пока включён Kerosene, редактор
+  Modmee или Protagonist Swap) F5 открывает только меню мода и больше не выключает заодно езду и полёт с клавиатуры.
 - **При первом запуске шейдеры один раз переводятся заново:** переводчик шейдеров изменился, кэш от 0.37 не подходит.
   Первый запуск снова долгий, как после каждого такого обновления, следующие быстрые. Собственный кэш драйвера
   сохраняет что может.
