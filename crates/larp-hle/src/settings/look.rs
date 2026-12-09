@@ -2755,7 +2755,7 @@ mod tests {
                 Line::Heading("Kerosene Multi".into()),
                 row("Онлайн", "вкл", &["выкл", "вкл"], Control::Switch(true)),
             ],
-            picked: 9,
+            picked: 8,
             help_title: "Ёжик 99".into(),
             help_text: "Enter, клик или вправо: позвать в игру через MurCHAT. У друга в MurCHAT появится приглашение с кнопкой «Присоединиться»; его лаунчер сам подключит игру к вашему лобби.".into(),
             options: vec![],
