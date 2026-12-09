@@ -1385,8 +1385,15 @@ pub(crate) fn join_lobby(lobby: &str) -> Result<(), String> {
     if let Some(code) = lobby.strip_prefix("code:") {
         text = ini_put(&text, "lobby_code", &code.to_ascii_uppercase());
     } else if let Some((room, node)) = lobby.strip_prefix("room:").and_then(|r| r.split_once('@')) {
+        // A public lobby (MurCHAT carries its id without Kerosene Multi's `public::`).
+        let room = if room.contains("::") {
+            room.to_owned()
+        } else {
+            format!("public::{room}")
+        };
         text = ini_put(&text, "lobby_code", "");
-        text = ini_put(&text, "lobby_room", room);
+        text = ini_put(&text, "lobby_public", "1");
+        text = ini_put(&text, "lobby_room", &room);
         text = ini_put(&text, "lobby_node", node);
     } else {
         return Err(format!("not a lobby: {lobby}"));
@@ -1416,16 +1423,7 @@ pub(crate) fn multi_lobby() -> Option<Lobby> {
     }
     let status = ini_lines(&std::fs::read_to_string(&path).ok()?);
     let settings = ini_lines(&multi_settings_text());
-    let code = status.get("code").cloned().unwrap_or_default();
-    let room = settings.get("lobby_room").cloned().unwrap_or_default();
-    let node = settings.get("lobby_node").cloned().unwrap_or_default();
-    let lobby = if !code.is_empty() {
-        Some(format!("code:{code}"))
-    } else if !room.is_empty() && !node.is_empty() {
-        Some(format!("room:{room}@{node}"))
-    } else {
-        None
-    };
+    let lobby = lobby_of(&status, &settings);
     Some(Lobby {
         players: status
             .get("players")
@@ -1438,6 +1436,29 @@ pub(crate) fn multi_lobby() -> Option<Lobby> {
             .unwrap_or(8),
         lobby: lobby.filter(|l| super::murchat::valid_lobby(l)),
     })
+}
+
+/// The lobby as MurCHAT carries it: `code:<code>` for a private one; for a public one (no
+/// code) `room:<id>@<node>` from the status (LinkoArts' Kerosene Multi writes `room` and
+/// `node_id` there; the settings' `lobby_room` / `lobby_node` before that), its id without
+/// `public::`, which MurCHAT does not take and [`join_lobby`] puts back.
+fn lobby_of(
+    status: &BTreeMap<String, String>,
+    settings: &BTreeMap<String, String>,
+) -> Option<String> {
+    let get = |map: &BTreeMap<String, String>, key: &str| map.get(key).cloned().unwrap_or_default();
+    let code = get(status, "code");
+    if !code.is_empty() {
+        return Some(format!("code:{code}"));
+    }
+    let mut room = get(status, "room");
+    let mut node = get(status, "node_id");
+    if room.is_empty() || node.is_empty() {
+        room = get(settings, "lobby_room");
+        node = get(settings, "lobby_node");
+    }
+    let room = room.strip_prefix("public::").unwrap_or(&room).to_owned();
+    (!room.is_empty() && !node.is_empty()).then(|| format!("room:{room}@{node}"))
 }
 
 /// Why the game has no lobby MurCHAT can carry now, in a few words (for the window and
@@ -1467,12 +1488,13 @@ pub(crate) fn lobby_why() -> String {
             .trim()
             .to_owned();
     }
-    if code.is_empty() {
-        let room = settings.get("lobby_room").cloned().unwrap_or_default();
-        let node = settings.get("lobby_node").cloned().unwrap_or_default();
-        return format!("a lobby without a code (room '{room}' at '{node}')");
+    match lobby_of(&status, &settings) {
+        Some(lobby) => format!("the lobby '{lobby}' is not one MurCHAT takes"),
+        None if code.is_empty() => {
+            "a public lobby whose room the multiplayer does not say (Kerosene Multi older than 1.0.1-linkoarts.2)".into()
+        }
+        None => format!("lobby code '{code}' is not one MurCHAT takes"),
     }
-    format!("lobby code '{code}' is not one MurCHAT takes")
 }
 
 /// The settings with no public lobby chosen (Kerosene Multi 1.0 and newer keep it in
@@ -1782,6 +1804,46 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn a_public_lobby_goes_to_murchat_as_a_room_it_takes() {
+        let map = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
+        let none = BTreeMap::new();
+        // Private: its code.
+        assert_eq!(
+            lobby_of(&map(&[("code", "ABC234")]), &none).as_deref(),
+            Some("code:ABC234")
+        );
+        // Public, as LinkoArts' Kerosene Multi says it: the id without `public::`.
+        let public = lobby_of(
+            &map(&[
+                ("code", ""),
+                ("room", "public::abc"),
+                ("node_id", "rs-eu-fr-one"),
+            ]),
+            &none,
+        );
+        assert_eq!(public.as_deref(), Some("room:abc@rs-eu-fr-one"));
+        assert!(crate::launcher::murchat::valid_lobby(
+            public.as_deref().unwrap()
+        ));
+        // An older version: the settings' room, if it chose one.
+        assert_eq!(
+            lobby_of(
+                &map(&[("code", "")]),
+                &map(&[("lobby_room", "public::xyz"), ("lobby_node", "n1")])
+            )
+            .as_deref(),
+            Some("room:xyz@n1")
+        );
+        // Nothing known.
+        assert_eq!(lobby_of(&map(&[("code", "")]), &none), None);
     }
 
     #[test]

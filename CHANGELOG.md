@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.8
+
+### Fixed
+- **Friends can be invited into a public lobby.** A public lobby of Kerosene Multi has no code, and the launcher knew its room only when the player had typed it in the Mods page, so an invite through MurCHAT (F10's "Invite through MurCHAT", "Play together") waited for a lobby forever. LinkoArts' Kerosene Multi 1.0.1-linkoarts.2 now says the public lobby's room and node in its status, and the launcher sends it to MurCHAT as `room:<id>@<node>` (the id without `public::`, which MurCHAT does not take); joining from an invite puts `public::` back and turns the public lobby on. Private lobbies (with a code) were not affected.
+
 ## 0.6.7
 
 ### Added
