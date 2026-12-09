@@ -15,6 +15,11 @@ path = "src/main.rs"
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+# A test launcher beside the player's own: its own folders, link scheme and MurCHAT channel,
+# no self-update (`cargo build --features testbuild`).
+testbuild = []
+
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"

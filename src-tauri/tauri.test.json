@@ -1,0 +1,25 @@
+{
+  "productName": "LinkoArts Launcher Test",
+  "identifier": "io.github.linkoovosh.linkoarts-launcher-test",
+  "build": { "beforeBuildCommand": "npm run build" },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "LinkoArts Launcher Test",
+        "width": 1360,
+        "height": 860,
+        "minWidth": 1024,
+        "minHeight": 680,
+        "decorations": false,
+        "transparent": true,
+        "center": true,
+        "backgroundColor": "#0c0b10"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https://github.com https://avatars.githubusercontent.com data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost",
+      "assetProtocol": { "enable": true, "scope": ["$LOCALDATA/LinkoArts-Launcher-Test/backgrounds/**", "$DATA/LinkoArts-Launcher-Test/backgrounds/**"] }
+    }
+  }
+}

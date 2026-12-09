@@ -156,14 +156,15 @@ pub(super) fn stop_program(pid: u32) {
 
 /// Whether a LinkoArts Launcher other than `me` runs, from tasklist's CSV output.
 pub(super) fn other_launcher_running(me: u32) -> Result<bool, String> {
+    // This program's own name: a test launcher (LinkoArts-Launcher-Test.exe) is not the player's
+    // launcher, and the other way round.
+    let image = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "LinkoArts-Launcher.exe".to_owned());
+    let filter = format!("IMAGENAME eq {image}");
     let mut command = Command::new("tasklist");
-    command.args([
-        "/FI",
-        "IMAGENAME eq LinkoArts-Launcher.exe",
-        "/FO",
-        "CSV",
-        "/NH",
-    ]);
+    command.args(["/FI", filter.as_str(), "/FO", "CSV", "/NH"]);
     hide_window(&mut command);
     let output = command.output().map_err(|_| {
         "could not check whether LinkoArts Launcher is running (tasklist failed), so Fix was not started"

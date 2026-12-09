@@ -1018,7 +1018,15 @@ pub(crate) fn deploy() -> Vec<String> {
     for id in &on {
         let Some(rec) = record(id) else { continue };
         for rel in rec.files {
-            wanted.insert(rel.clone(), files_dir(id).join(&rel));
+            // A test launcher takes a file of `mods\overrides` over the mod's own (LinkoArts'
+            // Kerosene Multi over its author's, say).
+            let over = root().join("overrides").join(&rel);
+            let from = if cfg!(feature = "testbuild") && over.is_file() {
+                over
+            } else {
+                files_dir(id).join(&rel)
+            };
+            wanted.insert(rel.clone(), from);
         }
     }
     for rel in previous

@@ -6,7 +6,11 @@
 //! build itself is described in `launcher/linko.rs`.
 
 /// The launcher's name, in the title bar and the updater.
+#[cfg(not(feature = "testbuild"))]
 pub const NAME: &str = "LinkoArts Launcher";
+/// A test launcher (`testbuild`) says so.
+#[cfg(feature = "testbuild")]
+pub const NAME: &str = "LinkoArts Launcher Test";
 /// Who makes it.
 pub const TEAM: &str = msg_str!("LinkoArts");
 /// The page the launcher belongs to: the build's repository.
@@ -33,7 +37,11 @@ pub const RELEASE_ASSET: &str = "LinkoArts-Launcher.AppImage";
 /// The folder under the system's data folder: the build, pictures and
 /// settings. Windows: `%LOCALAPPDATA%` / `%APPDATA%`. macOS: both are
 /// `~/Library/Application Support`, the app's own folder there.
+#[cfg(not(feature = "testbuild"))]
 pub const FOLDER: &str = "LinkoArts-Launcher";
+/// A test launcher keeps everything apart from the player's own launcher.
+#[cfg(feature = "testbuild")]
+pub const FOLDER: &str = "LinkoArts-Launcher-Test";
 /// Earlier names of this launcher, whose folders would be carried over. It has none.
 pub const LEGACY_FOLDERS: &[&str] = &[];
 

@@ -106,6 +106,7 @@ export default {
       ask: "Ask",
       always: "Always",
       never: "Never",
+      simulate: "Simulate a crash (test)",
       deleteMine: "Delete my reports",
       state: { sending: "Sending the report…", sent: "The last report was sent.", deleted: "Your reports are being deleted in MurCHAT.", failed: "The report was not sent: {why}" },
       question: "The game crashed. Send a report to the developer through MurCHAT?",

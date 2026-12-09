@@ -445,6 +445,8 @@ export interface MurchatView {
   report_ask: { seq: number; summary: string } | null
   /** sending, sent, deleted, failed:<why>, or empty. */
   report_state: string
+  /** A test launcher (built with `testbuild`): it can simulate a crash. */
+  test?: boolean
 }
 
 export interface ModsView {
@@ -592,7 +594,7 @@ export type Action =
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
   | {
       type: "murchat"
-      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete"
+      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash"
       on?: boolean
       ids?: string[]
     }

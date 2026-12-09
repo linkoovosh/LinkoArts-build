@@ -184,6 +184,15 @@ export function MurchatPanel({
               {t("mods.murchat.reports.deleteMine")}
             </Button>
           )}
+          {m.test && m.state === "on" && (
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => void act("simulate_crash")}
+            >
+              {t("mods.murchat.reports.simulate")}
+            </Button>
+          )}
           {m.report_state && (
             <span className="text-secondary text-fg-3">
               {m.report_state.startsWith("failed:")

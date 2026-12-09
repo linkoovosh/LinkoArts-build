@@ -803,6 +803,17 @@ fn victory_base() -> PathBuf {
     brand::local_base().join("VIctory")
 }
 
+/// Where the build's saves and F10 files go: a test launcher (`testbuild`) has its own, so the
+/// player's are never touched (the shader cache and NVIDIA's files stay shared: they are only
+/// read and filled, and a cold cache would take half an hour).
+fn data_base() -> PathBuf {
+    if cfg!(feature = "testbuild") {
+        brand::local_base().join("VIctory-LinkoTest")
+    } else {
+        victory_base()
+    }
+}
+
 /// The build's folder: the ZIP's contents.
 pub(crate) fn package_dir() -> PathBuf {
     repo_dir(REPO)
@@ -848,7 +859,7 @@ pub(crate) fn cache_dir(chosen: Option<PathBuf>) -> PathBuf {
 
 /// The saves, where the build's scripts keep them.
 pub(crate) fn data_dir() -> PathBuf {
-    victory_base().join(manifest().unwrap_or_else(|_| Manifest::builtin()).data)
+    data_base().join(manifest().unwrap_or_else(|_| Manifest::builtin()).data)
 }
 
 /// NVIDIA's folder (where `Скачать DLSS (один раз).cmd` and the launcher's own download put the files).
@@ -1476,6 +1487,21 @@ pub(crate) fn previous_tag() -> Option<String> {
 /// Downloads the newest release, or the one the player chose ([`wanted_tag`]), and puts it in
 /// place. An update keeps the build it replaces for one restore.
 pub(crate) fn install(job: &Arc<Mutex<Job>>, ctx: &Ctx, updating: bool) -> Result<(), String> {
+    // A test launcher installs the build of `test-build.zip` in its folder when there is one (a
+    // build not released yet), the same way as a downloaded release.
+    if cfg!(feature = "testbuild") {
+        let local = workspace().join("test-build.zip");
+        if local.is_file() {
+            let tag = std::fs::read_to_string(workspace().join("test-build-tag.txt"))
+                .map(|t| t.trim().to_owned())
+                .unwrap_or_else(|_| "v0.39-test".to_owned());
+            job.lock().unwrap().log.push(format!(
+                "test launcher: installing {} as {tag}",
+                local.display()
+            ));
+            return place(job, ctx, &local, &tag, updating);
+        }
+    }
     stage(job, ctx, msg_str!("Downloading LinkoArts build"));
     let release = latest_within(INSTALL_AGE)?;
     job.lock().unwrap().log.push(format!(

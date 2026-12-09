@@ -103,6 +103,10 @@ impl Updater {
     }
 
     pub fn check(&mut self, ctx: &Ctx) {
+        // A test launcher never replaces itself with a release.
+        if cfg!(feature = "testbuild") {
+            return;
+        }
         self.restart_requested = false;
         self.restart_error = None;
         self.start(ctx, State::Checking, check_release);

@@ -21,8 +21,15 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+#[cfg(not(feature = "testbuild"))]
 const PIPE: &str = r"\\.\pipe\murchat-rpc";
+#[cfg(not(feature = "testbuild"))]
 const SCHEME: &str = "linkoarts";
+// A test launcher talks to a test MurCHAT (its own channel) and has its own links.
+#[cfg(feature = "testbuild")]
+const PIPE: &str = r"\\.\pipe\murchat-rpc-test";
+#[cfg(feature = "testbuild")]
+const SCHEME: &str = "linkoarts-test";
 const GAME: &str = "LinkoArts build";
 
 /// One friend, as MurCHAT says and as the party has them.
@@ -387,7 +394,7 @@ fn send(link: &mut Link, cmd: &str, args: Value) {
 fn hello(link: &mut Link) {
     let mut args = json!({
         "app": "linkoarts",
-        "name": "LinkoArts Launcher",
+        "name": crate::brand::NAME,
         "version": env!("CARGO_PKG_VERSION"),
         "scopes": ["identity", "friends", "presence", "invites", "reports"],
         "scheme": SCHEME,
@@ -582,17 +589,12 @@ fn register_scheme() {
     }
     let base = format!(r"HKCU\Software\Classes\{SCHEME}");
     let command = format!("\"{exe}\" \"%1\"");
+    let command_key = format!(r"{base}\shell\open\command");
+    let label = format!("URL:{}", crate::brand::NAME);
     let steps: [Vec<&str>; 3] = [
-        vec!["add", &base, "/ve", "/d", "URL:LinkoArts Launcher", "/f"],
+        vec!["add", &base, "/ve", "/d", &label, "/f"],
         vec!["add", &base, "/v", "URL Protocol", "/d", "", "/f"],
-        vec![
-            "add",
-            r"HKCU\Software\Classes\linkoarts\shell\open\command",
-            "/ve",
-            "/d",
-            &command,
-            "/f",
-        ],
+        vec!["add", &command_key, "/ve", "/d", &command, "/f"],
     ];
     let mut all = true;
     for args in steps {
@@ -1123,6 +1125,7 @@ pub(crate) fn view() -> Value {
             "friends": friends,
             "join": l.join.as_ref().map(|(n, who, lobby)| json!({ "seq": n, "from": who, "lobby": lobby })),
             "reports": l.reports,
+            "test": cfg!(feature = "testbuild"),
             "report_ask": l.report.as_ref().and(l.report_ask.as_ref()).map(|(n, summary)| json!({ "seq": n, "summary": summary })),
             "report_state": l.report_state,
         })
@@ -1160,6 +1163,25 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                 l.report_ask = None;
             }
             "reports_ask" => l.reports = "ask".into(),
+            // A test launcher: a report made as after a real crash, to see it reach MurCHAT.
+            "simulate_crash" if cfg!(feature = "testbuild") => {
+                let tail: Vec<String> = [
+                    "LinkoArts Launcher Test: a crash simulated for a check of the reports.",
+                    "ERROR larp_gpu: device removed (DXGI_ERROR_DEVICE_REMOVED 0x887A0005)",
+                    "The game stopped: device_removed (exit code 0x887a0005).",
+                ]
+                .map(String::from)
+                .to_vec();
+                // (On a thread of its own: `crash` takes the lock this holds.)
+                std::thread::spawn(move || {
+                    crash(
+                        "device_removed",
+                        Some("0x887a0005"),
+                        Some("тест: сымитированный вылет"),
+                        &tail,
+                    )
+                });
+            }
             // Every report this player sent, deleted in MurCHAT.
             "reports_delete" => {
                 if l.state == "on" {
