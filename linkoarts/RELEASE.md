@@ -1,5 +1,26 @@
 **English** · [Русский ниже](#русский)
 
+> **0.38 updates the base to larp main after v1.3.0** (10 changes since 0.37), with LinkoArts' own changes on top.
+> A test build: **not started by us before the release, speed not measured.** If it runs worse for you, LinkoArts
+> Launcher's Changes tab goes back to 0.37.
+
+### New in 0.38
+
+- **The first start compiles less twice over:** pipeline workers no longer compile the same new shader at once
+  (larp #4434; larp's A/B on NVIDIA with a cold driver cache: 14 % less CPU time for the whole world load).
+- **DLSS frame generation is given up, not retried, when the NVIDIA driver refuses it** (larp #4418), and two frame
+  generation fixes from v1.3.0 are on main now (larp #4420).
+- **A warning in the log when a stream budget set at launch is too small** for the world to stream in (larp #4320).
+- **Ray-traced reflections:** a negative ray start is clamped before it is used (larp #3586).
+- **Buffer formats the card cannot use are checked** before a view is made (larp #4179).
+- **Two shader optimisation passes** (larp #3758, #3883).
+- **Shaders are translated once more at the first start:** the shader translator changed, so the cache of 0.37
+  does not match. The first start is long again, as after every such update; later starts are quick. The driver's own
+  cache keeps what it can.
+- **Not checked yet:** all of it in a real game on our PC, speed.
+
+### Earlier, in 0.37
+
 > **0.37 updates the base to larp v1.3.0 and larp main after it** (27 changes since 0.36), with LinkoArts' own changes
 > on top. A test build: **not started by us before the release, speed not measured.** If it runs worse for you,
 > LinkoArts Launcher's Changes tab goes back to 0.36.
@@ -141,6 +162,29 @@
 ---
 
 ## Русский
+
+> **0.38 — основа обновлена до larp main после v1.3.0** (10 правок после 0.37), правки LinkoArts сверху.
+> Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
+> «Изменения» LinkoArts Launcher можно вернуться на 0.37.
+
+### Что нового в 0.38
+
+- **Первый запуск компилирует меньше лишнего:** потоки сборки конвейеров больше не компилируют один и тот же новый
+  шейдер одновременно (larp #4434; замер larp на NVIDIA с пустым кэшем драйвера: на 14 % меньше работы процессора
+  за всю загрузку мира).
+- **Генерация кадров DLSS отключается, а не пробуется снова, если драйвер NVIDIA её не даёт** (larp #4418), и две
+  правки генерации кадров из v1.3.0 теперь и в main (larp #4420).
+- **Предупреждение в журнале, если заданный при запуске бюджет подгрузки слишком мал** и мир не успевает
+  подгружаться (larp #4320).
+- **Отражения с трассировкой:** отрицательное начало луча теперь обрезается до использования (larp #3586).
+- **Проверяются форматы буферов**, которые видеокарта не умеет, до создания вида (larp #4179).
+- **Два прохода оптимизации шейдеров** (larp #3758, #3883).
+- **При первом запуске шейдеры один раз переводятся заново:** переводчик шейдеров изменился, кэш от 0.37 не подходит.
+  Первый запуск снова долгий, как после каждого такого обновления, следующие быстрые. Собственный кэш драйвера
+  сохраняет что может.
+- **Ещё не проверено:** всё это в настоящей игре на нашем ПК, скорость.
+
+### Раньше, в 0.37
 
 > **0.37 — основа обновлена до larp v1.3.0 и larp main после него** (27 правок после 0.36), правки LinkoArts сверху.
 > Тестовая сборка: **до выпуска у нас не запускалась, скорость не измерена.** Если у вас стало хуже, во вкладке
