@@ -428,6 +428,10 @@ export interface MurchatFriend {
   invite: string | null
   /** Their picture (a 64x64 data URL from MurCHAT), once it came. */
   avatar?: string | null
+  /** Not a friend: from this shared MurCHAT server, playing now. */
+  via?: string
+  /** Asking to join their lobby: asking, granted, denied, expired, failed:<why>. */
+  join?: string | null
 }
 
 /** MurCHAT on this PC, through its local channel. */
@@ -439,6 +443,10 @@ export interface MurchatView {
   error: string
   me: { name: string; tag: string; handle: string; avatar?: string | null } | null
   friends: MurchatFriend[]
+  /** People from shared MurCHAT servers playing now with an open lobby (not friends). */
+  players?: MurchatFriend[]
+  /** Who last asked to join this player's lobby, and whether the launcher let them in. */
+  asked_in?: { from: string; let_in: boolean } | null
   /** The last invite the player took in MurCHAT: the window starts the game for it. */
   join: { seq: number; from: string; lobby: string; state: string } | null
   /** Crash reports to the developer: ask (nothing goes until the player says), always, never. */
@@ -599,7 +607,7 @@ export type Action =
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
   | {
       type: "murchat"
-      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online" | "online_prepare"
+      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online" | "online_prepare" | "join_friend"
       on?: boolean
       ids?: string[]
     }

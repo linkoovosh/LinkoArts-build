@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, MessageCircle, Play, UserPlus } from "lucide-react";
+import { Check, LogIn, MessageCircle, Play, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Group, Row } from "@/components/ui/group";
@@ -67,7 +67,9 @@ export function MurchatPanel({
   return (
     <Wrap>
       <Row
-        label={bare ? t("mods.murchat.stateLabel", { state: stateText }) : stateText}
+        label={
+          bare ? t("mods.murchat.stateLabel", { state: stateText }) : stateText
+        }
         hint={
           m.me ? (
             <span className="mt-1 flex items-center gap-2">
@@ -140,9 +142,44 @@ export function MurchatPanel({
                       ticked={chosen.includes(f.id)}
                       onTick={() => toggle(f.id)}
                       disabled={!multiReady}
+                      onJoin={
+                        multiReady
+                          ? () => void act("join_friend", { ids: [f.id] })
+                          : undefined
+                      }
                     />
                   ))}
                 </ul>
+              )}
+              {(m.players?.length ?? 0) > 0 && (
+                <>
+                  <p className="mt-4 mb-2 text-secondary font-medium text-fg-2">
+                    {t("mods.murchat.fromServers")}
+                  </p>
+                  <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+                    {m.players!.map((f) => (
+                      <FriendRow
+                        key={f.id}
+                        friend={f}
+                        ticked={chosen.includes(f.id)}
+                        onTick={() => toggle(f.id)}
+                        disabled={!multiReady}
+                        onJoin={
+                          multiReady
+                            ? () => void act("join_friend", { ids: [f.id] })
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </ul>
+                </>
+              )}
+              {m.asked_in && (
+                <p className="mt-2 text-secondary text-fg-3">
+                  {m.asked_in.let_in
+                    ? t("mods.murchat.askedIn", { from: m.asked_in.from })
+                    : t("mods.murchat.askedInNo", { from: m.asked_in.from })}
+                </p>
               )}
               {multiReady && m.friends.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -283,11 +320,14 @@ function FriendRow({
   ticked,
   onTick,
   disabled,
+  onJoin,
 }: {
   friend: MurchatFriend;
   ticked: boolean;
   onTick: () => void;
   disabled: boolean;
+  /** Ask to join their open lobby. */
+  onJoin?: () => void;
 }) {
   const t = useT();
   const dot = f.playing
@@ -297,21 +337,30 @@ function FriendRow({
       : f.status === "offline"
         ? "bg-fg-4"
         : "bg-warn";
-  const status = f.playing
-    ? t("mods.murchat.status.playing")
-    : (t(`mods.murchat.status.${f.status}` as never) as string) || f.status;
+  const status = f.via
+    ? t("mods.murchat.via", { server: f.via })
+    : f.playing
+      ? t("mods.murchat.status.playing")
+      : (t(`mods.murchat.status.${f.status}` as never) as string) || f.status;
   const invite = f.invite
     ? (t(`mods.murchat.invite.${f.invite.split(":")[0]}` as never) as string) ||
       f.invite
     : null;
+  const joinKey = f.join ? f.join.replace(":", "_") : null;
+  const joinText = joinKey
+    ? (t(`mods.murchat.joinState.${joinKey}` as never) as string) ||
+      (t("mods.murchat.joinState.failed", { why: f.join!.slice(7) }) as string)
+    : null;
+  const canJoin =
+    onJoin && f.joinable && (f.playing || f.via) && f.join !== "asking";
   return (
-    <li>
+    <li className="flex items-center">
       <button
         type="button"
         disabled={disabled}
         onClick={onTick}
         className={cn(
-          "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-fill-1 disabled:opacity-60",
+          "flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-fill-1 disabled:opacity-60",
           ticked && "bg-fill-2",
         )}
       >
@@ -328,9 +377,14 @@ function FriendRow({
           {f.name}
         </span>
         <span className="shrink-0 text-secondary text-fg-3">
-          {invite ?? status}
+          {joinText ?? invite ?? status}
         </span>
       </button>
+      {canJoin && (
+        <Button size="sm" className="mx-2 shrink-0" onClick={onJoin}>
+          <LogIn className="size-3.5" /> {t("mods.murchat.joinFriend")}
+        </Button>
+      )}
     </li>
   );
 }

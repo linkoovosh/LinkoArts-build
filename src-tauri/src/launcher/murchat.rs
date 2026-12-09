@@ -45,6 +45,8 @@ struct Friend {
     joinable: bool,
     /// Changes when the friend changes their picture (`None`: none).
     avatar_hash: Option<String>,
+    /// Not a friend: someone from a MurCHAT server both are on, playing now (the server's name).
+    via: String,
 }
 
 /// An invite taken in MurCHAT, as it goes: `ask` (the window asks the player), `installing`
@@ -102,6 +104,13 @@ struct Link {
     avatar_asked: BTreeMap<String, String>,
     /// F10 asked for MurCHAT's own invite picker; it opens once the lobby is known.
     pick: bool,
+    /// People from shared MurCHAT servers playing LinkoArts now with an open lobby (`players`).
+    players: Vec<Friend>,
+    /// Asking to join someone's lobby, by them: `asking`, `granted`, `denied`, `expired`,
+    /// `failed:<why>` (`not_joinable`, `not_allowed`, `rate_limited`, ...).
+    joins: BTreeMap<String, String>,
+    /// Who asked to join this player's lobby last, and the answer (`let in` / `no lobby`).
+    asked_in: Option<(String, bool)>,
 }
 
 static LINK: Mutex<Option<Link>> = Mutex::new(None);
@@ -501,7 +510,59 @@ fn friend_of(v: &Value) -> Option<Friend> {
         joinable: v["joinable"].as_bool().unwrap_or(false)
             || activity["joinable"].as_bool().unwrap_or(false),
         avatar_hash: v["avatarHash"].as_str().map(str::to_owned),
+        via: v["viaServer"].as_str().unwrap_or_default().to_owned(),
     })
+}
+
+/// Someone this player may ask to join or invite: a friend or a player from a shared server.
+fn known(link: &Link, id: &str) -> bool {
+    link.friends.iter().chain(&link.players).any(|f| f.id == id)
+}
+
+/// Asks to join `id`'s lobby (their launcher answers with it, when it is open).
+fn ask_join(link: &mut Link, id: &str) {
+    if !known(link, id) || link.joins.get(id).is_some_and(|s| s == "asking") {
+        return;
+    }
+    link.joins.insert(id.to_owned(), "asking".into());
+    send(
+        link,
+        &format!("join.request:{id}"),
+        json!({ "toUserId": id }),
+    );
+}
+
+/// Someone asked to join this player's lobby: let in when the game has an open lobby (the
+/// player opened it to friends by switching online on; MurCHAT checked who may ask), else no.
+fn answer_join(link: &mut Link, data: &Value) {
+    let Some(request) = data["requestId"].as_str().map(str::to_owned) else {
+        return;
+    };
+    let who = data["fromName"].as_str().unwrap_or_default().to_owned();
+    let game = if dry() {
+        None
+    } else {
+        super::mods::multi_lobby()
+    };
+    match game.as_ref().and_then(|g| g.lobby.clone().map(|l| (l, g))) {
+        Some((lobby, g)) => {
+            let label = format!("Лобби {}/{}", g.players, g.max);
+            send(
+                link,
+                "join.respond",
+                json!({ "requestId": request, "lobby": lobby, "lobbyLabel": label }),
+            );
+            link.asked_in = Some((who, true));
+        }
+        None => {
+            send(
+                link,
+                "join.respond",
+                json!({ "requestId": request, "deny": true }),
+            );
+            link.asked_in = Some((who, false));
+        }
+    }
 }
 
 /// Asks MurCHAT for the pictures of friends whose picture is not kept or changed.
@@ -509,6 +570,7 @@ fn ask_avatars(link: &mut Link) {
     let wanted: Vec<(String, String)> = link
         .friends
         .iter()
+        .chain(&link.players)
         .filter_map(|f| f.avatar_hash.clone().map(|h| (f.id.clone(), h)))
         .filter(|(id, h)| {
             link.avatars.get(id).is_none_or(|(kept, _)| kept != h)
@@ -576,6 +638,32 @@ fn take_line(link: &mut Link, line: &str) {
                     }
                 }
                 ask_avatars(link);
+            }
+            // Someone from a shared server came, left, or opened or closed a lobby.
+            "players.changed" => {
+                if !link.asked.values().any(|c| c == "players") {
+                    send(link, "players", json!({}));
+                }
+            }
+            // Someone asks to join this player's lobby.
+            "join.requested" => answer_join(link, data),
+            // This player asked to join: the host's launcher let in (no second question, the
+            // player asked), said no, or did not answer.
+            "join.granted" | "join.denied" | "join.expired" => {
+                let host = data["fromUserId"].as_str().unwrap_or_default().to_owned();
+                let state = match evt {
+                    "join.granted" => "granted",
+                    "join.denied" => "denied",
+                    _ => "expired",
+                };
+                if !host.is_empty() {
+                    link.joins.insert(host, state.to_owned());
+                }
+                if evt == "join.granted" {
+                    let lobby = data["lobby"].as_str().unwrap_or_default().to_owned();
+                    let who = data["fromName"].as_str().unwrap_or_default().to_owned();
+                    join(link, &lobby, &who, false, None);
+                }
             }
             // A friend invited this player: the launcher asks.
             "invite.received" => {
@@ -664,6 +752,9 @@ fn take_line(link: &mut Link, line: &str) {
             link.invites
                 .insert(to.to_owned(), format!("failed:{error}"));
         }
+        if let Some(to) = cmd.strip_prefix("join.request:") {
+            link.joins.insert(to.to_owned(), format!("failed:{error}"));
+        }
         link.error = format!("{cmd}: {error}");
         return;
     }
@@ -693,6 +784,18 @@ fn take_line(link: &mut Link, line: &str) {
             link.error.clear();
             send(link, "identity", json!({}));
             send(link, "friends", json!({}));
+            send(link, "players", json!({}));
+        }
+        "players" => {
+            link.players = data["players"]
+                .as_array()
+                .or_else(|| data.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(friend_of)
+                .filter(|p| !link.friends.iter().any(|f| f.id == p.id))
+                .collect();
+            ask_avatars(link);
         }
         "identity" => {
             link.me = Some(data.clone());
@@ -1149,7 +1252,11 @@ fn tick(link: &mut Link) -> bool {
                     link.pick = true;
                     changed = true;
                 }
-                if k.trim() == "invite" && link.friends.iter().any(|f| f.id == v.trim()) {
+                if k.trim() == "join" {
+                    ask_join(link, v.trim());
+                    changed = true;
+                }
+                if k.trim() == "invite" && known(link, v.trim()) {
                     link.invites.insert(v.trim().to_owned(), "pending".into());
                     changed = true;
                 }
@@ -1256,16 +1363,26 @@ fn f10_text(link: &Link, lobby: Option<&str>) -> String {
     out.push_str(&format!("me = {me}\r\nlobby = {}\r\n", lobby.unwrap_or("")));
     let mut friends: Vec<&Friend> = link.friends.iter().collect();
     friends.sort_by_key(|f| (f.status == "offline", !f.playing, f.name.to_lowercase()));
-    for f in friends.into_iter().take(40) {
-        let name = f.name.replace(['\r', '\n', '='], " ");
+    // Friends first, then people from shared servers playing now (`via` = the server).
+    let mut players: Vec<&Friend> = link.players.iter().collect();
+    players.sort_by_key(|f| f.name.to_lowercase());
+    for f in friends
+        .into_iter()
+        .take(40)
+        .chain(players.into_iter().take(20))
+    {
+        let clean = |s: &str| s.replace(['\r', '\n', '='], " ");
         out.push_str(&format!(
-            "[friend]\r\nid = {}\r\nname = {}\r\nhandle = {}\r\nstatus = {}\r\nplaying = {}\r\ninvite = {}\r\n",
+            "[friend]\r\nid = {}\r\nname = {}\r\nhandle = {}\r\nstatus = {}\r\nplaying = {}\r\njoinable = {}\r\nvia = {}\r\ninvite = {}\r\njoin = {}\r\n",
             f.id,
-            name,
+            clean(&f.name),
             f.handle.replace(['\r', '\n', '='], ""),
             f.status,
             u8::from(f.playing),
-            link.invites.get(&f.id).map(String::as_str).unwrap_or("")
+            u8::from(f.joinable),
+            clean(&f.via),
+            link.invites.get(&f.id).map(String::as_str).unwrap_or(""),
+            link.joins.get(&f.id).map(String::as_str).unwrap_or("")
         ));
     }
     out
@@ -1372,26 +1489,26 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
 /// What the Mods page shows: the link, the player, the friends and the party.
 pub(crate) fn view() -> Value {
     with(|l| {
-        let friends: Vec<Value> = l
-            .friends
-            .iter()
-            .map(|f| {
-                json!({
-                    "id": f.id,
-                    "name": f.name,
-                    "handle": f.handle,
-                    "status": f.status,
-                    "playing": f.playing,
-                    "joinable": f.joinable,
-                    "invite": l.invites.get(&f.id),
-                    "avatar": l
-                        .avatars
-                        .get(&f.id)
-                        .filter(|(hash, _)| f.avatar_hash.as_deref() == Some(hash.as_str()))
-                        .map(|(_, picture)| picture),
-                })
+        let row = |f: &Friend| {
+            json!({
+            "id": f.id,
+                "name": f.name,
+                "handle": f.handle,
+                "status": f.status,
+                "playing": f.playing,
+                "joinable": f.joinable,
+                "invite": l.invites.get(&f.id),
+                "avatar": l
+                    .avatars
+                    .get(&f.id)
+                    .filter(|(hash, _)| f.avatar_hash.as_deref() == Some(hash.as_str()))
+                    .map(|(_, picture)| picture),
+                "via": f.via,
+                "join": l.joins.get(&f.id),
             })
-            .collect();
+        };
+        let friends: Vec<Value> = l.friends.iter().map(row).collect();
+        let players: Vec<Value> = l.players.iter().map(row).collect();
         json!({
             "state": l.state,
             "wanted": l.wanted,
@@ -1404,6 +1521,8 @@ pub(crate) fn view() -> Value {
                 "avatar": kept_avatar(&m["avatar"]),
             })),
             "friends": friends,
+            "players": players,
+            "asked_in": l.asked_in.as_ref().map(|(who, yes)| json!({ "from": who, "let_in": yes })),
             "join": l.join.as_ref().map(|j| json!({ "seq": j.seq, "from": j.from, "lobby": j.lobby, "state": j.state })),
             "reports": l.reports,
             "test": cfg!(feature = "testbuild"),
@@ -1449,6 +1568,12 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                 }
             }
             "clear_party" => l.invites.clear(),
+            // Asks to join a friend's (or a server player's) open lobby.
+            "join_friend" => {
+                for id in ids {
+                    ask_join(l, id);
+                }
+            }
             "join_no" => {
                 let id = l.join.as_mut().and_then(|j| {
                     j.state = "declined".into();
@@ -1629,8 +1754,8 @@ mod tests {
         l.out.clear();
         take_line(&mut l, r#"{"id":1,"ok":true,"data":{}}"#);
         assert_eq!(l.state, "on");
-        // identity and friends were asked for.
-        assert_eq!(l.out.len(), 2);
+        // identity, friends and players from shared servers were asked for.
+        assert_eq!(l.out.len(), 3);
         take_line(
             &mut l,
             r#"{"id":3,"ok":true,"data":[{"userId":"7","username":"Кира","handle":"Kira","status":"online","activity":{"name":"LinkoArts build","joinable":true}}]}"#,
@@ -1706,6 +1831,88 @@ mod tests {
         let zed = text.find("name = Zed").unwrap();
         assert!(ann < zed);
         assert!(text.contains("invite = sent\r\n"));
+    }
+
+    #[test]
+    fn asks_to_join_a_friend_or_a_server_player_and_goes_on_when_let_in() {
+        DRY.store(true, std::sync::atomic::Ordering::Relaxed);
+        let mut l = Link {
+            state: "on",
+            ..Link::default()
+        };
+        take_line(
+            &mut l,
+            r#"{"evt":"friends.update","data":[{"userId":"7","username":"Kira","status":"online","activity":{"name":"LinkoArts build","joinable":true}}]}"#,
+        );
+        // People from shared servers: friends among them are not listed twice.
+        send(&mut l, "players", json!({}));
+        let id = l.next_id;
+        take_line(
+            &mut l,
+            &format!(
+                r#"{{"id":{id},"ok":true,"data":{{"players":[{{"userId":"7","username":"Kira"}},{{"userId":"9","username":"Bob","viaServer":"Cats","joinable":true,"status":"online"}}]}}}}"#
+            ),
+        );
+        assert_eq!(l.players.len(), 1);
+        assert_eq!(l.players[0].via, "Cats");
+        // Nobody unknown is asked for.
+        l.out.clear();
+        ask_join(&mut l, "42");
+        assert!(l.out.is_empty());
+        // Asking: once, until it is answered.
+        ask_join(&mut l, "9");
+        ask_join(&mut l, "9");
+        assert_eq!(l.out.len(), 1);
+        assert!(
+            l.out[0].contains(r#""cmd":"join.request""#) && l.out[0].contains(r#""toUserId":"9""#)
+        );
+        assert_eq!(l.joins.get("9").map(String::as_str), Some("asking"));
+        // MurCHAT refuses at once when there is no open lobby.
+        ask_join(&mut l, "7");
+        let id = l.next_id;
+        take_line(
+            &mut l,
+            &format!(r#"{{"id":{id},"ok":false,"error":"not_joinable"}}"#),
+        );
+        assert_eq!(
+            l.joins.get("7").map(String::as_str),
+            Some("failed:not_joinable")
+        );
+        // Let in: the lobby goes on with no second question.
+        take_line(
+            &mut l,
+            r#"{"evt":"join.granted","data":{"requestId":"r1","fromUserId":"9","fromName":"Bob","lobby":"code:QWE123"}}"#,
+        );
+        assert_eq!(l.joins.get("9").map(String::as_str), Some("granted"));
+        let j = l.join.as_ref().unwrap();
+        assert_eq!(
+            (j.state.as_str(), j.lobby.as_str(), j.from.as_str()),
+            ("auto", "code:QWE123", "Bob")
+        );
+        take_line(
+            &mut l,
+            r#"{"evt":"join.denied","data":{"requestId":"r2","fromUserId":"7","fromName":"Kira"}}"#,
+        );
+        assert_eq!(l.joins.get("7").map(String::as_str), Some("denied"));
+        // F10 sees both, with what became of the asking.
+        let text = f10_text(&l, None);
+        assert!(text.contains("via = Cats\r\n") && text.contains("join = granted\r\n"));
+        assert!(text.contains("joinable = 1\r\n"));
+        // Someone asks to join this player, who has no lobby now: no.
+        l.out.clear();
+        take_line(
+            &mut l,
+            r#"{"evt":"join.requested","data":{"requestId":"r9","fromUserId":"9","fromName":"Bob","viaServer":"Cats"}}"#,
+        );
+        assert!(
+            l.out[0].contains(r#""cmd":"join.respond""#) && l.out[0].contains(r#""deny":true"#)
+        );
+        assert_eq!(l.asked_in, Some(("Bob".to_owned(), false)));
+        // players.changed asks again, once while an answer is awaited.
+        l.out.clear();
+        take_line(&mut l, r#"{"evt":"players.changed","data":{}}"#);
+        take_line(&mut l, r#"{"evt":"players.changed","data":{}}"#);
+        assert_eq!(l.out.len(), 1);
     }
 
     /// Talks to a stand-in MurCHAT (PowerShell's named pipe server, the agreed protocol) on a
