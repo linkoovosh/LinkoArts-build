@@ -43,6 +43,8 @@ struct Friend {
     /// Playing LinkoArts build now.
     playing: bool,
     joinable: bool,
+    /// Changes when the friend changes their picture (`None`: none).
+    avatar_hash: Option<String>,
 }
 
 #[derive(Default)]
@@ -80,6 +82,11 @@ struct Link {
     report_ask: Option<(u64, String)>,
     /// How the last report went: `sending`, `sent`, `failed:<why>`.
     report_state: String,
+    /// Pictures as MurCHAT gives them (64x64 data URLs), by user, with the hash they are of; kept
+    /// in memory only.
+    avatars: BTreeMap<String, (String, String)>,
+    /// Pictures asked for and not come yet, by user.
+    avatar_asked: BTreeMap<String, String>,
 }
 
 static LINK: Mutex<Option<Link>> = Mutex::new(None);
@@ -378,7 +385,31 @@ fn friend_of(v: &Value) -> Option<Friend> {
         playing,
         joinable: v["joinable"].as_bool().unwrap_or(false)
             || activity["joinable"].as_bool().unwrap_or(false),
+        avatar_hash: v["avatarHash"].as_str().map(str::to_owned),
     })
+}
+
+/// Asks MurCHAT for the pictures of friends whose picture is not kept or changed.
+fn ask_avatars(link: &mut Link) {
+    let wanted: Vec<(String, String)> = link
+        .friends
+        .iter()
+        .filter_map(|f| f.avatar_hash.clone().map(|h| (f.id.clone(), h)))
+        .filter(|(id, h)| {
+            link.avatars.get(id).is_none_or(|(kept, _)| kept != h)
+                && link.avatar_asked.get(id) != Some(h)
+        })
+        .collect();
+    for (id, hash) in wanted {
+        link.avatar_asked.insert(id.clone(), hash);
+        send(link, &format!("avatar.get:{id}"), json!({ "userId": id }));
+    }
+}
+
+/// A picture MurCHAT gave: a data URL of an image, nothing else.
+fn kept_avatar(v: &Value) -> Option<String> {
+    let url = v.as_str()?;
+    (url.starts_with("data:image/") && url.len() <= 64 * 1024).then(|| url.to_owned())
 }
 
 fn send(link: &mut Link, cmd: &str, args: Value) {
@@ -429,6 +460,7 @@ fn take_line(link: &mut Link, line: &str) {
                         None => link.friends.push(one),
                     }
                 }
+                ask_avatars(link);
             }
             "invite.accepted" => {
                 let lobby = data["lobby"].as_str().unwrap_or_default();
@@ -497,6 +529,9 @@ fn take_line(link: &mut Link, line: &str) {
         if cmd == "report.send" {
             link.report_state = format!("failed:{error}");
         }
+        if let Some(id) = cmd.strip_prefix("avatar.get:") {
+            link.avatar_asked.remove(id);
+        }
         // An invite that did not go: that friend's row says so.
         if let Some(to) = cmd.strip_prefix("invite.send:") {
             link.invites
@@ -534,6 +569,22 @@ fn take_line(link: &mut Link, line: &str) {
                 .cloned()
                 .unwrap_or_default();
             link.friends = list.iter().filter_map(friend_of).collect();
+            ask_avatars(link);
+        }
+        c if c.starts_with("avatar.get:") => {
+            let id = data["userId"]
+                .as_str()
+                .unwrap_or(&c["avatar.get:".len()..])
+                .to_owned();
+            link.avatar_asked.remove(&id);
+            match (kept_avatar(&data["avatar"]), data["avatarHash"].as_str()) {
+                (Some(picture), Some(hash)) => {
+                    link.avatars.insert(id, (hash.to_owned(), picture));
+                }
+                _ => {
+                    link.avatars.remove(&id);
+                }
+            }
         }
         _ => {}
     }
@@ -1109,6 +1160,11 @@ pub(crate) fn view() -> Value {
                     "playing": f.playing,
                     "joinable": f.joinable,
                     "invite": l.invites.get(&f.id),
+                    "avatar": l
+                        .avatars
+                        .get(&f.id)
+                        .filter(|(hash, _)| f.avatar_hash.as_deref() == Some(hash.as_str()))
+                        .map(|(_, picture)| picture),
                 })
             })
             .collect();
@@ -1121,6 +1177,7 @@ pub(crate) fn view() -> Value {
                 "name": m["username"],
                 "tag": m["discriminator"],
                 "handle": m["handle"],
+                "avatar": kept_avatar(&m["avatar"]),
             })),
             "friends": friends,
             "join": l.join.as_ref().map(|(n, who, lobby)| json!({ "seq": n, "from": who, "lobby": lobby })),
@@ -1216,6 +1273,42 @@ mod tests {
     fn report_times_are_iso() {
         assert_eq!(iso_time(0), "1970-01-01T00:00:00Z");
         assert_eq!(iso_time(1_796_861_465), "2026-12-10T00:11:05Z");
+    }
+
+    #[test]
+    fn friends_pictures_are_asked_once_and_kept_by_hash() {
+        let mut l = Link {
+            state: "on",
+            ..Link::default()
+        };
+        take_line(
+            &mut l,
+            r#"{"evt":"friends.update","data":[{"userId":"7","username":"Kira","avatarHash":"ab12cd34"},{"userId":"8","username":"Bob","avatarHash":null}]}"#,
+        );
+        // Only the friend with a picture is asked, once.
+        let asks: Vec<&String> = l.out.iter().filter(|o| o.contains("avatar.get")).collect();
+        assert_eq!(asks.len(), 1);
+        assert!(asks[0].contains(r#""cmd":"avatar.get""#) && asks[0].contains(r#""userId":"7""#));
+        let id = l.next_id;
+        take_line(
+            &mut l,
+            &format!(
+                r#"{{"id":{id},"ok":true,"data":{{"userId":"7","avatar":"data:image/webp;base64,AAAA","avatarHash":"ab12cd34"}}}}"#
+            ),
+        );
+        assert_eq!(
+            l.avatars.get("7").map(|(h, _)| h.as_str()),
+            Some("ab12cd34")
+        );
+        // The same hash again: not asked again.
+        l.out.clear();
+        take_line(
+            &mut l,
+            r#"{"evt":"friends.update","data":[{"userId":"7","username":"Kira","avatarHash":"ab12cd34"}]}"#,
+        );
+        assert!(!l.out.iter().any(|o| o.contains("avatar.get")));
+        // Not a picture: not kept.
+        assert_eq!(kept_avatar(&json!("javascript:alert(1)")), None);
     }
 
     #[test]

@@ -9,6 +9,8 @@ import { isLocale, systemLocale } from "@/i18n/locales"
 import type { Action, CleanupPart, CleanupView, Graphics, LinkoMode, LogView, MacRunner, ModsView, ModView, Project, ResponsibilityId, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 const REPO = "linkoovosh/LinkoArts-build"
+// A picture for the preview's MurCHAT people (a violet paw, as MurCHAT's).
+const PAW = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="%23140f24"/><g fill="%23a77dff"><ellipse cx="23" cy="17" rx="6" ry="8"/><ellipse cx="41" cy="17" rx="6" ry="8"/><ellipse cx="12" cy="31" rx="5" ry="7"/><ellipse cx="52" cy="31" rx="5" ry="7"/><path d="M32 29c-6 0-9 5-13 10-3 4-7 6-7 12 0 6 5 8 10 7 4-1 6-2 10-2s6 1 10 2c5 1 10-1 10-7 0-6-4-8-7-12-4-5-7-10-13-10z"/></g></svg>'.replace(/%23/g, "#"))
 
 /** The build's texts, as the launcher sends them in each language (src-tauri/locales/ru/launcher.json). */
 const TEXTS: Record<string, { summary: string; highlights: string[]; blockers: string[] }> = {
@@ -88,10 +90,10 @@ const state = {
     wanted: params.has("murchat"),
     use_nick: true,
     error: "",
-    me: params.has("murchat") ? { name: "Linko", tag: "0001", handle: "Linko" } : null,
+    me: params.has("murchat") ? { name: "Linko", tag: "0001", handle: "Linko", avatar: PAW } : null,
     friends: params.has("murchat")
       ? [
-          { id: "2", name: "M1lkTooth", handle: "M1lkTooth", status: "online", playing: true, joinable: true, invite: "joining" },
+          { id: "2", name: "M1lkTooth", handle: "M1lkTooth", status: "online", playing: true, joinable: true, invite: "joining", avatar: PAW },
           { id: "3", name: "Кира", handle: "Kira", status: "online", playing: false, joinable: false, invite: "sent" },
           { id: "4", name: "Ёжик 99", handle: "Yozhik_99", status: "idle", playing: false, joinable: false, invite: null },
           { id: "5", name: "Женя", handle: "Zhenya", status: "offline", playing: false, joinable: false, invite: null },

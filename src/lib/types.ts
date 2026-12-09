@@ -426,6 +426,8 @@ export interface MurchatFriend {
   joinable: boolean
   /** The party invite: pending (waits for the lobby), sent, joining, declined, expired, failed:<why>. */
   invite: string | null
+  /** Their picture (a 64x64 data URL from MurCHAT), once it came. */
+  avatar?: string | null
 }
 
 /** MurCHAT on this PC, through its local channel. */
@@ -435,7 +437,7 @@ export interface MurchatView {
   wanted: boolean
   use_nick: boolean
   error: string
-  me: { name: string; tag: string; handle: string } | null
+  me: { name: string; tag: string; handle: string; avatar?: string | null } | null
   friends: MurchatFriend[]
   /** The last invite the player took in MurCHAT: the window starts the game for it. */
   join: { seq: number; from: string; lobby: string } | null

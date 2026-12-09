@@ -59,9 +59,12 @@ export function MurchatPanel({
       <Row
         label={stateText}
         hint={
-          m.me
-            ? t("mods.murchat.me", { name: `${m.me.name}#${m.me.tag}` })
-            : undefined
+          m.me ? (
+            <span className="mt-1 flex items-center gap-2">
+              <Avatar src={m.me.avatar} name={m.me.name} />
+              {t("mods.murchat.me", { name: `${m.me.name}#${m.me.tag}` })}
+            </span>
+          ) : undefined
         }
       >
         {m.wanted || m.state === "on" ? (
@@ -213,6 +216,48 @@ export function MurchatPanel({
   );
 }
 
+/** A MurCHAT picture (or the name's first letter) with the status dot in its corner. */
+function Avatar({
+  src,
+  name,
+  dot,
+  size = "size-7",
+}: {
+  src?: string | null;
+  name: string;
+  dot?: string;
+  size?: string;
+}) {
+  return (
+    <span className={cn("relative shrink-0", size)}>
+      {src ? (
+        <img
+          src={src}
+          alt=""
+          className={cn("rounded-full object-cover", size)}
+        />
+      ) : (
+        <span
+          className={cn(
+            "flex items-center justify-center rounded-full bg-fill-3 text-secondary font-semibold text-fg-2",
+            size,
+          )}
+        >
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      {dot && (
+        <span
+          className={cn(
+            "absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2 ring-[var(--color-bg,#0c0b10)]",
+            dot,
+          )}
+        />
+      )}
+    </span>
+  );
+}
+
 function FriendRow({
   friend: f,
   ticked,
@@ -258,7 +303,7 @@ function FriendRow({
         >
           {ticked && <Check className="size-3" />}
         </span>
-        <span className={cn("size-2 shrink-0 rounded-full", dot)} />
+        <Avatar src={f.avatar} name={f.name} dot={dot} />
         <span className="min-w-0 flex-1 truncate text-body text-fg">
           {f.name}
         </span>
