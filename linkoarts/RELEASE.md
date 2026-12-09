@@ -23,6 +23,10 @@
   order, with their keys and the settings that can be changed in game; with only the multiplayer on, only its
   settings are there. A change goes into the mod's own file at once; Kerosene Multi takes "Online" and the
   position rate while playing, the rest at the next start (the tab says which).
+- **The party in F10** (Linkomods, first section): switch the multiplayer on when it is missing or off (the launcher
+  gets it; restart from the same place), the lobby (code, connection, players), every player of it and where they
+  are (in the game, joining, connection lost, left; with LinkoArts' Kerosene Multi), invite every friend online at
+  once, and each MurCHAT friend with their invite or, once in, their state in the lobby.
 - **Invite MurCHAT friends from the game:** with LinkoArts Launcher linked to MurCHAT for PC, F10 → Linkomods lists
   your friends (online first) with what became of each invite; Enter or a click invites one, and their MurCHAT gets
   a Join button that brings their game into your lobby. The lobby code is shown there too.
@@ -220,6 +224,10 @@
   по его порядку, с их клавишами и настройками, которые можно менять в игре; если включён только мультиплеер — там
   только его настройки. Изменение сразу пишется в файл мода; Kerosene Multi берёт «Онлайн» и частоту позиций прямо
   в игре, остальное — со следующего запуска (вкладка это показывает).
+- **Пати в F10** (Linkomods, первый раздел): включить мультиплеер, если он не скачан или выключен (лаунчер скачает,
+  перезапуск — там же), лобби (код, связь, игроки), каждый игрок лобби и его состояние (в игре, подключается, нет
+  связи, вышел; с Kerosene Multi от LinkoArts), «Позвать всех друзей в сети» и каждый друг из MurCHAT с его
+  приглашением или, когда он уже в лобби, его состоянием там.
 - **Позвать друзей из MurCHAT прямо из игры:** если LinkoArts Launcher связан с MurCHAT для ПК, в F10 → Linkomods
   список друзей (сначала те, кто в сети) и что стало с приглашением; Enter или клик зовёт друга, у него в MurCHAT
   появляется кнопка «Присоединиться», и его игра подключается к вашему лобби. Там же код лобби.

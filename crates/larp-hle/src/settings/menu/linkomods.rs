@@ -55,6 +55,7 @@ pub(in crate::settings) struct Setting {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(in crate::settings) struct Mod {
+    pub(in crate::settings) id: String,
     pub(in crate::settings) name: String,
     pub(in crate::settings) keys: [String; 2],
     pub(in crate::settings) settings: Vec<Setting>,
@@ -155,6 +156,7 @@ fn parse(text: &str) -> Vec<Mod> {
             }
         } else {
             match key {
+                "id" => m.id = value,
                 "name" => m.name = value,
                 "keys.ru" => m.keys[0] = value,
                 "keys.en" => m.keys[1] = value,
@@ -177,6 +179,8 @@ fn parse(text: &str) -> Vec<Mod> {
 pub(in crate::settings) struct Friend {
     pub(in crate::settings) id: String,
     pub(in crate::settings) name: String,
+    /// The name MurCHAT gives them in the multiplayer (how the lobby lists them).
+    pub(in crate::settings) handle: String,
     /// `online`, `idle`, `dnd`, `offline`.
     pub(in crate::settings) status: String,
     pub(in crate::settings) playing: bool,
@@ -210,6 +214,7 @@ fn parse_friends(text: &str) -> (Vec<Friend>, String) {
             Some(f) => match k {
                 "id" => f.id = v,
                 "name" => f.name = v,
+                "handle" => f.handle = v,
                 "status" => f.status = v,
                 "playing" => f.playing = v == "1",
                 "invite" => f.invite = v,
@@ -220,6 +225,126 @@ fn parse_friends(text: &str) -> (Vec<Friend>, String) {
     }
     out.retain(|f| !f.id.is_empty());
     (out, lobby)
+}
+
+/// A player of the lobby, as Kerosene Multi (LinkoArts' version) writes them in its status file:
+/// `playing`, `connecting`, `lost` or `left`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::settings) struct Member {
+    pub(in crate::settings) name: String,
+    pub(in crate::settings) state: String,
+}
+
+/// The multiplayer as it stands now (`mods\Multi\status.ini`, rewritten every second while the
+/// mod runs): its state (`connected`, `connecting`, `error`, `off`), the lobby's code, this
+/// player's name and the other players. `None` when the mod writes nothing (not running).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::settings) struct Lobby {
+    pub(in crate::settings) state: String,
+    pub(in crate::settings) code: String,
+    pub(in crate::settings) me: String,
+    pub(in crate::settings) players: u32,
+    pub(in crate::settings) members: Vec<Member>,
+}
+
+pub(in crate::settings) fn lobby() -> Option<Lobby> {
+    let path = manifest_path()?.with_file_name("Multi").join("status.ini");
+    let age = std::fs::metadata(&path).ok()?.modified().ok()?.elapsed().ok()?;
+    if age > std::time::Duration::from_secs(5) {
+        return None;
+    }
+    Some(parse_lobby(&std::fs::read_to_string(path).ok()?))
+}
+
+fn parse_lobby(text: &str) -> Lobby {
+    let mut lobby = Lobby::default();
+    let mut in_player = false;
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line == "[player]" {
+            lobby.members.push(Member::default());
+            in_player = true;
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim().to_owned());
+        match (in_player, k) {
+            (true, "name") => {
+                if let Some(m) = lobby.members.last_mut() {
+                    m.name = v;
+                }
+            }
+            (true, "state") => {
+                if let Some(m) = lobby.members.last_mut() {
+                    m.state = v;
+                }
+            }
+            (false, "state") => lobby.state = v,
+            (false, "code") => lobby.code = v,
+            (false, "me") => lobby.me = v,
+            (false, "players") => lobby.players = v.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    lobby.members.retain(|m| !m.name.is_empty());
+    lobby
+}
+
+/// A lobby player's state in the menu's words.
+pub(in crate::settings) fn member_state(state: &str) -> &'static str {
+    match (state, russian()) {
+        ("playing", true) => "в игре",
+        ("playing", false) => "in the game",
+        ("connecting", true) => "подключается, загрузка",
+        ("connecting", false) => "joining, loading",
+        ("lost", true) => "нет связи",
+        ("lost", false) => "connection lost",
+        ("left", true) => "вышел",
+        ("left", false) => "left",
+        (_, true) => "в лобби",
+        (_, false) => "in the lobby",
+    }
+}
+
+/// A mod F10 can ask LinkoArts Launcher to get and switch on (`mods\linkomods-offer.ini`):
+/// `state` is `on`, `busy`, `failed:<why>`, `off` or `missing`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::settings) struct Offer {
+    pub(in crate::settings) id: String,
+    pub(in crate::settings) name: String,
+    pub(in crate::settings) state: String,
+}
+
+pub(in crate::settings) fn offers() -> Vec<Offer> {
+    let Some(path) = manifest_path().map(|p| p.with_file_name("linkomods-offer.ini")) else {
+        return Vec::new();
+    };
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let mut out: Vec<Offer> = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line == "[offer]" {
+            out.push(Offer::default());
+            continue;
+        }
+        let (Some(o), Some((k, v))) = (out.last_mut(), line.split_once('=')) else { continue };
+        match k.trim() {
+            "id" => o.id = v.trim().to_owned(),
+            "name" => o.name = v.trim().to_owned(),
+            "state" => o.state = v.trim().to_owned(),
+            _ => {}
+        }
+    }
+    out.retain(|o| !o.id.is_empty());
+    out
+}
+
+/// Asks the launcher to get and switch on mod `id` (`mods\linkomods-request.ini`).
+pub(in crate::settings) fn ask_enable(id: &str) -> Result<(), String> {
+    let path = manifest_path()
+        .ok_or("LinkoArts Launcher is not here")?
+        .with_file_name("linkomods-request.ini");
+    std::fs::write(path, format!("enable = {id}\r\n")).map_err(|e| e.to_string())
 }
 
 /// Asks the launcher to invite friend `id` (`mods\murchat-invite.ini`, taken within two seconds).
@@ -572,6 +697,18 @@ mod tests {
             [Line::Mod(0), Line::Mod(1), Line::Setting(1, 0)]
         );
         assert_eq!(lines(&[]), [Line::Nothing]);
+    }
+
+    #[test]
+    fn the_lobby_and_its_players_are_read() {
+        let lobby = parse_lobby(
+            "state=connected\nrole=host\ncode=ABC123\nplayers=3\nme=Linko\n[player]\nname=Ann\nstate=playing\n[player]\nname=Bob\nstate=lost\n",
+        );
+        assert_eq!(lobby.state, "connected");
+        assert_eq!(lobby.code, "ABC123");
+        assert_eq!(lobby.me, "Linko");
+        assert_eq!(lobby.members.len(), 2);
+        assert_eq!(lobby.members[1].state, "lost");
     }
 
     #[test]

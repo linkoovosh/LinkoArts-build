@@ -64,8 +64,14 @@ pub(super) enum Item {
     Mod(usize),
     /// One of that mod's settings, kept in the mod's own file: mod, setting.
     ModSetting(usize, usize),
-    /// A MurCHAT friend of LinkoArts Launcher's, to invite to the game (`usize::MAX`: the lobby).
+    /// A MurCHAT friend of LinkoArts Launcher's, to invite to the game.
     Friend(usize),
+    /// The party: the lobby (its code and the connection), a player of it, inviting every friend
+    /// online, and a mod F10 can ask the launcher to get and switch on (`menu::linkomods`).
+    Lobby,
+    Member(usize),
+    InviteAll,
+    Offer(usize),
 }
 
 struct Section {
@@ -230,13 +236,38 @@ fn tabs(s: &State) -> Vec<Tab> {
     if mod_sections.is_empty() {
         mod_sections.push(Section { title: "Linkomods".to_owned(), items: vec![Item::Mod(usize::MAX)] });
     }
-    // MurCHAT's friends, when LinkoArts Launcher is linked to MurCHAT for PC.
-    if let Some((friends, _)) = menu::linkomods::friends() {
+    // The party first: the multiplayer to switch on when it is not, the lobby and who is in it,
+    // and MurCHAT's friends when LinkoArts Launcher is linked to MurCHAT for PC.
+    let mut party: Vec<Item> = Vec::new();
+    let offers = menu::linkomods::offers();
+    let deployed = |id: &str| mods.iter().any(|m| m.id == id);
+    let mut restart = false;
+    for (k, o) in offers.iter().enumerate() {
+        if o.state != "on" || !deployed(&o.id) {
+            party.push(Item::Offer(k));
+            restart |= o.state == "on" && !deployed(&o.id);
+        }
+    }
+    if restart {
+        party.push(Item::Restart);
+    }
+    let multi_on = mods.iter().any(|m| m.id == "kerosene-multi");
+    if multi_on {
+        party.push(Item::Lobby);
+        let members = menu::linkomods::lobby().map(|l| l.members.len()).unwrap_or(0);
+        party.extend((0..members).map(Item::Member));
+    }
+    if let Some((friends, _)) = menu::linkomods::friends()
+        && !friends.is_empty()
+    {
+        party.push(Item::InviteAll);
+        party.extend((0..friends.len()).map(Item::Friend));
+    }
+    if !party.is_empty() {
         let ru = larp_core::i18n::language() == "ru";
-        mod_sections.push(Section {
-            title: (if ru { "MurCHAT: позвать в игру" } else { "MurCHAT: invite to the game" }).to_owned(),
-            items: std::iter::once(Item::Friend(usize::MAX)).chain((0..friends.len()).map(Item::Friend)).collect(),
-        });
+        // The "no mods" row is not wanted when the party has something to show.
+        mod_sections.retain(|s| !s.items.contains(&Item::Mod(usize::MAX)));
+        mod_sections.insert(0, Section { title: (if ru { "Пати" } else { "Party" }).to_owned(), items: party });
     }
     tabs.insert(1.min(tabs.len()), Tab { name: "Linkomods", sections: mod_sections });
     let mut untested: Vec<Vec<Item>> = vec![Vec::new(); UNTESTED_TABS.len()];
@@ -336,7 +367,15 @@ fn set_to(s: &mut State, item: Item, to: usize) {
                 });
             }
         }
-        Item::Restart | Item::Export | Item::Import | Item::Mod(_) | Item::Friend(_) => {}
+        Item::Restart
+        | Item::Export
+        | Item::Import
+        | Item::Mod(_)
+        | Item::Friend(_)
+        | Item::Lobby
+        | Item::Member(_)
+        | Item::InviteAll
+        | Item::Offer(_) => {}
     }
 }
 
@@ -499,6 +538,44 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                 }
             }
             Some(Item::Mod(_)) => {}
+            Some(Item::Lobby | Item::Member(_)) => {}
+            Some(&Item::Offer(k)) => {
+                let offers = menu::linkomods::offers();
+                if act & (CONFIRM | RIGHT) != 0
+                    && let Some(o) = offers.get(k)
+                    && matches!(o.state.split(':').next(), Some("missing" | "off" | "failed"))
+                {
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(match menu::linkomods::ask_enable(&o.id) {
+                        Ok(()) => format!(
+                            "{}: {}",
+                            o.name,
+                            if ru { "лаунчер скачивает и включает" } else { "the launcher gets it and switches it on" }
+                        ),
+                        Err(e) => e,
+                    });
+                }
+            }
+            Some(Item::InviteAll) => {
+                if act & (CONFIRM | RIGHT) != 0
+                    && let Some((friends, _)) = menu::linkomods::friends()
+                {
+                    let in_lobby: Vec<String> =
+                        menu::linkomods::lobby().map(|l| l.members.into_iter().map(|m| m.name).collect()).unwrap_or_default();
+                    let mut n = 0;
+                    for f in friends.iter().filter(|f| {
+                        f.status != "offline"
+                            && !matches!(f.invite.as_str(), "pending" | "sent" | "joining")
+                            && !in_lobby.contains(&f.handle)
+                    }) {
+                        if menu::linkomods::invite(&f.id).is_ok() {
+                            n += 1;
+                        }
+                    }
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(if ru { format!("Зовём друзей: {n}") } else { format!("Inviting friends: {n}") });
+                }
+            }
             Some(&Item::Friend(k)) => {
                 if act & (CONFIRM | RIGHT) != 0
                     && let Some((friends, _)) = menu::linkomods::friends()
@@ -626,6 +703,15 @@ fn view(s: &State) -> View {
     let console_words = [console_name(false).to_owned(), console_name(true).to_owned()];
     let mods = menu::linkomods::mods();
     let (friends, lobby) = menu::linkomods::friends().unwrap_or_default();
+    let party = menu::linkomods::lobby();
+    let offers = menu::linkomods::offers();
+    // A friend already in the lobby: where they are there.
+    let friend_text = |f: &menu::linkomods::Friend| -> String {
+        match party.as_ref().and_then(|p| p.members.iter().find(|m| !f.handle.is_empty() && m.name == f.handle)) {
+            Some(m) => format!("{}: {}", if ru { "в лобби" } else { "in the lobby" }, menu::linkomods::member_state(&m.state)),
+            None => menu::linkomods::friend_state(f),
+        }
+    };
     let ru = larp_core::i18n::language() == "ru";
     let mut lines = Vec::new();
     let mut picked = 0;
@@ -719,9 +805,85 @@ fn view(s: &State) -> View {
                         pending: false,
                     }
                 }
+                Item::Lobby => {
+                    let value = match &party {
+                        None => (if ru { "мультиплеер не запущен" } else { "multiplayer not running" }).to_owned(),
+                        Some(p) => {
+                            let state = match (p.state.as_str(), ru) {
+                                ("connected", true) => "в сети",
+                                ("connected", false) => "online",
+                                ("connecting", true) => "подключение…",
+                                ("connecting", false) => "connecting…",
+                                ("error", true) => "ошибка связи",
+                                ("error", false) => "connection error",
+                                (_, true) => "выключен",
+                                (_, false) => "off",
+                            };
+                            let code = if p.code.is_empty() { (if ru { "без кода" } else { "no code" }).to_owned() } else { p.code.clone() };
+                            format!("{code} · {state} · {}", p.players.max(1))
+                        }
+                    };
+                    Line::Row {
+                        label: (if ru { "Лобби" } else { "Lobby" }).to_owned(),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: party.is_none(),
+                        pending: false,
+                    }
+                }
+                Item::Member(k) => {
+                    let m = party.as_ref().and_then(|p| p.members.get(k));
+                    let state = m.map_or("", |m| menu::linkomods::member_state(&m.state)).to_owned();
+                    Line::Row {
+                        label: m.map_or_else(String::new, |m| m.name.clone()),
+                        value: state.clone(),
+                        values: vec![state],
+                        control: Control::Choice,
+                        dim: m.is_some_and(|m| m.state == "left"),
+                        pending: m.is_some_and(|m| m.state == "connecting" || m.state == "lost"),
+                    }
+                }
+                Item::InviteAll => {
+                    let online = friends.iter().filter(|f| f.status != "offline").count();
+                    let value = if ru { format!("в сети: {online}") } else { format!("online: {online}") };
+                    Line::Row {
+                        label: (if ru { "Позвать всех друзей в сети" } else { "Invite every friend online" }).to_owned(),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: online == 0,
+                        pending: false,
+                    }
+                }
+                Item::Offer(k) => {
+                    let o = offers.get(k);
+                    let state = o.map_or("", |o| o.state.split(':').next().unwrap_or(""));
+                    let value = match (state, ru) {
+                        ("missing", true) => "не скачан · скачать и включить",
+                        ("missing", false) => "not downloaded · get and switch on",
+                        ("off", true) => "выключен · включить",
+                        ("off", false) => "off · switch on",
+                        ("busy", true) => "лаунчер скачивает…",
+                        ("busy", false) => "the launcher downloads it…",
+                        ("failed", true) => "не скачался · ещё раз",
+                        ("failed", false) => "failed · try again",
+                        (_, true) => "включён · перезапустите игру",
+                        (_, false) => "on · restart the game",
+                    }
+                    .to_owned();
+                    Line::Row {
+                        label: o.map_or_else(String::new, |o| o.name.clone()),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: false,
+                        pending: state == "busy" || state == "on",
+                    }
+                }
                 Item::Friend(k) => match friends.get(k) {
                     Some(f) => {
-                        let state = menu::linkomods::friend_state(f);
+                        let state = friend_text(f);
                         Line::Row {
                             label: f.name.clone(),
                             value: state.clone(),
@@ -1016,6 +1178,56 @@ fn view(s: &State) -> View {
                 Vec::new(),
             ),
         },
+        Some(Item::Lobby) => (
+            (if ru { "Лобби" } else { "Lobby" }).to_owned(),
+            (if ru {
+                "Ваше лобби: код, связь и сколько игроков. Код можно продиктовать другу: он вводит его в лаунчере (Моды → Мультиплеер) или в игре на клавише 1. С MurCHAT код не нужен: позовите друзей строками ниже."
+            } else {
+                "Your lobby: its code, the connection and how many play. A friend can type the code in the launcher (Mods → Multiplayer) or in the game on key 1. With MurCHAT no code is needed: invite friends from the rows below."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Some(&Item::Member(k)) => {
+            let m = party.as_ref().and_then(|p| p.members.get(k));
+            (
+                m.map_or_else(String::new, |m| m.name.clone()),
+                (if ru {
+                    "Игрок лобби. В игре - его пакеты идут; подключается - он в лобби, игра ещё грузится; нет связи - пакетов нет больше 3 секунд; вышел - покинул лобби меньше минуты назад."
+                } else {
+                    "A player of the lobby. In the game: their packets come; joining: in the lobby, still loading; connection lost: no packet for 3 seconds; left: left the lobby less than a minute ago."
+                })
+                .to_owned(),
+                Vec::new(),
+                vec![format!("\t{}", m.map_or("", |m| menu::linkomods::member_state(&m.state)))],
+            )
+        }
+        Some(Item::InviteAll) => (
+            (if ru { "Позвать всех друзей в сети" } else { "Invite every friend online" }).to_owned(),
+            (if ru {
+                "Enter или клик: приглашение в MurCHAT всем друзьям в сети, кроме уже приглашённых и тех, кто уже в лобби."
+            } else {
+                "Enter or a click: a MurCHAT invite to every friend online, but those already invited or in the lobby."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Some(&Item::Offer(k)) => {
+            let o = offers.get(k);
+            (
+                o.map_or_else(String::new, |o| o.name.clone()),
+                (if ru {
+                    "Мультиплеер не скачан или выключен. Enter или клик: LinkoArts Launcher (он работает рядом с игрой) скачает мод вместе с нужным ему и включит его. Мод загружается при старте игры: когда станет «включён», перезапустите игру строкой ниже."
+                } else {
+                    "The multiplayer is not downloaded or off. Enter or a click: LinkoArts Launcher (running beside the game) gets the mod with what it needs and switches it on. Mods load when the game starts: once it says on, restart the game from the row below."
+                })
+                .to_owned(),
+                Vec::new(),
+                o.and_then(|o| o.state.strip_prefix("failed:")).map(|e| vec![e.to_owned()]).unwrap_or_default(),
+            )
+        }
         Some(&Item::Friend(k)) => match friends.get(k) {
             Some(f) => (
                 f.name.clone(),
@@ -1026,7 +1238,7 @@ fn view(s: &State) -> View {
                 })
                 .to_owned(),
                 Vec::new(),
-                vec![format!("\t{}", menu::linkomods::friend_state(f))],
+                vec![format!("\t{}", friend_text(f))],
             ),
             None => (
                 (if ru { "Код лобби" } else { "Lobby code" }).to_owned(),
