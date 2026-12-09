@@ -1,0 +1,101 @@
+name: Kerosene Multi
+
+# Builds Kerosene Multi (github.com/Satanas1275/Kerosene-multiplayer, GPL-3.0-or-later) from its
+# source at the commit below and publishes it as a release of this repository, for LinkoArts
+# Launcher's Mods tab: the author ships no built file. Made by GitHub from the source and on
+# nobody's own PC. The release carries the source's address and commit, and its licence.
+#
+# A push to this branch (or a start by hand) builds, tests and publishes the release
+# mod-kerosene-multi-<commit>; a release that is there already is left as it is.
+
+on:
+  push:
+    branches: [mods]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: Satanas1275/Kerosene-multiplayer
+  COMMIT: 90323701356eed283e850af1ff4dd21051a6672d
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SOURCE }}
+          ref: ${{ env.COMMIT }}
+          path: src
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+      - name: Test (protocol, framing, hashing, settings)
+        # The author tests on Linux; a test that fails here is shown, the build still goes on.
+        continue-on-error: true
+        working-directory: src
+        run: cargo test --release --locked --lib
+      - name: Build the mod
+        working-directory: src
+        run: cargo build --release --locked --lib
+      - name: Pack
+        shell: pwsh
+        run: |
+          $stage = Join-Path $PWD 'out\kerosene-multi'
+          New-Item -ItemType Directory -Force "$stage\mods\Multi" | Out-Null
+          Copy-Item src\target\release\kerosene_multi.dll "$stage\mods\Multi.asi"
+          Copy-Item src\settings.example.ini "$stage\mods\Multi\settings.ini"
+          Copy-Item src\LICENSE "$stage\LICENSE"
+          Copy-Item src\README.md "$stage\README.md"
+          $hash = (Get-FileHash "$stage\mods\Multi.asi" -Algorithm SHA256).Hash.ToLower()
+          $text = "Kerosene Multi, built by GitHub Actions from https://github.com/$env:SOURCE at commit $env:COMMIT`r`n" +
+                  "Source: https://github.com/$env:SOURCE/tree/$env:COMMIT`r`n" +
+                  "Licence: GPL-3.0-or-later (LICENSE)`r`n" +
+                  "mods\Multi.asi SHA-256 $hash`r`n" +
+                  "Needs Kerosene's ViceHook.dll in the same mods folder. Talks to the ROCKNITE relay nodes while it is on.`r`n"
+          [IO.File]::WriteAllText("$stage\SOURCE.txt", $text, (New-Object Text.UTF8Encoding($false)))
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage, (Join-Path $PWD 'out\kerosene-multi.zip'), [IO.Compression.CompressionLevel]::Optimal, $false)
+          $short = $env:COMMIT.Substring(0, 9)
+          $body = "Kerosene Multi by Satanas1275, built by GitHub Actions from [$env:SOURCE@$short](https://github.com/$env:SOURCE/tree/$env:COMMIT) (GPL-3.0-or-later).`n`n" +
+                  "For LinkoArts Launcher's Mods tab, which installs it with Kerosene (it needs Kerosene's ViceHook.dll). Off until it is switched on; while on it talks to the ROCKNITE relay nodes.`n`n" +
+                  "``mods\Multi.asi`` SHA-256 ``$hash``"
+          [IO.File]::WriteAllText((Join-Path $PWD 'out\release-body.md'), $body, (New-Object Text.UTF8Encoding($false)))
+          "tag=mod-kerosene-multi-$short" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+        id: pack
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kerosene-multi
+          path: |
+            out/kerosene-multi.zip
+            out/release-body.md
+          if-no-files-found: error
+    outputs:
+      tag: ${{ steps.pack.outputs.tag }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kerosene-multi
+          path: out
+      - name: Publish once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$TAG is there already: left as it is"
+            exit 0
+          fi
+          gh release create "$TAG" out/kerosene-multi.zip -R "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Kerosene Multi (mod, built from source)" \
+            --notes-file out/release-body.md --prerelease --latest=false
