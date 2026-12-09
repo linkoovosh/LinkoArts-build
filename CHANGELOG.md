@@ -6,6 +6,16 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.0
+
+### Added
+- **Mods.** A Mods page beside Build and Settings, and the mods that are on listed in the sidebar under Ready to play?. Each mod is installed with one press from its author's newest GitHub release, checked against the SHA-256 GitHub lists, turned on and off with a switch, updated and removed there. The launcher keeps them in its own folder and puts the ones that are on into LinkoArts build before every start (an update of the build replaces its folder), and takes out what it put there for mods since turned off; a file in the way that it did not put there is left alone. A mod's own settings files are kept across updates.
+- **The catalogue:** Kerosene Multi (co-op in the open world through the ROCKNITE relay servers; built by this repository's GitHub Actions from its author's source, as the author ships no built file), Kerosene (the mod menu Kerosene Multi runs on), VISE (a mod and script loader; its mouse and keyboard bridge is turned off, the build has its own controls), Modmee's character editor (a VISE plugin), Protagonist Swap and ViceMon (a frame counter). Installing one installs what it needs.
+- **Multiplayer panel.** The switch, the lobby code and the name, which the game reads again every second, and while the game runs what the mod is doing: connected or not, host or guest, the lobby code to send to friends (with a copy button), players and ping.
+
+### Not checked yet
+- None of the mods was started in the game by us before the release, the multiplayer included; the page, the installs and the panel were tried in the window's browser preview only. GitHub builds this version and runs its tests.
+
 ## 0.5.4
 
 ### Fixed
