@@ -2237,8 +2237,9 @@ mod tests {
             // Over a dark game-like ground, as the overlay blends it.
             let a = f32::from(p[3]) / 255.0;
             let under = [0x30u8, 0x3A, 0x2E];
-            for b in 0..3 {
-                out.push((f32::from(p[b]) * a + f32::from(under[b]) * (1.0 - a)).round() as u8);
+            // The painting is R, G, B, A; a .bmp is B, G, R.
+            for b in [2, 1, 0] {
+                out.push((f32::from(p[b]) * a + f32::from(under[2 - b]) * (1.0 - a)).round() as u8);
             }
             out.push(255);
         }
