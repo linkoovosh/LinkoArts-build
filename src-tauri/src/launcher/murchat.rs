@@ -949,9 +949,10 @@ fn f10_text(link: &Link, lobby: Option<&str>) -> String {
     for f in friends.into_iter().take(40) {
         let name = f.name.replace(['\r', '\n', '='], " ");
         out.push_str(&format!(
-            "[friend]\r\nid = {}\r\nname = {}\r\nstatus = {}\r\nplaying = {}\r\ninvite = {}\r\n",
+            "[friend]\r\nid = {}\r\nname = {}\r\nhandle = {}\r\nstatus = {}\r\nplaying = {}\r\ninvite = {}\r\n",
             f.id,
             name,
+            f.handle.replace(['\r', '\n', '='], ""),
             f.status,
             u8::from(f.playing),
             link.invites.get(&f.id).map(String::as_str).unwrap_or("")
