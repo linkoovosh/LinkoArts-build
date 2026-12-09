@@ -1018,21 +1018,6 @@ fn iso_time(secs: u64) -> String {
     )
 }
 
-/// What a report is called in MurCHAT's list: who, which build, what happened (sorted by build
-/// there, `build`).
-fn report_title(who: &str, build: &str, kind: &str, code: &str) -> String {
-    let who = if who.is_empty() {
-        "без MurCHAT"
-    } else {
-        who
-    };
-    let mut title = format!("{who} · LinkoArts build {build} · {kind}");
-    if !code.is_empty() {
-        title.push_str(&format!(" {code}"));
-    }
-    title.chars().take(120).collect()
-}
-
 /// After LinkoArts build crashed (`launcher::run`): a report is made of what happened, the PC's
 /// hardware and the end of the log (the player's name, folders and secrets taken out), and kept
 /// for the player's yes. With `never`, or without a MurCHAT link, nothing is made.
@@ -1050,8 +1035,8 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
         let info = crate::system::detect();
         let private = crate::report::private_text(&super::workspace(), Vec::<String>::new());
         let mut log = crate::report::scrub(&tail.join("\n"), &private);
-        if log.len() > 64 * 1024 {
-            let mut cut = log.len() - 64 * 1024;
+        if log.len() > 60 * 1024 {
+            let mut cut = log.len() - 60 * 1024;
             while !log.is_char_boundary(cut) {
                 cut += 1;
             }
@@ -1074,19 +1059,8 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
             .take(200)
             .collect();
         with(|l| {
-            let who =
-                l.me.as_ref()
-                    .map(|m| {
-                        format!(
-                            "{}#{}",
-                            m["username"].as_str().unwrap_or(""),
-                            m["discriminator"].as_str().unwrap_or("")
-                        )
-                    })
-                    .unwrap_or_default();
             let report = json!({
                 "kind": "crash",
-                "title": report_title(&who, &build, &kind, &code),
                 "build": build,
                 "launcher": env!("CARGO_PKG_VERSION"),
                 "when": when,
@@ -1220,18 +1194,6 @@ mod tests {
     fn report_times_are_iso() {
         assert_eq!(iso_time(0), "1970-01-01T00:00:00Z");
         assert_eq!(iso_time(1_796_861_465), "2026-12-10T00:11:05Z");
-    }
-
-    #[test]
-    fn a_reports_title_says_who_which_build_and_what() {
-        assert_eq!(
-            report_title("Kira#0042", "0.39", "device_removed", "0x887a0005"),
-            "Kira#0042 · LinkoArts build 0.39 · device_removed 0x887a0005"
-        );
-        assert_eq!(
-            report_title("", "0.39", "crash", ""),
-            "без MurCHAT · LinkoArts build 0.39 · crash"
-        );
     }
 
     #[test]
