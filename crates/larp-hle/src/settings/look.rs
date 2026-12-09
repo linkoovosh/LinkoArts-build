@@ -64,6 +64,8 @@ pub(super) enum Item {
     Mod(usize),
     /// One of that mod's settings, kept in the mod's own file: mod, setting.
     ModSetting(usize, usize),
+    /// A MurCHAT friend of LinkoArts Launcher's, to invite to the game (`usize::MAX`: the lobby).
+    Friend(usize),
 }
 
 struct Section {
@@ -228,6 +230,14 @@ fn tabs(s: &State) -> Vec<Tab> {
     if mod_sections.is_empty() {
         mod_sections.push(Section { title: "Linkomods".to_owned(), items: vec![Item::Mod(usize::MAX)] });
     }
+    // MurCHAT's friends, when LinkoArts Launcher is linked to MurCHAT for PC.
+    if let Some((friends, _)) = menu::linkomods::friends() {
+        let ru = larp_core::i18n::language() == "ru";
+        mod_sections.push(Section {
+            title: (if ru { "MurCHAT: позвать в игру" } else { "MurCHAT: invite to the game" }).to_owned(),
+            items: std::iter::once(Item::Friend(usize::MAX)).chain((0..friends.len()).map(Item::Friend)).collect(),
+        });
+    }
     tabs.insert(1.min(tabs.len()), Tab { name: "Linkomods", sections: mod_sections });
     let mut untested: Vec<Vec<Item>> = vec![Vec::new(); UNTESTED_TABS.len()];
     for (o, opt) in s.opts.iter().enumerate() {
@@ -326,7 +336,7 @@ fn set_to(s: &mut State, item: Item, to: usize) {
                 });
             }
         }
-        Item::Restart | Item::Export | Item::Import | Item::Mod(_) => {}
+        Item::Restart | Item::Export | Item::Import | Item::Mod(_) | Item::Friend(_) => {}
     }
 }
 
@@ -489,6 +499,18 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                 }
             }
             Some(Item::Mod(_)) => {}
+            Some(&Item::Friend(k)) => {
+                if act & (CONFIRM | RIGHT) != 0
+                    && let Some((friends, _)) = menu::linkomods::friends()
+                    && let Some(f) = friends.get(k)
+                {
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(match menu::linkomods::invite(&f.id) {
+                        Ok(()) => format!("{}: {}", if ru { "Зовём" } else { "Inviting" }, f.name),
+                        Err(e) => e,
+                    });
+                }
+            }
             Some(&Item::Opt(o)) => match s.opts[o].def.env.filter(|_| s.opts[o].env.is_some()) {
                 Some(var) => s.menu.note = Some(larp_core::i18n::format("menu.note.fixed_by_env", &[&var])),
                 None if act & RESET != 0 => menu::change(s, o, None),
@@ -603,6 +625,7 @@ fn view(s: &State) -> View {
     let style_words = [t("look.menu_style.new").to_owned(), t("look.menu_style.classic").to_owned()];
     let console_words = [console_name(false).to_owned(), console_name(true).to_owned()];
     let mods = menu::linkomods::mods();
+    let (friends, lobby) = menu::linkomods::friends().unwrap_or_default();
     let ru = larp_core::i18n::language() == "ru";
     let mut lines = Vec::new();
     let mut picked = 0;
@@ -696,6 +719,31 @@ fn view(s: &State) -> View {
                         pending: false,
                     }
                 }
+                Item::Friend(k) => match friends.get(k) {
+                    Some(f) => {
+                        let state = menu::linkomods::friend_state(f);
+                        Line::Row {
+                            label: f.name.clone(),
+                            value: state.clone(),
+                            values: vec![state],
+                            control: Control::Choice,
+                            dim: f.status == "offline" && f.invite.is_empty(),
+                            pending: f.invite == "pending",
+                        }
+                    }
+                    None => {
+                        let code = lobby.strip_prefix("code:").unwrap_or(&lobby).to_owned();
+                        let shown = if code.is_empty() { (if ru { "ещё нет" } else { "not yet" }).to_owned() } else { code };
+                        Line::Row {
+                            label: (if ru { "Код лобби" } else { "Lobby code" }).to_owned(),
+                            value: shown.clone(),
+                            values: vec![shown],
+                            control: Control::Choice,
+                            dim: true,
+                            pending: false,
+                        }
+                    }
+                },
                 Item::Text => Line::Row {
                     label: t("look.text.label").to_owned(),
                     value: t(text_size(s).1).to_owned(),
@@ -962,6 +1010,30 @@ fn view(s: &State) -> View {
                     "Здесь моды, включённые в LinkoArts Launcher (0.6.5 и новее), по порядку: их клавиши и настройки. Сейчас ни один не включён или игра запущена не из лаунчера."
                 } else {
                     "The mods switched on in LinkoArts Launcher (0.6.5 or newer), in order: their keys and settings. None is on, or the game was not started from the launcher."
+                })
+                .to_owned(),
+                Vec::new(),
+                Vec::new(),
+            ),
+        },
+        Some(&Item::Friend(k)) => match friends.get(k) {
+            Some(f) => (
+                f.name.clone(),
+                (if ru {
+                    "Enter, клик или вправо: позвать в игру через MurCHAT. У друга в MurCHAT появится приглашение с кнопкой «Присоединиться»; его лаунчер сам подключит игру к вашему лобби."
+                } else {
+                    "Enter, a click or right: invite to the game through MurCHAT. Your friend gets an invite with a Join button in MurCHAT; their launcher joins your lobby."
+                })
+                .to_owned(),
+                Vec::new(),
+                vec![format!("\t{}", menu::linkomods::friend_state(f))],
+            ),
+            None => (
+                (if ru { "Код лобби" } else { "Lobby code" }).to_owned(),
+                (if ru {
+                    "Код вашего лобби: его можно продиктовать другу, он вводит его в лаунчере (Моды → Мультиплеер) или в игре на клавише 1. С MurCHAT код не нужен: позовите друга строкой ниже."
+                } else {
+                    "Your lobby's code: a friend can type it in the launcher (Mods → Multiplayer) or in the game on key 1. With MurCHAT no code is needed: invite them from a row below."
                 })
                 .to_owned(),
                 Vec::new(),

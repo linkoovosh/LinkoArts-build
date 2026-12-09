@@ -23,6 +23,9 @@
   order, with their keys and the settings that can be changed in game; with only the multiplayer on, only its
   settings are there. A change goes into the mod's own file at once; Kerosene Multi takes "Online" and the
   position rate while playing, the rest at the next start (the tab says which).
+- **Invite MurCHAT friends from the game:** with LinkoArts Launcher linked to MurCHAT for PC, F10 → Linkomods lists
+  your friends (online first) with what became of each invite; Enter or a click invites one, and their MurCHAT gets
+  a Join button that brings their game into your lobby. The lobby code is shown there too.
 - **The camera following a car can be turned off and on while playing:** F10 → Controls → «Выравнивание камеры»
   (on / auto 1.5 s / off), or F8. Before, it needed a restart when the game started with it on and the mouse not
   hooked (a pad player always); now it is hooked from the start and the row is in Russian.
@@ -217,6 +220,9 @@
   по его порядку, с их клавишами и настройками, которые можно менять в игре; если включён только мультиплеер — там
   только его настройки. Изменение сразу пишется в файл мода; Kerosene Multi берёт «Онлайн» и частоту позиций прямо
   в игре, остальное — со следующего запуска (вкладка это показывает).
+- **Позвать друзей из MurCHAT прямо из игры:** если LinkoArts Launcher связан с MurCHAT для ПК, в F10 → Linkomods
+  список друзей (сначала те, кто в сети) и что стало с приглашением; Enter или клик зовёт друга, у него в MurCHAT
+  появляется кнопка «Присоединиться», и его игра подключается к вашему лобби. Там же код лобби.
 - **Выравнивание камеры за машиной включается и выключается прямо в игре:** F10 → Controls → «Выравнивание
   камеры» (вкл / авто 1.5 с / выкл) или F8. Раньше без мыши в режиме захвата (и всегда на геймпаде) это требовало
   перезапуска; теперь перехват ставится сразу, строка по-русски.

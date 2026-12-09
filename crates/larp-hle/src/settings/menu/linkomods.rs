@@ -171,6 +171,100 @@ fn parse(text: &str) -> Vec<Mod> {
     mods
 }
 
+/// LinkoArts Launcher's MurCHAT friends (`mods\murchat.ini`, rewritten while the launcher is
+/// connected to MurCHAT for PC): who can be invited to the game from here.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::settings) struct Friend {
+    pub(in crate::settings) id: String,
+    pub(in crate::settings) name: String,
+    /// `online`, `idle`, `dnd`, `offline`.
+    pub(in crate::settings) status: String,
+    pub(in crate::settings) playing: bool,
+    /// What became of the invite: `pending`, `sent`, `joining`, `declined`, `expired`,
+    /// `failed:...`, or empty.
+    pub(in crate::settings) invite: String,
+}
+
+/// The friends file's friends and the lobby, `None` without the file (no MurCHAT link).
+pub(in crate::settings) fn friends() -> Option<(Vec<Friend>, String)> {
+    let path = manifest_path()?.with_file_name("murchat.ini");
+    let text = std::fs::read_to_string(path).ok()?;
+    Some(parse_friends(&text))
+}
+
+fn parse_friends(text: &str) -> (Vec<Friend>, String) {
+    let mut out: Vec<Friend> = Vec::new();
+    let mut lobby = String::new();
+    for raw in text.trim_start_matches('\u{feff}').lines() {
+        let line = raw.trim();
+        if line == "[friend]" {
+            out.push(Friend::default());
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        let (k, v) = (k.trim(), v.trim().to_owned());
+        match out.last_mut() {
+            None if k == "lobby" => lobby = v,
+            Some(f) => match k {
+                "id" => f.id = v,
+                "name" => f.name = v,
+                "status" => f.status = v,
+                "playing" => f.playing = v == "1",
+                "invite" => f.invite = v,
+                _ => {}
+            },
+            None => {}
+        }
+    }
+    out.retain(|f| !f.id.is_empty());
+    (out, lobby)
+}
+
+/// Asks the launcher to invite friend `id` (`mods\murchat-invite.ini`, taken within two seconds).
+pub(in crate::settings) fn invite(id: &str) -> Result<(), String> {
+    let path = manifest_path()
+        .ok_or("LinkoArts Launcher is not here")?
+        .with_file_name("murchat-invite.ini");
+    let mut text = std::fs::read_to_string(&path).unwrap_or_default();
+    text.push_str(&format!("invite = {id}\r\n"));
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
+/// A friend's line in F10: what they are doing, or what became of the invite.
+pub(in crate::settings) fn friend_state(f: &Friend) -> String {
+    let ru = russian();
+    let invite = f.invite.split(':').next().unwrap_or("");
+    let text = match (invite, ru) {
+        ("pending", true) => "позовём, когда будет лобби",
+        ("pending", false) => "invited once the lobby is up",
+        ("sent", true) => "приглашение отправлено",
+        ("sent", false) => "invite sent",
+        ("joining", true) => "подключается",
+        ("joining", false) => "joining",
+        ("declined", true) => "отказался",
+        ("declined", false) => "said no",
+        ("expired", true) => "приглашение истекло",
+        ("expired", false) => "invite expired",
+        ("failed", true) => "не отправлено",
+        ("failed", false) => "not sent",
+        _ => match (f.playing, f.status.as_str(), ru) {
+            (true, _, true) => "играет в LinkoArts",
+            (true, _, false) => "playing LinkoArts",
+            (_, "online", true) => "в сети - позвать",
+            (_, "online", false) => "online - invite",
+            (_, "idle", true) => "отошёл - позвать",
+            (_, "idle", false) => "away - invite",
+            (_, "dnd", true) => "не беспокоить",
+            (_, "dnd", false) => "do not disturb",
+            (_, _, true) => "не в сети",
+            (_, _, false) => "offline",
+        },
+    };
+    text.to_owned()
+}
+
 pub(in crate::settings) fn mods() -> Vec<Mod> {
     manifest_path()
         .and_then(|p| std::fs::read_to_string(p).ok())
@@ -253,7 +347,10 @@ pub(in crate::settings) fn choice_text(c: &Choice) -> &str {
 
 /// The index of the setting's default among its choices.
 pub(in crate::settings) fn default_index(s: &Setting) -> usize {
-    s.choices.iter().position(|c| c.value.eq_ignore_ascii_case(&s.default)).unwrap_or(0)
+    s.choices
+        .iter()
+        .position(|c| c.value.eq_ignore_ascii_case(&s.default))
+        .unwrap_or(0)
 }
 
 pub(in crate::settings) fn write(s: &Setting, idx: usize) -> Result<(), String> {
@@ -475,6 +572,18 @@ mod tests {
             [Line::Mod(0), Line::Mod(1), Line::Setting(1, 0)]
         );
         assert_eq!(lines(&[]), [Line::Nothing]);
+    }
+
+    #[test]
+    fn the_launchers_friends_file_is_read() {
+        let (friends, lobby) = parse_friends(
+            "# LinkoArts Launcher\r\nme = Linko\r\nlobby = code:ABC123\r\n[friend]\r\nid = 7\r\nname = Кира\r\nstatus = online\r\nplaying = 1\r\ninvite = sent\r\n[friend]\r\nname = no id\r\n",
+        );
+        assert_eq!(lobby, "code:ABC123");
+        assert_eq!(friends.len(), 1);
+        assert_eq!(friends[0].name, "Кира");
+        assert!(friends[0].playing);
+        assert_eq!(friends[0].invite, "sent");
     }
 
     #[test]
