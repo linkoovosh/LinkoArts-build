@@ -113,6 +113,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
 
@@ -142,3 +143,9 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             release/exe/LinkoArts-Launcher.exe
+
+      # The MurCHAT mirror's signed list follows at once (its own schedule may lag behind).
+      - name: Refresh the mirror list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run mirror-manifest.yml --repo "$GITHUB_REPOSITORY" --ref main || true
