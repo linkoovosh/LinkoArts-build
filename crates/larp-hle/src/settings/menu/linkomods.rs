@@ -392,6 +392,9 @@ pub(in crate::settings) struct PublicLobby {
     pub(in crate::settings) max: u32,
     pub(in crate::settings) open: bool,
     pub(in crate::settings) name: String,
+    /// The lobby's class and region, as the nodes list them.
+    pub(in crate::settings) class: String,
+    pub(in crate::settings) region: String,
 }
 
 /// The public lobby list: its state (`ok`, `loading`, `error:<why>`, empty: never asked), when
@@ -446,6 +449,8 @@ fn parse_public(text: &str) -> PublicList {
             "max" => l.max = v.parse().unwrap_or(0),
             "open" => l.open = v == "1",
             "name" => l.name = v.to_owned(),
+            "class" => l.class = v.to_owned(),
+            "region" => l.region = v.to_owned(),
             _ => {}
         }
     }
@@ -858,7 +863,7 @@ mod tests {
     #[test]
     fn the_public_list_is_read_with_its_lobbies() {
         let l = parse_public(
-            "[list]\nstate = ok\nupdated = 1733850000\n[lobby]\nroom = public::abc ; full id\nnode = rs-eu-fr-one\nplayers = 3\nmax = 8\nopen = 1\nname = Vice City\n[lobby]\nroom = public::x\n",
+            "[list]\nstate = ok\nupdated = 1733850000\n[lobby]\nroom = public::abc ; full id\nnode = rs-eu-fr-one\nplayers = 3\nmax = 8\nopen = 1\nname = Vice City\nclass = crack\nregion = eu-fr\n[lobby]\nroom = public::x\n",
         );
         assert_eq!(l.state, "ok");
         assert_eq!(l.updated, 1_733_850_000);

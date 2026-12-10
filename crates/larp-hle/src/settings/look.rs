@@ -1900,9 +1900,11 @@ fn new_lobby(s: &mut State) {
     });
 }
 
-/// A public lobby's name in the list: its label, else its id without `public::`.
+/// A public lobby's name in the list: the start of its id, its class and region (the players
+/// and whether it is open are the row's value).
 fn public_label(l: &menu::linkomods::PublicLobby) -> String {
-    if l.name.is_empty() { l.room.trim_start_matches("public::").to_owned() } else { l.name.clone() }
+    let id: String = l.room.trim_start_matches("public::").chars().take(8).collect();
+    [id.as_str(), l.class.as_str(), l.region.as_str()].iter().filter(|p| !p.is_empty()).copied().collect::<Vec<_>>().join(" · ")
 }
 
 /// The public list's row value: how many, and how fresh.
