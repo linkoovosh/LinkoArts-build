@@ -1,5 +1,10 @@
 **English** · [Русский ниже](#русский)
 
+> **0.41 fixes square shadows on NVIDIA cards, above all the RTX 50 series:** dark 16x16 squares on sunlit
+> ground and grass with soft shadows on (reports from an RTX 5080 at ultra). The sun shadow's min/max mips were
+> built one texel off on NVIDIA; LinkoArts takes larp's fix from its PR #4426 (not in larp main yet). **The shader
+> translator changed: the first start of 0.41 translates the shaders again.** Everything else is 0.40, below.
+
 > **0.40: the crash at +0x2279daa is fixed, and the base is larp main of 10 Dec 2026** (64 changes since 0.39).
 
 ### New in 0.40
@@ -235,6 +240,11 @@
 ---
 
 ## Русский
+
+> **0.41 исправляет квадратные тени на видеокартах NVIDIA, прежде всего RTX 50:** тёмные квадраты 16×16 на
+> освещённой земле и траве при включённых мягких тенях (жалобы с RTX 5080 на ультра). Мип-уровни солнечной тени
+> строились на NVIDIA со сдвигом на один тексель; взято исправление larp из их PR #4426 (ещё не принято в их main).
+> **Переводчик шейдеров изменился: при первом запуске 0.41 шейдеры переводятся заново.** Остальное — как в 0.40, ниже.
 
 > **0.40: исправлен вылет на +0x2279daa, основа — larp main от 10.12.2026** (64 правки после 0.39).
 
