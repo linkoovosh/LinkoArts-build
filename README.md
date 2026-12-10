@@ -15,13 +15,13 @@
 
 ---
 
-## Последние версии — 10 декабря 2026
+## Последние версии — 10 декабря 2026 (вечер)
 
 | Что | Версия | Главное |
 |---|---|---|
-| **LinkoArts build** | **0.41** | исправлены квадратные тени на NVIDIA (прежде всего RTX 50); вылет `0x80000003` через 15–40 минут на картах до 10 ГБ (с 0.40); свежая основа larp |
-| **LinkoArts Launcher** | **0.7.1** | честно пишет, если видеокарта не подходит; скачивает с нашего сервера MurCHAT, если GitHub не открывается |
-| **Kerosene Multi** (версия LinkoArts) | **1.0.1-linkoarts.3** | мультиплеер без дёрганья игроков, машины видно, приглашения через MurCHAT |
+| **LinkoArts build** | **0.42** | основа larp от 10.12 (вечер): исправлены обращения к освобождённой памяти и гонки — меньше вылетов `0xc0000005`; повтор при нехватке памяти; с 0.41 — квадратные тени на RTX 50, с 0.40 — вылет `0x80000003` |
+| **LinkoArts Launcher** | **0.7.2** | без ошибки «Warm-up failed»; ViceMon 1.1; честно пишет, если видеокарта не подходит; скачивает с сервера MurCHAT, если GitHub не открывается |
+| **Kerosene Multi** (версия LinkoArts) | **1.1.1-linkoarts.1** | меню мода теперь внутри Kerosene (Addons → Kerosene Multi), плавное движение игроков, машины видно, приглашения через MurCHAT |
 
 Полный список изменений — в [релизах](https://github.com/linkoovosh/LinkoArts-build/releases) и в
 [`linkoarts/CHANGES.txt`](linkoarts/CHANGES.txt).
@@ -107,7 +107,7 @@
 **LinkoArts build** runs the Xbox version of the game on Windows from **your own game files**, on top of
 [larp (LarpCity)](https://github.com/larpcity/larp), with LinkoArts' fixes and its own **LinkoArts Launcher**, which
 picks settings for your PC, installs mods in one click, links to MurCHAT for online play and updates itself
-(from a signed mirror on the MurCHAT server when GitHub cannot be reached). Latest: build **0.41**, launcher **0.7.1**.
+(from a signed mirror on the MurCHAT server when GitHub cannot be reached). Latest: build **0.42**, launcher **0.7.2**.
 Get the launcher from [the latest release](https://github.com/linkoovosh/LinkoArts-build/releases/latest), point it at
 your own copy of the game, press Install, then Play. Needs an NVIDIA RTX 20+, AMD RX 6000+ or Intel Arc card;
 GTX 10-series, RX 400–5000, Vega and Intel integrated graphics lack mesh shaders and cannot run it.

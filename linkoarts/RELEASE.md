@@ -1,5 +1,12 @@
 **English** · [Русский ниже](#русский)
 
+> **0.42: the base is larp main a844865 of 10 Dec 2026 (38 changes since 0.41), with fewer crashes.** larp fixed
+> writes and reads of freed memory and thread races that can end the game with `0xc0000005` (#5488, #5461, #5490,
+> #5470, #5466), the order of ray-tracing barriers and GPU queues (#5464, #5484, #5507, against NVIDIA hangs), squares
+> in the sky and clouds while the camera turns (#5522). LinkoArts adds larp PRs #5124 and #4620 (not in larp main yet):
+> when the PC is short of memory for a moment, command lists and heaps are tried again instead of ending the game.
+> **The shader translator did not change: 0.41's shader cache is kept;** pipelines are built once more.
+
 > **0.41 fixes square shadows on NVIDIA cards, above all the RTX 50 series:** dark 16x16 squares on sunlit
 > ground and grass with soft shadows on (reports from an RTX 5080 at ultra). The sun shadow's min/max mips were
 > built one texel off on NVIDIA; LinkoArts takes larp's fix from its PR #4426 (not in larp main yet). **The shader
@@ -240,6 +247,13 @@
 ---
 
 ## Русский
+
+> **0.42: основа — larp main a844865 от 10.12.2026 (38 правок после 0.41), меньше вылетов.** larp исправил запись
+> и чтение уже освобождённой памяти и гонки потоков, которые могут ронять игру с `0xc0000005` (#5488, #5461, #5490,
+> #5470, #5466), порядок барьеров трассировки лучей и очередей видеокарты (#5464, #5484, #5507, против зависаний
+> NVIDIA), квадраты на небе и облаках при повороте камеры (#5522). LinkoArts добавляет PR larp #5124 и #4620 (ещё
+> не в их main): когда на миг не хватает памяти, запись команд и рост куч повторяются, а не роняют игру.
+> **Переводчик шейдеров не менялся: кэш шейдеров с 0.41 подходит;** конвейеры один раз собираются заново.
 
 > **0.41 исправляет квадратные тени на видеокартах NVIDIA, прежде всего RTX 50:** тёмные квадраты 16×16 на
 > освещённой земле и траве при включённых мягких тенях (жалобы с RTX 5080 на ультра). Мип-уровни солнечной тени
