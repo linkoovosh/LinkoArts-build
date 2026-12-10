@@ -381,6 +381,98 @@ pub(in crate::settings) fn join_code(code: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|e| e.to_string())
 }
 
+/// A public lobby of the multiplayer's list (`mods\Multi\lobbies.ini`, written by the mod when
+/// asked with [`multi_command`] `refresh`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::settings) struct PublicLobby {
+    /// The full id to join with (`public::...`).
+    pub(in crate::settings) room: String,
+    pub(in crate::settings) node: String,
+    pub(in crate::settings) players: u32,
+    pub(in crate::settings) max: u32,
+    pub(in crate::settings) open: bool,
+    pub(in crate::settings) name: String,
+}
+
+/// The public lobby list: its state (`ok`, `loading`, `error:<why>`, empty: never asked), when
+/// it was made (Unix seconds) and the lobbies.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(in crate::settings) struct PublicList {
+    pub(in crate::settings) state: String,
+    pub(in crate::settings) updated: u64,
+    pub(in crate::settings) lobbies: Vec<PublicLobby>,
+}
+
+pub(in crate::settings) fn public_lobbies() -> PublicList {
+    manifest_path()
+        .map(|p| p.with_file_name("Multi").join("lobbies.ini"))
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| parse_public(&t))
+        .unwrap_or_default()
+}
+
+fn parse_public(text: &str) -> PublicList {
+    let mut list = PublicList::default();
+    let mut in_lobby = false;
+    for raw in text.lines() {
+        let line = raw.split(';').next().unwrap_or("").trim();
+        match line {
+            "[list]" => {
+                in_lobby = false;
+                continue;
+            }
+            "[lobby]" => {
+                list.lobbies.push(PublicLobby::default());
+                in_lobby = true;
+                continue;
+            }
+            _ => {}
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let (k, v) = (k.trim(), v.trim());
+        if !in_lobby {
+            match k {
+                "state" => list.state = v.to_owned(),
+                "updated" => list.updated = v.parse().unwrap_or(0),
+                _ => {}
+            }
+            continue;
+        }
+        let Some(l) = list.lobbies.last_mut() else { continue };
+        match k {
+            "room" => l.room = v.to_owned(),
+            "node" => l.node = v.to_owned(),
+            "players" => l.players = v.parse().unwrap_or(0),
+            "max" => l.max = v.parse().unwrap_or(0),
+            "open" => l.open = v == "1",
+            "name" => l.name = v.to_owned(),
+            _ => {}
+        }
+    }
+    list.lobbies.retain(|l| !l.room.is_empty() && !l.node.is_empty());
+    list
+}
+
+/// Tells the multiplayer to do `command` (`create_private`, `create_public`, `join_code`,
+/// `join_room`, `leave`, `refresh`) with its `keys` (`mods\Multi\command.ini`, which the mod
+/// reads within half a second, does once per id and deletes; the Lobby row shows what came
+/// of it). The id it was given.
+pub(in crate::settings) fn multi_command(command: &str, keys: &[(&str, &str)]) -> Result<u64, String> {
+    let dir = manifest_path().ok_or("LinkoArts Launcher is not here")?.with_file_name("Multi");
+    let id = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let mut text = format!("id = {id}\r\ncommand = {command}\r\n");
+    for (k, v) in keys {
+        text.push_str(&format!("{k} = {v}\r\n"));
+    }
+    // Whole or not at all: the mod may read at any moment.
+    let tmp = dir.join("command.ini.tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, dir.join("command.ini")).map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
 /// Asks the launcher to open MurCHAT's own picker of friends to invite (`pick = 1`).
 pub(in crate::settings) fn invite_pick() -> Result<(), String> {
     let path = manifest_path()
@@ -762,6 +854,20 @@ pub(super) fn show(s: &State) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_public_list_is_read_with_its_lobbies() {
+        let l = parse_public(
+            "[list]\nstate = ok\nupdated = 1733850000\n[lobby]\nroom = public::abc ; full id\nnode = rs-eu-fr-one\nplayers = 3\nmax = 8\nopen = 1\nname = Vice City\n[lobby]\nroom = public::x\n",
+        );
+        assert_eq!(l.state, "ok");
+        assert_eq!(l.updated, 1_733_850_000);
+        assert_eq!(l.lobbies.len(), 1, "a lobby with no node is left out");
+        let a = &l.lobbies[0];
+        assert_eq!((a.room.as_str(), a.node.as_str(), a.players, a.max, a.open, a.name.as_str()), ("public::abc", "rs-eu-fr-one", 3, 8, true, "Vice City"));
+        assert_eq!(parse_public(""), PublicList::default());
+    }
+
     use super::*;
 
     const MANIFEST: &str = "# LinkoArts Launcher\r\n[mod]\r\nid = kerosene\r\nname = Kerosene\r\nkeys.ru = F5 - меню\r\nkeys.en = F5: the menu\r\n[mod]\r\nname = Kerosene Multi\r\n[setting]\r\nfile = C:\\g\\mods\\Multi\\settings.ini\r\nkey = enabled\r\nlabel.ru = Онлайн\r\nlabel.en = Online\r\nwhen = now\r\ndefault = 0\r\nchoices = 0:выкл:off|1:вкл:on\r\n[setting]\r\nkey = broken\r\n";

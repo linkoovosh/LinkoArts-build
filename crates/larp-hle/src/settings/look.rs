@@ -40,6 +40,8 @@ pub(super) struct Place {
     pub(super) typing: Option<String>,
     /// LinkoArts: whose open lobby "Join a friend" points at, among those open now.
     pub(super) join_pick: usize,
+    /// LinkoArts: "New lobby": private (0) or public (1).
+    pub(super) new_pick: usize,
 }
 
 /// A row of a tab: an option (an index into the state's) or the menu's style.
@@ -79,6 +81,14 @@ pub(super) enum Item {
     JoinCode,
     /// Ask a friend (or someone from a shared MurCHAT server) playing now to let us in.
     JoinFriend,
+    /// A new lobby of our own, private or public (the multiplayer's `command.ini`).
+    NewLobby,
+    /// Leave the lobby we are in.
+    LeaveLobby,
+    /// The public lobby list: asks the multiplayer for it again.
+    PublicRefresh,
+    /// A public lobby of that list, to join.
+    Public(usize),
     Member(usize),
     InviteAll,
     Offer(usize),
@@ -268,14 +278,22 @@ fn tabs(s: &State) -> Vec<Tab> {
     }
     let multi_on = mods.iter().any(|m| m.id == "kerosene-multi");
     if multi_on {
+        let lobby = menu::linkomods::lobby();
         party.push(Item::Lobby);
+        party.push(Item::NewLobby);
+        if lobby.as_ref().is_some_and(|l| l.state == "connected" || l.state == "connecting") {
+            party.push(Item::LeaveLobby);
+        }
         party.push(Item::InvitePick);
         party.push(Item::JoinCode);
         if menu::linkomods::friends().is_some() {
             party.push(Item::JoinFriend);
         }
-        let members = menu::linkomods::lobby().map(|l| l.members.len()).unwrap_or(0);
+        let members = lobby.map(|l| l.members.len()).unwrap_or(0);
         party.extend((0..members).map(Item::Member));
+        party.push(Item::PublicRefresh);
+        let public = menu::linkomods::public_lobbies().lobbies.len();
+        party.extend((0..public).map(Item::Public));
     }
     if let Some((friends, _)) = menu::linkomods::friends()
         && !friends.is_empty()
@@ -352,6 +370,7 @@ fn values_of(s: &State, item: &Item) -> Option<(usize, usize)> {
             let n = open_friends().len();
             (n > 0).then(|| (n, s.menu.look.join_pick.min(n - 1)))
         }
+        Item::NewLobby => Some((2, s.menu.look.new_pick.min(1))),
         _ => None,
     }
 }
@@ -417,6 +436,10 @@ fn set_to(s: &mut State, item: Item, to: usize) {
             s.menu.look.join_pick = to;
             join_friend(s);
         }
+        Item::NewLobby => {
+            s.menu.look.new_pick = to.min(1);
+            new_lobby(s);
+        }
         Item::Restart
         | Item::Export
         | Item::Import
@@ -425,6 +448,9 @@ fn set_to(s: &mut State, item: Item, to: usize) {
         | Item::Lobby
         | Item::InvitePick
         | Item::JoinCode
+        | Item::LeaveLobby
+        | Item::PublicRefresh
+        | Item::Public(_)
         | Item::Member(_)
         | Item::InviteAll
         | Item::Offer(_) => {}
@@ -609,6 +635,46 @@ pub(super) fn act_on(s: &mut State, act: u32) {
                 } else {
                     let now = s.menu.look.join_pick.min(n - 1);
                     s.menu.look.join_pick = if back { (now + n - 1) % n } else { (now + 1) % n };
+                }
+            }
+            Some(Item::NewLobby) => {
+                if act & CONFIRM != 0 {
+                    new_lobby(s);
+                } else {
+                    s.menu.look.new_pick = usize::from(s.menu.look.new_pick == 0);
+                }
+            }
+            Some(Item::LeaveLobby) => {
+                if act & (CONFIRM | RIGHT) != 0 {
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(match menu::linkomods::multi_command("leave", &[]) {
+                        Ok(_) => (if ru { "Выходим из лобби…" } else { "Leaving the lobby…" }).to_owned(),
+                        Err(e) => e,
+                    });
+                }
+            }
+            Some(Item::PublicRefresh) => {
+                if act & (CONFIRM | RIGHT) != 0 {
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(match menu::linkomods::multi_command("refresh", &[]) {
+                        Ok(_) => (if ru { "Спрашиваем список открытых лобби…" } else { "Asking for the public lobby list…" }).to_owned(),
+                        Err(e) => e,
+                    });
+                }
+            }
+            Some(&Item::Public(k)) => {
+                if act & (CONFIRM | RIGHT) != 0
+                    && let Some(l) = menu::linkomods::public_lobbies().lobbies.get(k).cloned()
+                {
+                    let ru = larp_core::i18n::language() == "ru";
+                    s.menu.note = Some(if !l.open {
+                        (if ru { "Это лобби заполнено или закрыто." } else { "This lobby is full or closed." }).to_owned()
+                    } else {
+                        match menu::linkomods::multi_command("join_room", &[("room", &l.room), ("node", &l.node)]) {
+                            Ok(_) => format!("{}: {}", if ru { "Заходим в лобби" } else { "Joining" }, public_label(&l)),
+                            Err(e) => e,
+                        }
+                    });
                 }
             }
             Some(Item::JoinCode) => {
@@ -1002,6 +1068,60 @@ fn view(s: &State) -> View {
                         values: vec![value],
                         control: Control::Choice,
                         dim: party.is_none(),
+                        pending: false,
+                    }
+                }
+                Item::NewLobby => {
+                    let values: Vec<String> = if ru {
+                        vec!["закрытое (по коду)".to_owned(), "открытое (в списке)".to_owned()]
+                    } else {
+                        vec!["private (by code)".to_owned(), "public (listed)".to_owned()]
+                    };
+                    Line::Row {
+                        label: (if ru { "Создать лобби" } else { "Make a lobby" }).to_owned(),
+                        value: values[s.menu.look.new_pick.min(1)].clone(),
+                        values,
+                        control: Control::Choice,
+                        dim: false,
+                        pending: false,
+                    }
+                }
+                Item::LeaveLobby => {
+                    let value = (if ru { "Enter - выйти" } else { "Enter to leave" }).to_owned();
+                    Line::Row {
+                        label: (if ru { "Выйти из лобби" } else { "Leave the lobby" }).to_owned(),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: false,
+                        pending: false,
+                    }
+                }
+                Item::PublicRefresh => {
+                    let list = menu::linkomods::public_lobbies();
+                    let value = public_state(&list, ru);
+                    Line::Row {
+                        label: (if ru { "Открытые лобби" } else { "Public lobbies" }).to_owned(),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: false,
+                        pending: list.state == "loading",
+                    }
+                }
+                Item::Public(k) => {
+                    let list = menu::linkomods::public_lobbies();
+                    let l = list.lobbies.get(k);
+                    let value = l.map_or_else(String::new, |l| {
+                        let full = if l.open { if ru { "можно зайти" } else { "open" } } else if ru { "закрыто" } else { "closed" };
+                        if l.max > 0 { format!("{}/{} · {full}", l.players, l.max) } else { format!("{} · {full}", l.players) }
+                    });
+                    Line::Row {
+                        label: l.map_or_else(String::new, public_label),
+                        value: value.clone(),
+                        values: vec![value],
+                        control: Control::Choice,
+                        dim: l.is_some_and(|l| !l.open),
                         pending: false,
                     }
                 }
@@ -1442,14 +1562,62 @@ fn view(s: &State) -> View {
         Some(Item::Lobby) => (
             (if ru { "Лобби" } else { "Lobby" }).to_owned(),
             (if ru {
-                "Ваше лобби: код, связь и сколько игроков. Код можно продиктовать другу: он вводит его в лаунчере (Моды → Мультиплеер) или в игре на клавише 1. С MurCHAT код не нужен: позовите друзей строками ниже."
+                "Ваше лобби: код, связь и сколько игроков. Код можно продиктовать другу: он вводит его здесь («Присоединиться по коду») или в лаунчере (Моды → LinkoArts Online). С MurCHAT код не нужен: позовите друзей строками ниже."
             } else {
-                "Your lobby: its code, the connection and how many play. A friend can type the code in the launcher (Mods → Multiplayer) or in the game on key 1. With MurCHAT no code is needed: invite friends from the rows below."
+                "Your lobby: its code, the connection and how many play. A friend types the code here (Join by code) or in the launcher (Mods → LinkoArts Online). With MurCHAT no code is needed: invite friends from the rows below."
             })
             .to_owned(),
             Vec::new(),
             Vec::new(),
         ),
+        Some(Item::NewLobby) => (
+            (if ru { "Создать лобби" } else { "Make a lobby" }).to_owned(),
+            (if ru {
+                "Влево/вправо - закрытое или открытое, Enter - создать. Закрытое: зайти можно по коду или по приглашению MurCHAT. Открытое: оно видно всем в списке «Открытые лобби». Игра выходит из текущего лобби и через пару секунд в новом."
+            } else {
+                "Left/right: private or public, Enter makes it. Private: joined by its code or a MurCHAT invite. Public: everyone sees it under Public lobbies. The game leaves the lobby it is in and is in the new one within seconds."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Some(Item::LeaveLobby) => (
+            (if ru { "Выйти из лобби" } else { "Leave the lobby" }).to_owned(),
+            (if ru {
+                "Enter: игра выходит из лобби и остаётся одна, пока вы не создадите лобби или не зайдёте в другое."
+            } else {
+                "Enter: the game leaves the lobby and plays alone until you make a lobby or join another."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Some(Item::PublicRefresh) => (
+            (if ru { "Открытые лобби" } else { "Public lobbies" }).to_owned(),
+            (if ru {
+                "Enter - спросить список открытых лобби у серверов ROCKNITE (пара секунд). Ниже - лобби: Enter - зайти. Список сам не обновляется, пока вы играете."
+            } else {
+                "Enter asks ROCKNITE's nodes for the public lobbies (a few seconds). Below them: Enter joins one. The list is not refreshed by itself while you play."
+            })
+            .to_owned(),
+            Vec::new(),
+            Vec::new(),
+        ),
+        Some(&Item::Public(k)) => {
+            let list = menu::linkomods::public_lobbies();
+            let l = list.lobbies.get(k);
+            (
+                l.map_or_else(String::new, public_label),
+                (if ru {
+                    "Открытое лобби. Enter - зайти: игра выйдет из текущего лобби и через пару секунд будет в этом."
+                } else {
+                    "A public lobby. Enter joins it: the game leaves its lobby and is in this one within seconds."
+                })
+                .to_owned(),
+                Vec::new(),
+                Vec::new(),
+            )
+        }
         Some(Item::JoinCode) => (
             (if ru { "Присоединиться по коду" } else { "Join by code" }).to_owned(),
             (if ru {
@@ -1716,6 +1884,49 @@ fn open_label(f: &menu::linkomods::Friend) -> String {
 }
 
 /// Asks to join the picked one of [`open_friends`].
+/// "Make a lobby": private or public as picked.
+fn new_lobby(s: &mut State) {
+    let ru = larp_core::i18n::language() == "ru";
+    let public = s.menu.look.new_pick == 1;
+    s.menu.note = Some(match menu::linkomods::multi_command(if public { "create_public" } else { "create_private" }, &[]) {
+        Ok(_) => (match (public, ru) {
+            (true, true) => "Создаём открытое лобби…",
+            (true, false) => "Making a public lobby…",
+            (false, true) => "Создаём закрытое лобби…",
+            (false, false) => "Making a private lobby…",
+        })
+        .to_owned(),
+        Err(e) => e,
+    });
+}
+
+/// A public lobby's name in the list: its label, else its id without `public::`.
+fn public_label(l: &menu::linkomods::PublicLobby) -> String {
+    if l.name.is_empty() { l.room.trim_start_matches("public::").to_owned() } else { l.name.clone() }
+}
+
+/// The public list's row value: how many, and how fresh.
+fn public_state(list: &menu::linkomods::PublicList, ru: bool) -> String {
+    let (state, why) = list.state.split_once(':').unwrap_or((list.state.as_str(), ""));
+    match (state, ru) {
+        ("", true) => "Enter - показать".to_owned(),
+        ("", false) => "Enter to show".to_owned(),
+        ("loading", true) => "загрузка…".to_owned(),
+        ("loading", false) => "loading…".to_owned(),
+        ("error", true) => format!("ошибка: {why}"),
+        ("error", false) => format!("error: {why}"),
+        (_, _) => {
+            let age = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs())
+                .saturating_sub(list.updated)
+                / 60;
+            let n = list.lobbies.len();
+            if ru { format!("{n} · {age} мин назад · Enter - обновить") } else { format!("{n} · {age} min ago · Enter to refresh") }
+        }
+    }
+}
+
 fn join_friend(s: &mut State) {
     let ru = larp_core::i18n::language() == "ru";
     let open = open_friends();
