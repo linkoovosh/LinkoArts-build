@@ -33,10 +33,16 @@ WHAT = {
 
 
 def records(path):
+    result = []
+    chunk_bytes = RECORD.size * 4096
     with open(path, "rb") as stream:
-        data = stream.read()
-    usable = len(data) - len(data) % RECORD.size
-    return [RECORD.unpack_from(data, at) for at in range(0, usable, RECORD.size)]
+        while True:
+            data = stream.read(chunk_bytes)
+            usable = len(data) - len(data) % RECORD.size
+            if usable:
+                result.extend(RECORD.iter_unpack(memoryview(data)[:usable]))
+            if len(data) < chunk_bytes:
+                return result
 
 
 def spread(values):
@@ -109,15 +115,23 @@ def book(path, freq):
     faulted_in = collections.defaultdict(set)
     for r in locked + unlocked:
         faulted_in[r[1]].add(bisect.bisect_right(marks, r[0]))
-    hist = collections.Counter(len(f) for f in faulted_in.values())
     faults_of = collections.Counter(r[1] for r in locked + unlocked)
+    hist = collections.defaultdict(lambda: [0, 0])
+    hot_blocks = hot_faults = 0
+    for block, faulted_frames in faulted_in.items():
+        frame_count = len(faulted_frames)
+        faults = faults_of[block]
+        bucket = hist[frame_count]
+        bucket[0] += 1
+        bucket[1] += faults
+        if frame_count * 4 >= n_frames * 3:
+            hot_blocks += 1
+            hot_faults += faults
     print("blocks that faulted: %d; by the frames they faulted in (frames: blocks, faults):" % len(faulted_in))
-    for k in sorted(hist):
-        blocks = [b for b, f in faulted_in.items() if len(f) == k]
-        print("  %3d: %6d blocks, %7d faults" % (k, len(blocks), sum(faults_of[b] for b in blocks)))
-    hot = [b for b, f in faulted_in.items() if len(f) * 4 >= n_frames * 3]
+    for k, (blocks, faults) in sorted(hist.items()):
+        print("  %3d: %6d blocks, %7d faults" % (k, blocks, faults))
     print("blocks faulting in three frames of four or more: %d, %.1f faults a frame of %.1f" % (
-        len(hot), sum(faults_of[b] for b in hot) / n_frames, (len(locked) + len(unlocked)) / n_frames))
+        hot_blocks, hot_faults / n_frames, (len(locked) + len(unlocked)) / n_frames))
 
     # From a block's taking (made read-only) to its next fault: what a longer
     # rest (DARNER_GUARD_REST) would leave out.
