@@ -1,5 +1,21 @@
 **English** · [Русский ниже](#русский)
 
+> **0.40: the crash at +0x2279daa is fixed, and the base is larp main of 10 Dec 2026** (64 changes since 0.39).
+
+### New in 0.40
+
+- **The crash `0x80000003` at `+0x2279daa` is fixed** (the game stopped by itself after 15-40 minutes, mostly on cards
+  under 10 GB; larp #1523, #3453, #5372). The streaming pool filled up, the game paused to stream and could not finish
+  the pause. LinkoArts takes larp's fix from its PR #2203 (not in larp main yet): while the game waits on streaming, the
+  pool may grow past its budget, never past the card's free room.
+- **Button prompts follow the device you used last, live** (larp): keys, Xbox or PlayStation, prompts already on
+  screen too. LinkoArts' "Live" setting now does the same.
+- **larp:** saves are sturdier (a torn write no longer replaces the last whole save), the pipeline cache is written
+  more safely, DirectStorage stops before the drive fills, F7 stays the first-person switch, a known crash's log line
+  names its cause; small sound, menu and log fixes.
+- **No new shader translation:** the shader cache of 0.39 fits, the first start is not longer than usual.
+- **Not checked yet:** all of it in a real game, speed. The crash fix is larp's PR, not yet reviewed by larp.
+
 > **0.39.1 fixes two things of 0.39.** Helicopters and planes: in the pilot's seat the mouse now pitches (forward /
 > back) and rolls, as in the classic PC version (F10 → Controls → "Fly with the mouse", on by default); with the
 > Classic PC keys W/S are the throttle, A/D the rudder, I/K or Numpad 8/5 forward / back, J/L or Numpad 4/6 the roll.
@@ -219,6 +235,22 @@
 ---
 
 ## Русский
+
+> **0.40: исправлен вылет на +0x2279daa, основа — larp main от 10.12.2026** (64 правки после 0.39).
+
+### Что нового в 0.40
+
+- **Исправлен вылет `0x80000003` на `+0x2279daa`** (игра сама останавливалась через 15–40 минут, чаще на картах до
+  10 ГБ; larp #1523, #3453, #5372). Пул подгрузки текстур заполнялся, игра вставала на паузу подгрузки и не могла её
+  закончить. Взято исправление larp из их PR #2203 (ещё не принято в их main): пока игра ждёт подгрузку, пулу дают
+  место сверх бюджета, но не больше, чем свободно на видеокарте.
+- **Подсказки кнопок переключаются на ходу** (larp): клавиатура, Xbox или PlayStation — по последнему устройству, и
+  уже показанные на экране тоже. Настройка LinkoArts «На ходу» теперь делает то же самое.
+- **larp:** сохранения надёжнее (оборванная запись больше не затирает последнее целое сохранение), кэш конвейеров
+  пишется надёжнее, DirectStorage не забивает диск, F7 остаётся видом от первого лица, при известном вылете журнал
+  называет причину; мелкие исправления звука, меню и журнала.
+- **Шейдеры заново не переводятся:** кэш шейдеров с 0.39 подходит, первый запуск не дольше обычного.
+- **Ещё не проверено:** всё это в настоящей игре, скорость. Исправление вылета — PR larp, их авторы его ещё не проверили.
 
 > **0.39.1 исправляет две вещи в 0.39.** Вертолёт и самолёт: в кресле пилота мышь теперь наклоняет нос (вперёд /
 > назад) и даёт крен, как в классической PC-версии (F10 → «Управление» → «Полёт мышью», по умолчанию вкл); на
