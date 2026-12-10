@@ -4876,7 +4876,8 @@ fn play(
     if let Some(problem) = game_program_problem(&l.game_dir) {
         return Err(problem);
     }
-    if l.warm_first {
+    // LinkoArts build (larp) has no shader warm-up command: it translates shaders in the game.
+    if l.warm_first && !ours {
         if let Err(e) = warm(job, ctx, p, l) {
             if job.lock().unwrap().stopped {
                 return Err("stopped".into());

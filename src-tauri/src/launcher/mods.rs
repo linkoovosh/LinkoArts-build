@@ -235,9 +235,12 @@ pub(crate) const CATALOGUE: &[ModDef] = &[
         source: "https://github.com/PEVsufferer/ViceMon",
         release_repo: "PEVsufferer/ViceMon",
         tag_prefix: "",
-        asset_prefix: "ViceMon",
-        asset_suffix: ".asi",
-        take: &[Take::Asset {
+        // From 1.1.0 the plugin comes in a ZIP (ViceMon-v<version>-win64.zip, ViceMon.asi at its
+        // root); 1.0.1 has the same ZIP next to its loose file.
+        asset_prefix: "ViceMon-",
+        asset_suffix: "-win64.zip",
+        take: &[Take::File {
+            ends: "ViceMon.asi",
             place: Place::Mods,
             name: "ViceMon.asi",
         }],
@@ -450,13 +453,21 @@ fn look_up(def: &ModDef) -> Result<Found, String> {
             )
         }),
         Err(error) => match crate::mirror::item(&format!("mod:{}", def.id)) {
-            Ok(item) if item.size <= MAX_DOWNLOAD => Ok(Found {
-                tag: item.tag,
-                asset: item.file,
-                size: item.size,
-                url: String::new(),
-                sha256: Some(item.sha256),
-            }),
+            // Only a file this launcher takes the mod from (an older mirror list may still name
+            // a file of another shape, e.g. ViceMon's loose .asi of 1.0.1).
+            Ok(item)
+                if item.size <= MAX_DOWNLOAD
+                    && item.file.starts_with(def.asset_prefix)
+                    && item.file.ends_with(def.asset_suffix) =>
+            {
+                Ok(Found {
+                    tag: item.tag,
+                    asset: item.file,
+                    size: item.size,
+                    url: String::new(),
+                    sha256: Some(item.sha256),
+                })
+            }
             _ => Err(error),
         },
     }

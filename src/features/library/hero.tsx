@@ -146,7 +146,8 @@ function MoreMenu({ project: p }: { project: Project }) {
             <RefreshCw /> {t("library.menu.checkUpdates")}
           </MenuItem>
         )}
-        {p.installed && !p.standalone && p.kind !== "local" && (
+        {/* LinkoArts build (larp) translates its shaders in the game: it has no warm-up command. */}
+        {p.installed && !p.standalone && p.kind !== "local" && p.kind !== "release" && (
           <MenuItem disabled={busy || !filesOk} onSelect={() => void run({ type: "warm", repo: p.repo })}>
             <Wrench /> {t("library.menu.warm")}
           </MenuItem>
