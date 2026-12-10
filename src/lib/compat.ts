@@ -45,6 +45,29 @@ export function mainGpu(system: SystemInfo | null): Gpu | null {
   return [...system.gpus].sort((a, b) => rank(a) - rank(b) || (b.vram_gb ?? 0) - (a.vram_gb ?? 0))[0]
 }
 
+/**
+ * Cards the builds cannot run on: they lack mesh shaders and SV_Barycentrics (Shader Model 6.6),
+ * which every translated pipeline needs (larp refuses them at the start: "unsupported GPU").
+ * NVIDIA before Turing (GTX 10 and older, GT, Pascal and older Quadro), AMD before RDNA 2 (RX 400
+ * and 500, RX 5000, Vega, Radeon VII, R7/R9), and Intel's integrated graphics (Arc is fine).
+ */
+export function unsupportedCard(name: string | null | undefined): boolean {
+  if (!name) return false
+  const n = name.replace(/\(R\)|\(TM\)/gi, " ").replace(/\s+/g, " ")
+  return (
+    /\bGeForce (GTX|GT) ?(6|7|9)\d{2}\b/i.test(n) ||
+    /\bGeForce (GTX|GT) ?10\d{2}\b/i.test(n) ||
+    /\bQuadro [KMP]\d/i.test(n) ||
+    /\bTITAN X(p)?\b/i.test(n) ||
+    /\bRadeon (RX ?)?(4|5)\d{2}X?\b/i.test(n) ||
+    /\bRadeon RX ?5\d{3}\b/i.test(n) ||
+    /\bRadeon (RX )?Vega\b/i.test(n) ||
+    /\bRadeon VII\b/i.test(n) ||
+    /\bRadeon R[579] /i.test(n) ||
+    (/\bIntel\b/i.test(n) && /\b(UHD|Iris|HD)\b.*\bGraphics\b/i.test(n) && !/\bArc\b/i.test(n))
+  )
+}
+
 /** Whether `p` was made for the player's card: null when either is unknown. */
 export function matchesCard(p: Project, system: SystemInfo | null): boolean | null {
   const gpu = mainGpu(system)
@@ -110,12 +133,14 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
   const gpu = mainGpu(system)
   const match = matchesCard(p, system)
   const cards = formatList(p.gpu)
+  const unsupported = unsupportedCard(gpu?.name)
   const gpuCheck: Check = {
     label: t("format.compat.gpu"),
     value: gpu?.name ? gpu.name.replace(/^(NVIDIA|AMD|Intel\(R\)) /, "") : null,
-    level: match === true ? "good" : match === false ? "concern" : "unknown",
-    note:
-      match === true
+    level: unsupported ? "concern" : match === true ? "good" : match === false ? "concern" : "unknown",
+    note: unsupported
+      ? t("format.compat.unsupportedNote")
+      : match === true
         ? t("format.compat.madeForYours", { vendor: gpu!.vendor })
         : match === false
           ? t("format.compat.madeFor", { cards })
@@ -167,7 +192,9 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
         : "unknown"
   const headline =
     level === "concern"
-      ? gpuCheck.level === "concern"
+      ? unsupported
+        ? t("format.compat.headline.unsupported")
+        : gpuCheck.level === "concern"
         ? t("format.compat.headline.card", { cards })
         : t("format.compat.headline.memory")
       : level === "close"
@@ -175,8 +202,9 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
         : level === "good"
           ? t("format.compat.headline.good")
           : t("format.compat.headline.unknown")
-  const warning =
-    gpuCheck.level === "concern"
+  const warning = unsupported
+    ? t("format.compat.warning.unsupported", { card: gpuCheck.value ?? "" })
+    : gpuCheck.level === "concern"
       ? t("format.compat.warning.card", { cards, vendor: gpu!.vendor })
       : ram.level === "concern"
         ? t("format.compat.warning.ram", { used: gb(p.reported.ram_gb!), have: gb(system!.ram_gb!) })

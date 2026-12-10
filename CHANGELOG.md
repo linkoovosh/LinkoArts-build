@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.7.1
+
+### Added
+- **Cards the build cannot run on are named before the download.** The builds need mesh shaders and SV_Barycentrics (Shader Model 6.6), which NVIDIA cards before Turing (GTX 10 and older, GT, Pascal Quadro), AMD before RDNA 2 (RX 400 and 500, RX 5000, Vega, Radeon VII) and Intel's integrated graphics do not have (larp stops at the start with "unsupported GPU", exit 78). "Your PC" now says so for such a card, with what it needs (NVIDIA RTX 20 or newer, AMD RX 6000 or newer, Intel Arc), instead of "fits your PC". GTX 16 and Intel Arc are not affected.
+
 ## 0.7.0
 
 ### Added

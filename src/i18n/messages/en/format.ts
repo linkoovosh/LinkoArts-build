@@ -62,14 +62,17 @@ export default {
     above: "Above the {amount} the author reported",
     close: "Close to the {amount} the author reported",
     below: "Below the {amount} the author reported",
+    unsupportedNote: "No mesh shaders (Shader Model 6.6), which the build needs",
     headline: {
       card: "Made for {cards}: it may not start, or run slowly, on your card.",
       memory: "It may run slowly on your PC: it used more memory on the author's.",
       close: "Close to what your PC has: it may run a little slower than the author's.",
+      unsupported: "The build will not start on your graphics card: it lacks mesh shaders (Shader Model 6.6). It needs an NVIDIA RTX 20 or newer, an AMD RX 6000 or newer, or an Intel Arc.",
       good: "A good match for your PC, from what its author reported.",
       unknown: "Not enough is known yet to compare it with your PC.",
     },
     warning: {
+      unsupported: "{card} is not supported: no mesh shaders (Shader Model 6.6). It needs an NVIDIA RTX 20+, an AMD RX 6000+ or an Intel Arc",
       card: "Made for {cards} cards, not {vendor}",
       ram: "Used {used} of memory on the author's PC; yours has {have}",
       vram: "Used {used} of video memory on the author's PC; yours has {have}",

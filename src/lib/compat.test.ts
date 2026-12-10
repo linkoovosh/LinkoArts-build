@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest"
 import { setLocale } from "@/i18n"
-import { assess, matchesCard, mainGpu, ratio, sortProjects, withSpec } from "./compat"
+import { assess, matchesCard, mainGpu, ratio, sortProjects, unsupportedCard, withSpec } from "./compat"
 import type { Project, SystemInfo } from "./types"
 
 // The texts follow the language; pin English so the checks read plainly.
@@ -188,5 +188,38 @@ describe("assess", () => {
     expect(a.ram.level).toBe("close")
     expect(a.level).toBe("close")
     expect(a.warning).not.toBeNull()
+  })
+})
+
+
+describe("unsupportedCard", () => {
+  it("names the cards without mesh shaders", () => {
+    for (const name of [
+      "NVIDIA GeForce GTX 1070",
+      "NVIDIA GeForce GTX 1080 Ti",
+      "NVIDIA GeForce GT 1030",
+      "NVIDIA GeForce GTX 970",
+      "AMD Radeon RX 580 Series",
+      "AMD Radeon RX 5700 XT",
+      "Radeon RX Vega 56",
+      "AMD Radeon VII",
+      "Intel(R) UHD Graphics 630",
+      "Intel(R) Iris(R) Xe Graphics",
+    ])
+      expect(unsupportedCard(name), name).toBe(true)
+  })
+  it("leaves the cards that run alone", () => {
+    for (const name of [
+      "NVIDIA GeForce RTX 2060 SUPER",
+      "NVIDIA GeForce RTX 4060 Laptop GPU",
+      "NVIDIA GeForce RTX 5080",
+      "NVIDIA GeForce GTX 1660 SUPER",
+      "AMD Radeon RX 6600",
+      "AMD Radeon RX 7900 XTX",
+      "Intel(R) Arc(TM) B580 Graphics",
+      "AMD Radeon(TM) Graphics",
+      null,
+    ])
+      expect(unsupportedCard(name), String(name)).toBe(false)
   })
 })
