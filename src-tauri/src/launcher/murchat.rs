@@ -1463,6 +1463,26 @@ fn iso_time(secs: u64) -> String {
 /// After LinkoArts build crashed (`launcher::run`): a report is made of what happened, the PC's
 /// hardware and the end of the log (the player's name, folders and secrets taken out), and kept
 /// for the player's yes. With `never`, or without a MurCHAT link, nothing is made.
+/// The game's log without its terminal colours (`ESC [ ... m`): MurCHAT cuts the ESC and the
+/// rest showed as "[2m...[0m".
+fn without_colours(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next();
+            for d in chars.by_ref() {
+                if d.is_ascii_alphabetic() {
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
 pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: &[String]) {
     if with(|l| !l.wanted || l.reports == "never") {
         return;
@@ -1474,9 +1494,9 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
     );
     let tail = tail.to_vec();
     std::thread::spawn(move || {
-        let info = crate::system::detect();
+        let info = crate::system::known_or_detect();
         let private = crate::report::private_text(&super::workspace(), Vec::<String>::new());
-        let mut log = crate::report::scrub(&tail.join("\n"), &private);
+        let mut log = crate::report::scrub(&without_colours(&tail.join("\n")), &private);
         if log.len() > 60 * 1024 {
             let mut cut = log.len() - 60 * 1024;
             while !log.is_char_boundary(cut) {
@@ -1880,6 +1900,18 @@ mod tests {
         let zed = text.find("name = Zed").unwrap();
         assert!(ann < zed);
         assert!(text.contains("invite = sent\r\n"));
+    }
+
+    #[test]
+    fn a_crash_log_goes_without_its_colours() {
+        assert_eq!(
+            without_colours("\u{1b}[2m2026\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m larp: 30 fps"),
+            "2026  INFO larp: 30 fps"
+        );
+        assert_eq!(
+            without_colours("no colours [2m here"),
+            "no colours [2m here"
+        );
     }
 
     #[test]

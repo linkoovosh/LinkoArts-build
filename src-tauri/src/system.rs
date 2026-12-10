@@ -159,7 +159,23 @@ pub(crate) fn detect() -> SystemInfo {
         info.commit_limit_gb = Some(charge.limit_gb);
         info.commit_used_gb = Some(charge.used_gb);
     }
+    if !info.gpus.is_empty() || info.cpu.is_some() || info.ram_gb.is_some() {
+        if let Ok(mut known) = KNOWN.lock() {
+            *known = Some(info.clone());
+        }
+    }
     info
+}
+
+/// The last look at the PC that found something (the launcher looks at its start).
+static KNOWN: std::sync::Mutex<Option<SystemInfo>> = std::sync::Mutex::new(None);
+
+/// What a look at the PC found last, or a new look when none did: right after a crash the
+/// PC can be too busy for one (PowerShell's 8 seconds ran out, and a crash report went with
+/// no hardware at all).
+pub(crate) fn known_or_detect() -> SystemInfo {
+    let known = KNOWN.lock().ok().and_then(|k| k.clone());
+    known.unwrap_or_else(detect)
 }
 
 #[cfg(windows)]
