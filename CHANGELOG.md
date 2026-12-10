@@ -15,6 +15,7 @@ from it is in [CHANGES.md](CHANGES.md).
 
 ### Added
 - **The MULTI bar can be hidden for good:** F10 > Linkomods > Kerosene Multi > Status line (on or off, kept for the next starts; with Kerosene Multi 1.1.1-linkoarts it is taken at once). F3 still hides and shows it while playing.
+- **Players' names above their heads in LinkoArts Online** (Kerosene Multi 1.1.1-linkoarts): each lobby player's name is drawn over their double, smaller and fainter farther away, none past 150 m. F10 > Linkomods > Kerosene Multi > Names above players turns them off.
 
 ### Changed
 - **Kerosene Multi is run from LinkoArts' own menus.** With Kerosene Multi 1.1.1-linkoarts the lobby, making a private or public lobby, leaving it and the public lobby list are in F10 > Linkomods > Party (the mod's key-1 page and Kerosene's Addons pages are gone); the launcher's hints and the mod's keys in F10 say so.

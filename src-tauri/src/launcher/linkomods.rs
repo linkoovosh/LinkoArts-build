@@ -53,6 +53,18 @@ const MULTI: &[Row] = &[
     },
     Row {
         file: "Multi/settings.ini",
+        key: "names",
+        label: ["Ники над игроками", "Names above players"],
+        about: [
+            "Имя каждого игрока лобби над его головой; дальше 150 м не видно. Выкл - без имён.",
+            "Each lobby player's name above their head, up to 150 m away. Off: no names.",
+        ],
+        now: true,
+        default: "1",
+        choices: ON_OFF,
+    },
+    Row {
+        file: "Multi/settings.ini",
         key: "sync_hz",
         label: ["Частота позиций", "Position rate"],
         about: [
