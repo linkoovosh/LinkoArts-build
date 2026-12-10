@@ -1219,11 +1219,33 @@ pub(crate) fn latest() -> Result<Release, String> {
 }
 
 fn latest_within(max_age: std::time::Duration) -> Result<Release, String> {
-    let list = crate::github::releases(max_age)?;
-    let releases: Vec<ApiRelease> = serde_json::from_str(&list)
-        .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
-    remember(&releases);
-    pick(releases, wanted_tag().as_deref())
+    let from_github = crate::github::releases(max_age).and_then(|list| {
+        serde_json::from_str::<Vec<ApiRelease>>(&list)
+            .map_err(|error| msg!("GitHub sent something unreadable: {error}."))
+    });
+    match from_github {
+        Ok(releases) => {
+            remember(&releases);
+            pick(releases, wanted_tag().as_deref())
+        }
+        // GitHub could not be read: the newest build as the MurCHAT mirror's signed list says,
+        // unless the player chose another release (the mirror keeps the newest only).
+        Err(error) => match (crate::mirror::item("build"), wanted_tag()) {
+            (Ok(item), wanted)
+                if item.size <= MAX_ZIP_BYTES
+                    && wanted
+                        .as_deref()
+                        .is_none_or(|tag| tag.eq_ignore_ascii_case(&item.tag)) =>
+            {
+                Ok(Release {
+                    tag: item.tag,
+                    size: item.size,
+                    sha256: item.sha256,
+                })
+            }
+            _ => Err(error),
+        },
+    }
 }
 
 /// The tags of the releases that carry the ZIP, newest first, as the list of releases last read
@@ -1379,6 +1401,48 @@ fn download(job: &Arc<Mutex<Job>>, ctx: &Ctx, release: &Release, to: &Path) -> R
     Ok(())
 }
 
+/// The build's ZIP from the MurCHAT mirror, after its download from GitHub failed (`error`):
+/// only the same file (the mirror's signed list names this tag with this SHA-256).
+fn from_mirror(
+    job: &Arc<Mutex<Job>>,
+    ctx: &Ctx,
+    release: &Release,
+    to: &Path,
+    error: String,
+) -> Result<(), String> {
+    if error == "stopped" {
+        return Err(error);
+    }
+    let item = match crate::mirror::item("build") {
+        Ok(item) if item.tag == release.tag && item.sha256 == release.sha256 => item,
+        _ => return Err(error),
+    };
+    job.lock().unwrap().log.push(format!(
+        "GitHub failed ({error}); downloading the same file from the MurCHAT mirror"
+    ));
+    ctx.request_repaint();
+    let stop_job = job.clone();
+    let mut said = 0u64;
+    crate::mirror::fetch_to(
+        &item,
+        to,
+        &move || stop_job.lock().unwrap().stopped,
+        &mut |got, size| {
+            let quarter = got * 4 / size.max(1);
+            if quarter > said {
+                said = quarter;
+                job.lock().unwrap().log.push(format!(
+                    "downloaded {:.1} of {:.1} MB (MurCHAT mirror)",
+                    got as f64 / 1048576.0,
+                    size as f64 / 1048576.0
+                ));
+                ctx.request_repaint();
+            }
+        },
+    )
+    .map_err(|mirror| format!("{error}; the MurCHAT mirror: {mirror}"))
+}
+
 /// Unpacks the build's ZIP into the new folder `to`. The ZIP has one folder at its top, which is
 /// left out, and Windows' own archiver writes its paths with `\`. Entries are plain files and
 /// folders under `to`; anything else refuses the whole ZIP. The package's double-click files with
@@ -1514,6 +1578,7 @@ pub(crate) fn install(job: &Arc<Mutex<Job>>, ctx: &Ctx, updating: bool) -> Resul
         .map_err(|error| format!("cannot make {}: {error}", downloads.display()))?;
     let zip_path = downloads.join(format!("{}-{ASSET}", release.tag));
     let result = download(job, ctx, &release, &zip_path)
+        .or_else(|error| from_mirror(job, ctx, &release, &zip_path, error))
         .and_then(|()| place(job, ctx, &zip_path, &release.tag, updating));
     let _ = std::fs::remove_file(&zip_path);
     result

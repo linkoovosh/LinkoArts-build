@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.7.0
+
+### Added
+- **The MurCHAT mirror, when GitHub fails.** For players who cannot reach GitHub, the MurCHAT server keeps one copy of the newest launcher, build and mods (Kerosene, Kerosene Multi, VISE, Modmee, Protagonist Swap, ViceMon, Meritline; not Menyoo DX12, whose core is closed). The launcher still goes to GitHub first, and takes a file from `https://linkoarst-murchat.ru/linkoarts/mirror/` only when GitHub failed: for the build's install or update, its own update, and a mod's install or the check for its update. What it takes is checked: the mirror's list must carry the ed25519 signature that GitHub Actions makes with a key only they have (the launcher carries the public half), the list may not be older than one already seen (no going back to an older build), and each file's size and SHA-256 must be the list's, so a mirror that was broken into could hand out nothing else. The mirror serves two downloads at a time and one per player: the launcher fetches one file at a time, waits its turn when the mirror is busy, and goes on from where a broken download stopped.
+
 ## 0.6.9
 
 ### Fixed

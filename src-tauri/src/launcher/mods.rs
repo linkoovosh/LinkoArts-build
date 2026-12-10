@@ -439,7 +439,32 @@ fn pick(def: &ModDef, releases: Vec<ApiRelease>) -> Option<Found> {
         })
 }
 
+/// The newest release of `def`: from GitHub, or when GitHub could not be read, from the MurCHAT
+/// mirror's signed list (`url` empty: [`download`] takes it from the mirror).
 fn look_up(def: &ModDef) -> Result<Found, String> {
+    match look_up_github(def) {
+        Ok(found) => found.ok_or_else(|| {
+            msg!(
+                "{name} has no release file for this build yet.",
+                name = def.name
+            )
+        }),
+        Err(error) => match crate::mirror::item(&format!("mod:{}", def.id)) {
+            Ok(item) if item.size <= MAX_DOWNLOAD => Ok(Found {
+                tag: item.tag,
+                asset: item.file,
+                size: item.size,
+                url: String::new(),
+                sha256: Some(item.sha256),
+            }),
+            _ => Err(error),
+        },
+    }
+}
+
+/// GitHub's newest release of `def`: an error when GitHub could not be read, none when it has
+/// no release with the mod's file.
+fn look_up_github(def: &ModDef) -> Result<Option<Found>, String> {
     let url = format!(
         "https://api.github.com/repos/{}/releases?per_page=20",
         def.release_repo
@@ -453,12 +478,7 @@ fn look_up(def: &ModDef) -> Result<Found, String> {
         .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
     let releases: Vec<ApiRelease> = serde_json::from_str(&body)
         .map_err(|error| msg!("GitHub sent something unreadable: {error}."))?;
-    pick(def, releases).ok_or_else(|| {
-        msg!(
-            "{name} has no release file for this build yet.",
-            name = def.name
-        )
-    })
+    Ok(pick(def, releases))
 }
 
 /// The newest tags last looked up, and when: asked at most every ten minutes.
@@ -504,7 +524,31 @@ enum Work {
 
 const MAX_DOWNLOAD: u64 = 200 * 1024 * 1024;
 
-fn download(found: &Found) -> Result<Vec<u8>, String> {
+/// `found`'s file: from GitHub, or from the MurCHAT mirror when GitHub failed (or was not read
+/// at all), only the same file as its signed list says.
+fn download(id: &str, found: &Found) -> Result<Vec<u8>, String> {
+    let from_github = if found.url.is_empty() {
+        Err("GitHub could not be read".to_owned())
+    } else {
+        download_github(found)
+    };
+    match from_github {
+        Ok(bytes) => Ok(bytes),
+        Err(error) => match crate::mirror::item(&format!("mod:{id}")) {
+            Ok(item)
+                if item.tag == found.tag
+                    && item.file == found.asset
+                    && found.sha256.as_deref() == Some(item.sha256.as_str()) =>
+            {
+                crate::mirror::fetch(&item)
+                    .map_err(|mirror| format!("{error}; the MurCHAT mirror: {mirror}"))
+            }
+            _ => Err(error),
+        },
+    }
+}
+
+fn download_github(found: &Found) -> Result<Vec<u8>, String> {
     if found.size > MAX_DOWNLOAD {
         return Err(msg!("{asset} is too big for a mod.", asset = found.asset));
     }
@@ -740,7 +784,7 @@ fn with_ini_value(text: &str, key: &str, value: &str) -> String {
 
 fn install_now(def: &ModDef) -> Result<(), String> {
     let found = look_up(def)?;
-    let bytes = download(&found)?;
+    let bytes = download(def.id, &found)?;
     let dir = root().join(def.id);
     let fresh = dir.join("files.new");
     let _ = std::fs::remove_dir_all(&fresh);

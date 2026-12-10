@@ -1,0 +1,78 @@
+{
+ "version": 1,
+ "generated": "2026-12-10T07:03:23Z",
+ "items": [
+  {
+   "id": "launcher",
+   "tag": "launcher-v0.6.9",
+   "file": "LinkoArts-Launcher.exe",
+   "size": 17919488,
+   "sha256": "0844d5aa4466df44f6ac4fc7a40df48c844784105f2baa1f01a7e52f6d6faffa",
+   "source": "https://github.com/linkoovosh/LinkoArts-build/releases/download/launcher-v0.6.9/LinkoArts-Launcher.exe"
+  },
+  {
+   "id": "build",
+   "tag": "v0.40",
+   "file": "LinkoArts-build.zip",
+   "size": 33032693,
+   "sha256": "b89e82b19361c08a69dea9b242a3224e29379505a0679bec871e2c584c0c5edb",
+   "source": "https://github.com/linkoovosh/LinkoArts-build/releases/download/v0.40/LinkoArts-build.zip"
+  },
+  {
+   "id": "mod:kerosene-multi",
+   "tag": "v1.0.1-linkoarts.3",
+   "file": "kerosene-multi-1.0.1-linkoarts.3.zip",
+   "size": 454994,
+   "sha256": "44a36062a68e96ffbefa1074742f9f2a1101b6ebe7426776629368cf8a5b0cb7",
+   "source": "https://github.com/linkoovosh/Kerosene-multiplayer/releases/download/v1.0.1-linkoarts.3/kerosene-multi-1.0.1-linkoarts.3.zip"
+  },
+  {
+   "id": "mod:kerosene",
+   "tag": "v0.10.1-alpha",
+   "file": "Kerosene-0.10.1-alpha-larp.zip",
+   "size": 2720281,
+   "sha256": "eae4d5c6810efa65087279b0241fba6a45cdfaa9b43cee0549d60d37d0fef537",
+   "source": "https://github.com/ACDevkit/Kerosene/releases/download/v0.10.1-alpha/Kerosene-0.10.1-alpha-larp.zip"
+  },
+  {
+   "id": "mod:vise",
+   "tag": "v0.3.2",
+   "file": "VISE-Runner-Bundle-0.3.2-windows-x64.zip",
+   "size": 3768827,
+   "sha256": "0041315ed9634add93ee2ebeb27105f3e9d0e62cf5c114d355ac969be8e21c42",
+   "source": "https://github.com/letilav0/VISE/releases/download/v0.3.2/VISE-Runner-Bundle-0.3.2-windows-x64.zip"
+  },
+  {
+   "id": "mod:modmee",
+   "tag": "v0.25.3",
+   "file": "ModmeeCharacterEditor-0.25.3.zip",
+   "size": 2270078,
+   "sha256": "66a5bfd0fc295656ca955f21291b194b9c2b8efcd24c51bffbf85db535b86524",
+   "source": "https://github.com/Modmee/modmee-character-editor/releases/download/v0.25.3/ModmeeCharacterEditor-0.25.3.zip"
+  },
+  {
+   "id": "mod:protagonist-swap",
+   "tag": "alpha-2.1",
+   "file": "ProtagonistSwapMod-alpha2.1.zip",
+   "size": 499239,
+   "sha256": "cc582ac94aa2c1ad7f4bfa4858c7f8a3db2293895cb5a1453632c19a5d38f430",
+   "source": "https://github.com/Sweet-Victory/protagonist-swap-mod/releases/download/alpha-2.1/ProtagonistSwapMod-alpha2.1.zip"
+  },
+  {
+   "id": "mod:vicemon",
+   "tag": "v1.0.1",
+   "file": "ViceMon.asi",
+   "size": 891392,
+   "sha256": "395eae576ea34bd52a0242dae6c7215152c972fdf74a135208b9e12224b70bc0",
+   "source": "https://github.com/PEVsufferer/ViceMon/releases/download/v1.0.1/ViceMon.asi"
+  },
+  {
+   "id": "mod:meritline",
+   "tag": "v1.0.0",
+   "file": "Achievements.dll",
+   "size": 2156544,
+   "sha256": "6135f5a3e44fce31ebf022e92f737e3d9e54f78c1b1d087d91555eb8018f5108",
+   "source": "https://github.com/iamdopamine/Meritline/releases/download/v1.0.0/Achievements.dll"
+  }
+ ]
+}

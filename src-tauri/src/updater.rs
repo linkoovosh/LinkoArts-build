@@ -208,8 +208,20 @@ fn check_release() -> Result<State, String> {
     }
     // Every release, not `releases/latest`: that one may be a release of the build. The list is
     // the one the build's own check reads, kept for a few minutes (github.rs).
-    let list = crate::github::releases(Duration::from_secs(300))?;
-    let releases: Vec<Release> = serde_json::from_str(&list).map_err(|error| error.to_string())?;
+    let releases: Vec<Release> = match crate::github::releases(Duration::from_secs(300))
+        .and_then(|list| serde_json::from_str(&list).map_err(|error| error.to_string()))
+    {
+        Ok(releases) => releases,
+        // GitHub could not be read: the newest launcher as the MurCHAT mirror's signed list says.
+        Err(error) => match crate::mirror::item("launcher") {
+            Ok(item) if item.file == ASSET => vec![serde_json::from_value(serde_json::json!({
+                "tag_name": item.tag,
+                "assets": [{ "name": item.file, "size": item.size, "digest": format!("sha256:{}", item.sha256) }],
+            }))
+            .map_err(|e| e.to_string())?],
+            _ => return Err(error),
+        },
+    };
     let current =
         version(env!("CARGO_PKG_VERSION")).ok_or(msg_str!("The installed version is invalid."))?;
     match newest(releases) {
@@ -240,16 +252,32 @@ fn download_release(release: &Release) -> Result<DownloadedUpdate, String> {
         return Err(msg_str!("The download size is outside the supported limit.").into());
     }
     let url = format!("{RELEASES}/download/{}/{ASSET}", release.tag_name);
-    let response = agent()
+    let from_github = agent()
         .get(&url)
         .call()
-        .map_err(|error| error.to_string())?;
-    let mut bytes = Vec::new();
-    response
-        .into_reader()
-        .take(asset.size + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| error.to_string())
+        .and_then(|response| {
+            let mut bytes = Vec::new();
+            response
+                .into_reader()
+                .take(asset.size + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|error| error.to_string())
+                .map(|_| bytes)
+        });
+    let bytes = match from_github {
+        Ok(bytes) => bytes,
+        // GitHub failed: the same file from the MurCHAT mirror, if its signed list has it.
+        Err(error) => match crate::mirror::item("launcher") {
+            Ok(item)
+                if item.tag == release.tag_name && item.sha256 == digest.to_ascii_lowercase() =>
+            {
+                crate::mirror::fetch(&item)
+                    .map_err(|mirror| format!("{error}; the MurCHAT mirror: {mirror}"))?
+            }
+            _ => return Err(error),
+        },
+    };
     if !matches_asset(&bytes, asset.size, digest) {
         return Err(
             msg_str!("The download did not match GitHub’s size and SHA-256 checksum.").into(),

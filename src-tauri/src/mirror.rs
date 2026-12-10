@@ -1,0 +1,375 @@
+//! The MurCHAT mirror of LinkoArts' newest files: taken only when GitHub failed.
+//!
+//! The MurCHAT server keeps one copy of the newest launcher, build and mods, as the signed list
+//! `mirror-manifest.json` says (made and signed by GitHub Actions in linkoovosh/LinkoArts-build
+//! with a key only it has; the public half is below). A file is taken from the mirror only when
+//! its download from GitHub (or GitHub's list of releases) failed, only if the list's ed25519
+//! signature holds, the list is not older than one this launcher already saw, and the file's
+//! size and SHA-256 are the list's. The server serves two downloads at a time and one per
+//! address: files are fetched one at a time, a 503 waits its Retry-After, and a broken
+//! download goes on from where it stopped (Range).
+
+use std::io::Read;
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+/// Where the mirror is.
+pub(crate) const BASE: &str = "https://linkoarst-murchat.ru/linkoarts/mirror/";
+
+/// The public key the list is signed for (ed25519, raw): its private half is the secret
+/// MIRROR_SIGNING_KEY of the build's repository, which only its Actions read.
+const PUBLIC_KEY: &str = "Ey4XA/GoaVrfe//hjEB/xT63UwJ8qh2hKiu9B2JDbR4=";
+
+/// How long a waiting turn at the mirror may last in all (it serves two at a time).
+const MOST_WAIT: Duration = Duration::from_secs(15 * 60);
+
+/// A file the mirror keeps.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Item {
+    pub id: String,
+    pub tag: String,
+    pub file: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+impl Item {
+    fn url(&self) -> String {
+        format!("{BASE}{}/{}", self.id.replace(':', "%3A"), self.file)
+    }
+}
+
+/// The list last read and checked, and when.
+static LIST: Mutex<Option<(Instant, Vec<Item>)>> = Mutex::new(None);
+
+fn agent() -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(20))
+        .timeout_read(Duration::from_secs(90))
+        .user_agent(crate::brand::USER_AGENT)
+        .build()
+}
+
+/// The mirror's file `id` (`launcher`, `build`, `mod:<id>`), from its checked list.
+pub(crate) fn item(id: &str) -> Result<Item, String> {
+    let items = list()?;
+    items
+        .into_iter()
+        .find(|item| item.id == id)
+        .ok_or_else(|| format!("the MurCHAT mirror has no {id}"))
+}
+
+fn list() -> Result<Vec<Item>, String> {
+    if let Some((at, items)) = LIST.lock().unwrap().as_ref() {
+        if at.elapsed() < Duration::from_secs(60) {
+            return Ok(items.clone());
+        }
+    }
+    let json = get_small(&format!("{BASE}mirror-manifest.json"))?;
+    let sig = get_small(&format!("{BASE}mirror-manifest.sig"))?;
+    let items = checked(&json, &sig, seen().as_deref())?;
+    LIST.lock()
+        .unwrap()
+        .replace((Instant::now(), items.1.clone()));
+    remember_seen(&items.0);
+    Ok(items.1)
+}
+
+fn get_small(url: &str) -> Result<Vec<u8>, String> {
+    let response = agent()
+        .get(url)
+        .call()
+        .map_err(|error| format!("the MurCHAT mirror could not be reached: {error}"))?;
+    let mut bytes = Vec::new();
+    response
+        .into_reader()
+        .take(256 * 1024)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("the MurCHAT mirror's list broke off: {error}"))?;
+    Ok(bytes)
+}
+
+/// The list's items, if its signature holds and it is well formed and not older than `seen`
+/// (a mirror handing out an older list is refused: no going back to an older build). Returns
+/// the list's `generated` too.
+fn checked(json: &[u8], sig: &[u8], seen: Option<&str>) -> Result<(String, Vec<Item>), String> {
+    let sig = std::str::from_utf8(sig).map_err(|_| "the mirror's signature is not text")?;
+    let sig = base64(sig.trim()).ok_or("the mirror's signature is not base64")?;
+    let key = base64(PUBLIC_KEY).expect("the public key is base64");
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, key)
+        .verify(json, &sig)
+        .map_err(|_| "the MurCHAT mirror's list is not signed by LinkoArts")?;
+    let value: Value =
+        serde_json::from_slice(json).map_err(|error| format!("the mirror's list: {error}"))?;
+    if value["version"].as_u64() != Some(1) {
+        return Err("the mirror's list is of another version".into());
+    }
+    let generated = value["generated"].as_str().unwrap_or_default().to_owned();
+    if generated.len() != 20 || !generated.ends_with('Z') {
+        return Err("the mirror's list has no date".into());
+    }
+    if seen.is_some_and(|seen| generated.as_str() < seen) {
+        return Err("the MurCHAT mirror's list is older than one already seen".into());
+    }
+    let mut items = Vec::new();
+    for v in value["items"]
+        .as_array()
+        .ok_or("the mirror's list has no items")?
+    {
+        let item = Item {
+            id: v["id"].as_str().unwrap_or_default().to_owned(),
+            tag: v["tag"].as_str().unwrap_or_default().to_owned(),
+            file: v["file"].as_str().unwrap_or_default().to_owned(),
+            size: v["size"].as_u64().unwrap_or(0),
+            sha256: v["sha256"].as_str().unwrap_or_default().to_owned(),
+        };
+        let id_ok = item.id == "launcher"
+            || item.id == "build"
+            || item.id.strip_prefix("mod:").is_some_and(|m| {
+                !m.is_empty()
+                    && m.len() <= 40
+                    && m.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            });
+        let file_ok = !item.file.is_empty()
+            && item.file.len() <= 120
+            && !item.file.starts_with('.')
+            && item
+                .file
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b));
+        let sha_ok = item.sha256.len() == 64
+            && item
+                .sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        if !id_ok || !file_ok || !sha_ok || item.size == 0 || item.size > 1 << 30 {
+            return Err(format!("the mirror's list has a bad item: {}", item.id));
+        }
+        items.push(item);
+    }
+    Ok((generated, items))
+}
+
+fn seen_file() -> std::path::PathBuf {
+    if cfg!(test) {
+        return std::env::temp_dir().join(format!("linkoarts-mirror-seen-{}", std::process::id()));
+    }
+    crate::default_workspace().join("mirror-seen.txt")
+}
+
+fn seen() -> Option<String> {
+    std::fs::read_to_string(seen_file())
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+
+fn remember_seen(generated: &str) {
+    if seen().as_deref().is_none_or(|s| generated > s) {
+        let _ = std::fs::write(seen_file(), generated);
+    }
+}
+
+/// Fetches `item` from the mirror into memory: one download at a time, waiting a busy
+/// mirror's turn, going on from where a broken one stopped; its size and SHA-256 checked.
+pub(crate) fn fetch(item: &Item) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::with_capacity(item.size as usize);
+    fetch_with(item, &|| false, &mut |chunk, _| {
+        bytes.extend_from_slice(chunk);
+        Ok(())
+    })?;
+    Ok(bytes)
+}
+
+/// [`fetch`] into the file `to` (the build's ZIP), saying how far it got; `stopped` ends it.
+pub(crate) fn fetch_to(
+    item: &Item,
+    to: &Path,
+    stopped: &dyn Fn() -> bool,
+    progress: &mut dyn FnMut(u64, u64),
+) -> Result<(), String> {
+    use std::io::Write;
+    let mut file = std::fs::File::create(to)
+        .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
+    let size = item.size;
+    fetch_with(item, stopped, &mut |chunk, got| {
+        file.write_all(chunk)
+            .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
+        progress(got, size);
+        Ok(())
+    })?;
+    file.sync_all()
+        .map_err(|error| format!("cannot write {}: {error}", to.display()))
+}
+
+/// What takes each piece of a download, and how much has come in all.
+type Take<'a> = dyn FnMut(&[u8], u64) -> Result<(), String> + 'a;
+
+/// One download at a time across the launcher: the mirror counts one per address.
+static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> Result<(), String> {
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let started = Instant::now();
+    let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
+    let mut got = 0u64;
+    let mut breaks = 0;
+    let mut buffer = vec![0u8; 256 * 1024];
+    while got < item.size {
+        if stopped() {
+            return Err("stopped".into());
+        }
+        let mut request = agent().get(&item.url());
+        if got > 0 {
+            request = request.set("Range", &format!("bytes={got}-"));
+        }
+        let response = match request.call() {
+            Ok(response) => response,
+            Err(ureq::Error::Status(503, response)) => {
+                // Two are downloading: wait the turn the mirror says.
+                let wait = response
+                    .header("Retry-After")
+                    .and_then(|v| v.trim().parse::<u64>().ok())
+                    .unwrap_or(15)
+                    .clamp(5, 60);
+                if started.elapsed() + Duration::from_secs(wait) > MOST_WAIT {
+                    return Err("the MurCHAT mirror stayed busy".into());
+                }
+                for _ in 0..wait {
+                    if stopped() {
+                        return Err("stopped".into());
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                continue;
+            }
+            Err(error) => return Err(format!("the MurCHAT mirror could not be reached: {error}")),
+        };
+        if got > 0 && response.status() != 206 {
+            // It did not go on from where it stopped: the next try starts over.
+            return Err("the MurCHAT mirror did not resume the download".into());
+        }
+        let mut reader = response.into_reader().take(item.size - got);
+        loop {
+            match reader.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => {
+                    hash.update(&buffer[..n]);
+                    got += n as u64;
+                    take(&buffer[..n], got)?;
+                    if stopped() {
+                        return Err("stopped".into());
+                    }
+                }
+                Err(_) => {
+                    breaks += 1;
+                    if breaks > 5 {
+                        return Err("the download from the MurCHAT mirror kept breaking off".into());
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    let sha = hex(hash.finish().as_ref());
+    if got != item.size || sha != item.sha256 {
+        // The mirror may have just moved to a newer list: read it again next time.
+        LIST.lock().unwrap().take();
+        return Err("the file from the MurCHAT mirror did not match the signed list".into());
+    }
+    Ok(())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut acc = 0u32;
+    let mut bits = 0;
+    for c in text.bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            b'\r' | b'\n' => continue,
+            _ => return None,
+        };
+        acc = (acc << 6) | v as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A list signed by the real key in GitHub Actions (taken from the first run).
+    const JSON: &str = include_str!("../tests/mirror-manifest.json");
+    const SIG: &str = include_str!("../tests/mirror-manifest.sig");
+
+    #[test]
+    fn the_signed_list_holds_and_a_changed_one_does_not() {
+        let (generated, items) = checked(JSON.as_bytes(), SIG.as_bytes(), None).unwrap();
+        assert!(generated.ends_with('Z'));
+        assert!(items
+            .iter()
+            .any(|i| i.id == "build" && i.file == "LinkoArts-build.zip"));
+        assert!(items.iter().any(|i| i.id == "launcher"));
+        assert!(!items.iter().any(|i| i.id == "mod:menyoo"));
+        let changed = JSON.replacen("LinkoArts-build.zip", "LinkoArts-build.zap", 1);
+        assert!(checked(changed.as_bytes(), SIG.as_bytes(), None).is_err());
+        assert!(checked(JSON.as_bytes(), b"AAAA", None).is_err());
+    }
+
+    #[test]
+    fn an_older_list_than_one_seen_is_refused() {
+        assert!(checked(
+            JSON.as_bytes(),
+            SIG.as_bytes(),
+            Some("2099-01-01T00:00:00Z")
+        )
+        .is_err());
+        assert!(checked(
+            JSON.as_bytes(),
+            SIG.as_bytes(),
+            Some("2020-01-01T00:00:00Z")
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn an_item_url_escapes_the_mod_colon() {
+        let item = Item {
+            id: "mod:kerosene".into(),
+            tag: "v1".into(),
+            file: "Kerosene-1-larp.zip".into(),
+            size: 1,
+            sha256: "0".repeat(64),
+        };
+        assert_eq!(
+            item.url(),
+            format!("{BASE}mod%3Akerosene/Kerosene-1-larp.zip")
+        );
+    }
+
+    #[test]
+    fn base64_reads_the_key() {
+        assert_eq!(base64(PUBLIC_KEY).unwrap().len(), 32);
+        assert_eq!(base64("Zm9vYmFy").unwrap(), b"foobar");
+    }
+}
