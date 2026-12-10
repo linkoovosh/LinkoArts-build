@@ -1,5 +1,12 @@
 **English** · [Русский ниже](#русский)
 
+> **0.43: fewer hangs on cards under 10 GB.** The automatic streaming budget (a third of the card) now grows while
+> the pool is full and the card has room: by what is needed and 64 MB, one step at a time, keeping 512 MB of the card
+> free, at most to the game's own budget; it steps back when the card runs short. A budget set in F10 does not move.
+> From a player's log (laptop RTX 4060 8 GB): the pool sat at 2396 of 2396 MB, refused 52 million times a minute with
+> 2 GB of the card free, until the game stopped in a wait the loan of 0.40 does not cover. **Not checked in a real
+> game yet.** Everything else is 0.42, below.
+
 > **0.42: the base is larp main a844865 of 10 Dec 2026 (38 changes since 0.41), with fewer crashes.** larp fixed
 > writes and reads of freed memory and thread races that can end the game with `0xc0000005` (#5488, #5461, #5490,
 > #5470, #5466), the order of ray-tracing barriers and GPU queues (#5464, #5484, #5507, against NVIDIA hangs), squares
@@ -253,6 +260,13 @@
 ---
 
 ## Русский
+
+> **0.43: меньше зависаний на картах до 10 ГБ.** Автоматический лимит подгрузки (треть видеопамяти) теперь растёт,
+> когда пул полон, а на видеокарте есть место: на нужное и ещё 64 МБ, шаг за шагом, оставляя 512 МБ видеопамяти
+> свободными, не выше собственного лимита игры; когда места мало — возвращается обратно. Лимит из F10 не меняется.
+> По журналу игрока (ноутбук RTX 4060 8 ГБ): пул стоял на 2396 из 2396 МБ, 52 млн отказов в минуту при 2 ГБ свободной
+> видеопамяти, пока игра не встала в ожидании, которое заём из 0.40 не покрывает. **В настоящей игре ещё не
+> проверено.** Всё остальное — как в 0.42, ниже.
 
 > **0.42: основа — larp main a844865 от 10.12.2026 (38 правок после 0.41), меньше вылетов.** larp исправил запись
 > и чтение уже освобождённой памяти и гонки потоков, которые могут ронять игру с `0xc0000005` (#5488, #5461, #5490,

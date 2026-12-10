@@ -19397,7 +19397,7 @@ pub(crate) mod wait_test_support;
 
 /// LinkoArts: the window's name, this build and its number (on larp). The number is the
 /// build's in `linkoarts/linkoarts.json`; a test holds the two together.
-const BUILD_CAPTION: &str = "LinkoArts | v0.42";
+const BUILD_CAPTION: &str = "LinkoArts | v0.43";
 
 #[cfg(test)]
 mod build_caption_tests {
