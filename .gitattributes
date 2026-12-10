@@ -1,0 +1,2 @@
+src-tauri/tests/mirror-manifest.json -text
+src-tauri/tests/mirror-manifest.sig -text
