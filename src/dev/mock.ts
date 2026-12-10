@@ -105,7 +105,8 @@ const state = {
       ? [{ id: "9", name: "Bob", handle: "Bob", status: "online", playing: true, joinable: true, invite: null, via: "Котики GTA" }]
       : [],
     asked_in: params.has("murchat") ? { from: "Кира", let_in: true } : null,
-    join: null,
+    // ?invite=1: a friend's invite, asked in the launcher.
+    join: params.has("invite") ? { seq: 1, from: "Кира#0042", lobby: "code:K7Q2ZP", state: "ask" } : null,
     reports: "ask",
     report_ask: params.has("crashreport") ? { seq: 1, summary: "device_removed 0x887a0005" } : null,
     report_state: "",
