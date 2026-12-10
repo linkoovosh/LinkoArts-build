@@ -6,6 +6,16 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.7.2
+
+### Fixed
+- **No "Warm-up failed" for LinkoArts build.** The build (larp) translates its shaders in the game and has no warm-up command, so "Warm up shaders" in the build's menu and "warm up before Play" from an older setting ended in "Warm-up failed". The menu item is gone for LinkoArts build and Play no longer tries it.
+- **ViceMon 1.1.0 is installed.** From 1.1.0 ViceMon comes as a ZIP (`ViceMon-v<version>-win64.zip`) with no loose `ViceMon.asi`, so the launcher stayed on 1.0.1. It now takes `ViceMon.asi` out of the ZIP.
+- **A mod from the MurCHAT mirror must be the file the launcher takes that mod from.** A mirror list that names a file of another shape (an older one) is not used for that mod.
+
+### Changed
+- The hints about public lobbies point to Kerosene's menu (Addons > Kerosene Multi), where Kerosene Multi 1.1 keeps its pages; key 1 was the page of versions before 1.1.
+
 ## 0.7.1
 
 ### Added
