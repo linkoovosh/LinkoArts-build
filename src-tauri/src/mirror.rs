@@ -218,6 +218,7 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
     let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
     let mut got = 0u64;
     let mut breaks = 0;
+    let mut etag: Option<String> = None;
     let mut buffer = vec![0u8; 256 * 1024];
     while got < item.size {
         if stopped() {
@@ -226,6 +227,10 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
         let mut request = agent().get(&item.url());
         if got > 0 {
             request = request.set("Range", &format!("bytes={got}-"));
+            // The same file only: a mirror that moved to a newer one sends it whole (200).
+            if let Some(tag) = &etag {
+                request = request.set("If-Range", tag);
+            }
         }
         let response = match request.call() {
             Ok(response) => response,
@@ -250,8 +255,11 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
             Err(error) => return Err(format!("the MurCHAT mirror could not be reached: {error}")),
         };
         if got > 0 && response.status() != 206 {
-            // It did not go on from where it stopped: the next try starts over.
+            // It did not go on from where it stopped (the file changed): the next try starts over.
             return Err("the MurCHAT mirror did not resume the download".into());
+        }
+        if etag.is_none() {
+            etag = response.header("ETag").map(str::to_owned);
         }
         let mut reader = response.into_reader().take(item.size - got);
         loop {
