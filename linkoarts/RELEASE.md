@@ -4,7 +4,10 @@
 > writes and reads of freed memory and thread races that can end the game with `0xc0000005` (#5488, #5461, #5490,
 > #5470, #5466), the order of ray-tracing barriers and GPU queues (#5464, #5484, #5507, against NVIDIA hangs), squares
 > in the sky and clouds while the camera turns (#5522). LinkoArts adds larp PRs #5124 and #4620 (not in larp main yet):
-> when the PC is short of memory for a moment, command lists and heaps are tried again instead of ending the game.
+> when the PC is short of memory for a moment, command lists and heaps are tried again instead of ending the game;
+> #4097, a 128 MB reserve above the lowered stream budget for small pieces (on cards under 10 GB; its author measured
+> 21.4 -> 25.0 fps median on 8 GB), joined with 0.40's loans; and #4256, empty texture heaps kept mapped while the card
+> has room, so a late read of a freed texture no longer loses the device.
 > **The shader translator did not change: 0.41's shader cache is kept;** pipelines are built once more.
 
 > **0.41 fixes square shadows on NVIDIA cards, above all the RTX 50 series:** dark 16x16 squares on sunlit
@@ -252,7 +255,10 @@
 > и чтение уже освобождённой памяти и гонки потоков, которые могут ронять игру с `0xc0000005` (#5488, #5461, #5490,
 > #5470, #5466), порядок барьеров трассировки лучей и очередей видеокарты (#5464, #5484, #5507, против зависаний
 > NVIDIA), квадраты на небе и облаках при повороте камеры (#5522). LinkoArts добавляет PR larp #5124 и #4620 (ещё
-> не в их main): когда на миг не хватает памяти, запись команд и рост куч повторяются, а не роняют игру.
+> не в их main): когда на миг не хватает памяти, запись команд и рост куч повторяются, а не роняют игру;
+> #4097 — запас 128 МБ сверх сниженного бюджета для мелких кусков подгрузки (карты до 10 ГБ; у автора на 8 ГБ медиана
+> 21,4 → 25,0 кадра/с), совмещённый с исправлением из 0.40; и #4256 — пустые кучи текстур остаются, пока на видеокарте
+> есть место, и позднее чтение освобождённой текстуры больше не «теряет» видеокарту.
 > **Переводчик шейдеров не менялся: кэш шейдеров с 0.41 подходит;** конвейеры один раз собираются заново.
 
 > **0.41 исправляет квадратные тени на видеокартах NVIDIA, прежде всего RTX 50:** тёмные квадраты 16×16 на
