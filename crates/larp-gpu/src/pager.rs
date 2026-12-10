@@ -180,6 +180,42 @@ pub const STREAMING_PAUSE: u8 = 1 << 1;
 /// the budget) without a loan each.
 const LOAN_STEP: u64 = 64 << 20;
 
+/// LinkoArts: the automatic budget ([`BUDGET_AUTO`]) as [`lower_budget`] set it, the floor
+/// it grows from ([`Locked::grow`]) and shrinks back to ([`Locked::shrink`]); 0 before it.
+static FLOOR: AtomicU64 = AtomicU64::new(0);
+/// The counts of looks at the card ([`crate::cardmem::room`]) of the last growth and of the
+/// last shrink: one step each per look, so a step is seen on the card before the next.
+static GROWN_LOOK: AtomicU64 = AtomicU64::new(0);
+static SHRUNK_LOOK: AtomicU64 = AtomicU64::new(0);
+/// How much an automatic budget grows by past what a refused hand-out needs.
+const GROW_STEP: u64 = 64 << 20;
+/// The card's room (under its target, [`crate::cardmem::room`]) a growth leaves free.
+const GROW_KEEP: u64 = 512 << 20;
+/// Under this much room a grown budget steps back towards [`FLOOR`].
+const SHRINK_UNDER: u64 = 128 << 20;
+
+/// The budget a full pool grows to outside the streaming pause, with `used` in use, a
+/// hand-out of `asked` bytes refused at `budget`, the title's `own` budget and the card's
+/// `room`: enough for the hand-out and [`GROW_STEP`] more (in 64 KiB), at most `own`, and only
+/// where the card keeps [`GROW_KEEP`] of room past what it adds; `None` otherwise (no figures
+/// of the card, no room, or `own` reached).
+fn grown(used: u64, asked: u64, budget: u64, own: u64, room: Option<u64>) -> Option<u64> {
+    let room = room?;
+    let need = used.checked_add(asked)?;
+    let to = (need.saturating_add(GROW_STEP) & !0xFFFF).max(budget).min(own & !0xFFFF);
+    if to < need || to <= budget {
+        return None;
+    }
+    (room >= (to - budget).saturating_add(GROW_KEEP)).then_some(to)
+}
+
+/// The budget a grown one steps back to where the card's `room` fell under
+/// [`SHRINK_UNDER`]: one [`GROW_STEP`] down, never under `floor`; `None` where nothing moves.
+fn shrunk(lowered: u64, floor: u64, room: Option<u64>) -> Option<u64> {
+    let room = room?;
+    (room < SHRINK_UNDER && lowered > floor).then(|| lowered.saturating_sub(GROW_STEP).max(floor) & !0xFFFF)
+}
+
 /// The title's streaming categories, each with a budget of its own.
 const CATEGORIES: usize = 10;
 
@@ -402,6 +438,7 @@ fn lower_budget() {
     unsafe { (t.budget as *mut u64).write_volatile(asked) };
     OWN.store(own, Relaxed);
     LOWERED.store(asked, Relaxed);
+    FLOOR.store(if from == BUDGET_AUTO { asked } else { 0 }, Relaxed);
     let reserve_ceiling = small_reserve_native_ceiling(from, own, process);
     NATIVE_BUDGET.store(reserve_ceiling, Relaxed);
     BUDGET_FROM.store(from, Relaxed);
@@ -550,7 +587,8 @@ impl Locked {
         }
         let mb = |b: u64| b >> 20;
         let (ceiling, room) = match pause {
-            Pause::Off => return false,
+            // LinkoArts: out of the pause an automatic budget may grow while the card has room.
+            Pause::Off => return self.grow(asked),
             Pause::Blind => {
                 if PAUSE_SAID.fetch_or(SAID_BLIND, Relaxed) & SAID_BLIND == 0 {
                     tracing::info!(
@@ -581,6 +619,68 @@ impl Locked {
         self.set_budget(to);
         LOANS.fetch_add(1, Relaxed);
         true
+    }
+
+    /// LinkoArts: a hand-out of `asked` bytes refused at an automatic budget out of the
+    /// streaming pause. The automatic budget is a third of a card under 10 GiB, and a
+    /// title that needs more than that around the player (one with a wardrobe full of
+    /// clothes, a busy street) is refused tens of millions of times a minute and can stop
+    /// in a wait of its own that is not the streaming pause, with gigabytes of the card
+    /// free (a player's log of 10 Dec 2026: 2396 MB in use of 2396, 5.1 GB of 7.2 on the
+    /// card). So the budget grows ([`grown`]) while the card has room, one step per look
+    /// at it, at most to the title's own; it is the new lowered budget, and steps back as
+    /// the room goes ([`Locked::shrink`]). A budget asked for at launch never grows.
+    fn grow(&self, asked: u64) -> bool {
+        let lowered = LOWERED.load(Relaxed);
+        if lowered == 0 || BUDGET_FROM.load(Relaxed) != BUDGET_AUTO || self.budget() != lowered {
+            return false;
+        }
+        let (look, room) = crate::cardmem::room();
+        if look == 0 || GROWN_LOOK.load(Relaxed) == look {
+            return false;
+        }
+        let Some(to) = grown(self.used(), asked, lowered, OWN.load(Relaxed), room) else {
+            return false;
+        };
+        GROWN_LOOK.store(look, Relaxed);
+        self.set_budget(to);
+        LOWERED.store(to, Relaxed);
+        if to >> 28 != lowered >> 28 || lowered == FLOOR.load(Relaxed) {
+            tracing::info!(
+                card_room_mb = room.unwrap_or(0) >> 20,
+                "streamed memory: the pool is full at {} MB out of a streaming pause and the card has room: its \
+                 automatic budget grows to {} MB (at most the title's {} MB, keeping {} MB of the card free)",
+                self.used() >> 20,
+                to >> 20,
+                OWN.load(Relaxed) >> 20,
+                GROW_KEEP >> 20
+            );
+        }
+        true
+    }
+
+    /// LinkoArts: a grown automatic budget ([`Locked::grow`]) steps back towards the floor,
+    /// one [`GROW_STEP`] per look, while the card's room is under [`SHRINK_UNDER`] (the use
+    /// over it is given back as the title lets go, [`repaid`]). The lowered budget then.
+    fn shrink(&self, lowered: u64) -> u64 {
+        let floor = FLOOR.load(Relaxed);
+        if floor == 0 || lowered <= floor {
+            return lowered;
+        }
+        let (look, room) = crate::cardmem::room();
+        if SHRUNK_LOOK.load(Relaxed) == look {
+            return lowered;
+        }
+        let Some(to) = shrunk(lowered, floor, room) else { return lowered };
+        SHRUNK_LOOK.store(look, Relaxed);
+        LOWERED.store(to, Relaxed);
+        if to == floor {
+            tracing::info!(
+                "streamed memory: the card is short of room: the grown budget is back at the automatic {} MB",
+                to >> 20
+            );
+        }
+        to
     }
 
     /// The most the pool may hold in the title's streaming pause
@@ -650,6 +750,7 @@ impl Locked {
         let budget = self.budget();
         let mb = |b: u64| b >> 20;
         if !self.streaming_pause() {
+            let lowered = self.shrink(lowered);
             if CEILING.load(Relaxed) == 0 && budget == lowered && PAUSE_SAID.load(Relaxed) == 0 {
                 return Pause::Off;
             }
@@ -2117,6 +2218,10 @@ mod tests {
         CEILING.store(0, Relaxed);
         LOANS.store(0, Relaxed);
         PAUSE_SAID.store(0, Relaxed);
+        BUDGET_FROM.store(BUDGET_ASKED, Relaxed);
+        FLOOR.store(0, Relaxed);
+        GROWN_LOOK.store(0, Relaxed);
+        SHRUNK_LOOK.store(0, Relaxed);
         unarm_lend();
         unarm_chunk();
         crate::cardmem::set_room(Some(4096 * MIB));
@@ -2157,6 +2262,71 @@ mod tests {
         T_USED.store(2000 * MIB, Relaxed);
         assert!(!t.lend(4 * MIB));
         assert_eq!(T_BUDGET.load(Relaxed), 2000 * MIB);
+    }
+
+    #[test]
+    fn grown_takes_a_step_past_the_need_keeps_room_on_the_card_and_stops_at_the_titles_own() {
+        // The player's log: 2396 of 2396 MB, a page refused, 1.6 GB of room.
+        assert_eq!(grown(2396 * MIB, 64 << 10, 2396 * MIB, 3977 * MIB, Some(1600 * MIB)), Some(2460 * MIB + (64 << 10)));
+        // No figures of the card, or not GROW_KEEP left past the step: no growth.
+        assert_eq!(grown(2396 * MIB, 64 << 10, 2396 * MIB, 3977 * MIB, None), None);
+        assert_eq!(grown(2396 * MIB, 64 << 10, 2396 * MIB, 3977 * MIB, Some(560 * MIB)), None);
+        // Never past the title's own budget; none once there.
+        assert_eq!(grown(3950 * MIB, 4 * MIB, 3950 * MIB, 3977 * MIB, Some(4096 * MIB)), Some(3977 * MIB));
+        assert_eq!(grown(3977 * MIB, 4 * MIB, 3977 * MIB, 3977 * MIB, Some(4096 * MIB)), None);
+        // A hand-out larger than what is left under it is refused.
+        assert_eq!(grown(3900 * MIB, 100 * MIB, 3900 * MIB, 3977 * MIB, Some(4096 * MIB)), None);
+    }
+
+    #[test]
+    fn shrunk_steps_back_to_the_floor_only_when_the_card_is_short() {
+        assert_eq!(shrunk(3000 * MIB, 2396 * MIB, Some(64 * MIB)), Some(2936 * MIB));
+        assert_eq!(shrunk(2420 * MIB, 2396 * MIB, Some(0)), Some(2396 * MIB));
+        assert_eq!(shrunk(3000 * MIB, 2396 * MIB, Some(512 * MIB)), None);
+        assert_eq!(shrunk(2396 * MIB, 2396 * MIB, Some(0)), None);
+        assert_eq!(shrunk(3000 * MIB, 2396 * MIB, None), None);
+    }
+
+    #[test]
+    fn an_automatic_budget_grows_out_of_the_pause_once_a_look_and_steps_back_when_the_card_is_short() {
+        let _serial = title_of_statics(2396 * MIB, 2396 * MIB);
+        BUDGET_FROM.store(BUDGET_AUTO, Relaxed);
+        FLOOR.store(2396 * MIB, Relaxed);
+        crate::cardmem::set_room(Some(1600 * MIB));
+        let t = Locked::take();
+        // Out of the pause the full pool grows, and the grown budget is the lowered one.
+        assert!(t.lend(4 * MIB));
+        assert_eq!(T_BUDGET.load(Relaxed), 2464 * MIB);
+        assert_eq!(LOWERED.load(Relaxed), 2464 * MIB);
+        assert_eq!(LOANS.load(Relaxed), 0);
+        // Once a look: the next refusal before a new look stays refused.
+        T_USED.store(2464 * MIB, Relaxed);
+        assert!(!t.lend(4 * MIB));
+        crate::cardmem::set_room(Some(1500 * MIB));
+        assert!(t.lend(4 * MIB));
+        assert_eq!(T_BUDGET.load(Relaxed), 2532 * MIB);
+        // The card runs short: one step back a look, to the floor at most, the use repaid as it falls.
+        crate::cardmem::set_room(Some(0));
+        T_USED.store(2400 * MIB, Relaxed);
+        t.settle();
+        assert_eq!(LOWERED.load(Relaxed), 2468 * MIB);
+        assert_eq!(T_BUDGET.load(Relaxed), 2468 * MIB);
+        t.settle();
+        assert_eq!(LOWERED.load(Relaxed), 2468 * MIB);
+        for _ in 0..4 {
+            crate::cardmem::set_room(Some(0));
+            t.settle();
+        }
+        assert_eq!(LOWERED.load(Relaxed), 2396 * MIB);
+        assert_eq!(T_BUDGET.load(Relaxed), 2400 * MIB);
+        // A budget asked for at launch never grows.
+        BUDGET_FROM.store(BUDGET_ASKED, Relaxed);
+        FLOOR.store(0, Relaxed);
+        T_USED.store(2396 * MIB, Relaxed);
+        T_BUDGET.store(2396 * MIB, Relaxed);
+        crate::cardmem::set_room(Some(4096 * MIB));
+        assert!(!t.lend(4 * MIB));
+        assert_eq!(T_BUDGET.load(Relaxed), 2396 * MIB);
     }
 
     /// A resource map of `sizes`, all virtual chunks, as the title lays one
