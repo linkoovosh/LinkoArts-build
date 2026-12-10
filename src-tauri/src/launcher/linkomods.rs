@@ -32,8 +32,8 @@ const MULTI: &[Row] = &[
         key: "enabled",
         label: ["Онлайн", "Online"],
         about: [
-            "Выкл: ничего не отправляется и других игроков не видно. Лобби и имя - на странице мода (клавиша 1).",
-            "Off: nothing is sent and no other player is drawn. The lobby and the name are on the mod's page (key 1).",
+            "Выкл: ничего не отправляется и других игроков не видно. Лобби - в F10 → Linkomods → «Пати».",
+            "Off: nothing is sent and no other player is drawn. The lobby is in F10 → Linkomods → Party.",
         ],
         now: true,
         default: "0",
@@ -118,8 +118,8 @@ fn about(id: &str) -> ([&'static str; 2], &'static [Row]) {
     match id {
         "kerosene-multi" => (
             [
-                "1 - страница мультиплеера: лобби, вход по коду, имя. F3 - строка статуса (F8 в версии автора). Держать Alt - список игроков.",
-                "1: the multiplayer page: lobbies, joining by code, your name. F3: the status line (F8 in the author's version). Hold Alt: the players.",
+                "Лобби, открытые лобби, вход по коду - F10 → Linkomods → «Пати». F3 - строка статуса (F8 в версии автора). Держать Alt - список игроков.",
+                "Lobbies, public lobbies, joining by code: F10 → Linkomods → Party. F3: the status line (F8 in the author's version). Hold Alt: the players.",
             ],
             MULTI,
         ),

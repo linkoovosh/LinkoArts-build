@@ -1318,7 +1318,7 @@ pub(crate) fn set_multi(enabled: bool, code: &str, name: &str) -> Result<(), Str
         return Err(msg!("Install {name} first.", name = "Kerosene Multi"));
     }
     let mut text = multi_settings_text();
-    // A new code is a private lobby: the public one the game's page (key 1) chose is let go, or
+    // A new code is a private lobby: the public one picked in the game (F10 Party) is let go, or
     // the mod would go back to it.
     let before = ini_lines(&text)
         .get("lobby_code")
@@ -1588,7 +1588,7 @@ fn multi_view() -> Value {
         "enabled": settings.get("enabled").is_some_and(|v| v == "1"),
         "lobby_code": settings.get("lobby_code").cloned().unwrap_or_default(),
         "name": settings.get("name").cloned().unwrap_or_default(),
-        // A public lobby picked in the game (key 1): it has no code.
+        // A public lobby picked in the game (F10 Party): it has no code.
         "public_lobby": settings.get("lobby_room").is_some_and(|v| !v.is_empty())
             || settings.get("lobby_public").is_some_and(|v| v == "1"),
         "status": status.map(|s| json!({

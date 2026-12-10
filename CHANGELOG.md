@@ -14,7 +14,7 @@ from it is in [CHANGES.md](CHANGES.md).
 - **A mod from the MurCHAT mirror must be the file the launcher takes that mod from.** A mirror list that names a file of another shape (an older one) is not used for that mod.
 
 ### Changed
-- The hints about public lobbies point to Kerosene's menu (Addons > Kerosene Multi), where Kerosene Multi 1.1 keeps its pages; key 1 was the page of versions before 1.1.
+- **Kerosene Multi is run from LinkoArts' own menus.** With Kerosene Multi 1.1.1-linkoarts the lobby, making a private or public lobby, leaving it and the public lobby list are in F10 > Linkomods > Party (the mod's key-1 page and Kerosene's Addons pages are gone); the launcher's hints and the mod's keys in F10 say so.
 
 ## 0.7.1
 
