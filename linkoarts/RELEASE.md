@@ -9,6 +9,9 @@
 > 21.4 -> 25.0 fps median on 8 GB), joined with 0.40's loans; and #4256, empty texture heaps kept mapped while the card
 > has room, so a late read of a freed texture no longer loses the device.
 > **The shader translator did not change: 0.41's shader cache is kept;** pipelines are built once more.
+> **LinkoArts Online** with Kerosene Multi 1.1.1-linkoarts.1: the lobby is run from F10 → Linkomods → «Пати» (create a
+> private or public lobby, the public lobby list, leave), players' names are drawn above their heads, the MULTI bar can
+> be hidden for good. **Not checked in a real game yet** (neither this nor the memory changes above).
 
 > **0.41 fixes square shadows on NVIDIA cards, above all the RTX 50 series:** dark 16x16 squares on sunlit
 > ground and grass with soft shadows on (reports from an RTX 5080 at ultra). The sun shadow's min/max mips were
@@ -260,6 +263,9 @@
 > 21,4 → 25,0 кадра/с), совмещённый с исправлением из 0.40; и #4256 — пустые кучи текстур остаются, пока на видеокарте
 > есть место, и позднее чтение освобождённой текстуры больше не «теряет» видеокарту.
 > **Переводчик шейдеров не менялся: кэш шейдеров с 0.41 подходит;** конвейеры один раз собираются заново.
+> **LinkoArts Online** с Kerosene Multi 1.1.1-linkoarts.1: лобби — в F10 → Linkomods → «Пати» (создать закрытое или
+> публичное лобби, список публичных лобби, выйти), ники игроков видны над головой, полоску MULTI можно скрыть насовсем.
+> **В настоящей игре ещё не проверено** (ни это, ни изменения памяти выше).
 
 > **0.41 исправляет квадратные тени на видеокартах NVIDIA, прежде всего RTX 50:** тёмные квадраты 16×16 на
 > освещённой земле и траве при включённых мягких тенях (жалобы с RTX 5080 на ультра). Мип-уровни солнечной тени
