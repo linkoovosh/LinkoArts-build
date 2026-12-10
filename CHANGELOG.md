@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.6.9
+
+### Fixed
+- **Crash reports carry the hardware again.** A report was made right after the crash, when the PC was still busy (memory 91% full in the first report), and the look at the hardware through PowerShell ran out of its 8 seconds: the report went with no processor, graphics card, memory or Windows. It now takes what the launcher found at its own start. The report's log goes without the terminal colour codes ("[2m...[0m").
+
 ## 0.6.8
 
 ### Fixed
