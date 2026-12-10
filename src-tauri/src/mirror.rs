@@ -375,6 +375,20 @@ mod tests {
         );
     }
 
+    /// The live mirror: its signed list holds and a small file comes whole (by hand: it uses
+    /// the network and a turn at the MurCHAT server).
+    #[test]
+    #[ignore = "uses the live MurCHAT mirror"]
+    fn the_live_mirror_hands_out_a_checked_file() {
+        let item = item("mod:vicemon").expect("the mirror's list");
+        let bytes = fetch(&item).expect("the file");
+        assert_eq!(bytes.len() as u64, item.size);
+        for id in ["launcher", "build", "mod:kerosene", "mod:kerosene-multi"] {
+            assert!(super::item(id).is_ok(), "{id}");
+        }
+        assert!(super::item("mod:menyoo").is_err());
+    }
+
     #[test]
     fn base64_reads_the_key() {
         assert_eq!(base64(PUBLIC_KEY).unwrap().len(), 32);
