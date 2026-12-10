@@ -13,6 +13,9 @@ from it is in [CHANGES.md](CHANGES.md).
 - **ViceMon 1.1.0 is installed.** From 1.1.0 ViceMon comes as a ZIP (`ViceMon-v<version>-win64.zip`) with no loose `ViceMon.asi`, so the launcher stayed on 1.0.1. It now takes `ViceMon.asi` out of the ZIP.
 - **A mod from the MurCHAT mirror must be the file the launcher takes that mod from.** A mirror list that names a file of another shape (an older one) is not used for that mod.
 
+### Added
+- **The MULTI bar can be hidden for good:** F10 > Linkomods > Kerosene Multi > Status line (on or off, kept for the next starts; with Kerosene Multi 1.1.1-linkoarts it is taken at once). F3 still hides and shows it while playing.
+
 ### Changed
 - **Kerosene Multi is run from LinkoArts' own menus.** With Kerosene Multi 1.1.1-linkoarts the lobby, making a private or public lobby, leaving it and the public lobby list are in F10 > Linkomods > Party (the mod's key-1 page and Kerosene's Addons pages are gone); the launcher's hints and the mod's keys in F10 say so.
 

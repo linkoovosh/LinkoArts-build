@@ -41,6 +41,18 @@ const MULTI: &[Row] = &[
     },
     Row {
         file: "Multi/settings.ini",
+        key: "hud",
+        label: ["Строка статуса", "Status line"],
+        about: [
+            "Полоска MULTI вверху экрана: код лобби, игроки, сервер. Выкл - скрыта и останется скрытой при следующих запусках. F3 - скрыть или показать на ходу.",
+            "The MULTI bar at the top: the lobby code, the players, the node. Off: hidden, and it stays hidden at the next starts. F3 hides or shows it while playing.",
+        ],
+        now: true,
+        default: "1",
+        choices: ON_OFF,
+    },
+    Row {
+        file: "Multi/settings.ini",
         key: "sync_hz",
         label: ["Частота позиций", "Position rate"],
         about: [
