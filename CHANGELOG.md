@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.7.3
+
+### Fixed
+- **Launch options list only switches LinkoArts build reads.** The reference under the build's own switches still offered the switches of the old bases (`VICTORY_TEXTURE_ROOM_PERCENT`, `VICTORY_VRAM_BUDGET_MB`, `VICTORY_TEXTURE_SOFT_MB` and others), which the build on larp does not read, so players added them and nothing changed. It now lists switches from the build's own reference, by their `LARP_` names: the audio lock against crackle, skipping the intro, fewer shader threads, no tearing, HDR, sharpening and the hang watcher's seconds.
+
 ## 0.7.2
 
 ### Fixed

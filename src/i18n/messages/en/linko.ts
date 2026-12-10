@@ -525,88 +525,53 @@ export default {
   /** Launch options: what each switch means (launch-tab.tsx). Values as the runner reads them. */
   params: {
     title: "What can be written here",
-    description: "Most players need nothing here: the Mode tab and F10 set everything the build was measured with. These are the switches worth knowing, with what they do and on what PCs they help.",
+    description: "Most players need nothing here: the Mode tab and F10 set everything the build was measured with. These are switches the build on larp reads, with what they do and on what PCs they help. The switches of older builds (VICTORY_TEXTURE_ROOM_PERCENT, VICTORY_VRAM_BUDGET_MB, VICTORY_TEXTURE_SOFT_MB and the like) are not read by it: they change nothing.",
     syntax: "How to write",
     syntaxLines: {
-      one: "One switch per line: VICTORY_NAME=value, no spaces around =, no quotes.",
+      one: "One switch per line: LARP_NAME=value, no spaces around =, no quotes.",
       wins: "A line here wins over the Mode tab and over F10.",
-      empty: "VICTORY_NAME= with nothing after = turns the build's setting off.",
-      prefix: "When the game's log advises a switch such as LARP_NAME=value or --set LARP_NAME=value, paste it here as it is: the launcher passes it as VICTORY_NAME. Other lines that do not begin with VICTORY_ are passed over; the field shows which.",
+      empty: "LARP_NAME= with nothing after = turns the build's setting off.",
+      prefix: "Write the names as the game's log gives them: LARP_NAME=value or --set LARP_NAME=value. The launcher passes them as VICTORY_NAME and the build reads them back as LARP_NAME. Lines that begin with none of LARP_, VICTORY_ and DARNER_ are passed over; the field shows which.",
       args: "Arguments: most players leave them empty. They go after the runner's own; what follows -- goes to the game itself.",
     },
     values: "Values",
     hardware: "For",
     add: "Add",
     items: {
-      release_unasked: {
-        what: "Lets go of shader pipelines made ahead that the game has not asked for; they load back from the disk when needed. The same as Memory saving: RAM on the Mode tab.",
-        values: "1 on; empty or 0 off.",
-        hardware: "16 GB of RAM. From build 0.22.",
+      audio_lock: {
+        what: "Keeps the sound's memory in RAM (up to 1 GB), so that in a long session the sound does not start to crackle when Windows pages it out.",
+        values: "1: on; 0 or empty: off (the default).",
+        hardware: "16 GB of RAM and long sessions where the sound starts to crackle.",
       },
-      texture_room: {
-        what: "The share of the card's video memory budget textures may take, in percent. Less leaves room for DLSS, frame generation and other programs; textures may come in later.",
-        values: "50 to 97. The build sets 80-84 on 8 GB cards, 86 with frame generation by key on 12 GB and more, 75 on AMD.",
-        hardware: "8 GB cards that overflow (frames drop to single figures after a few minutes): 70.",
-      },
-      texture_quality: {
-        what: "Smaller textures: less video memory, a softer picture up close. The same as TEXTURE QUALITY in F10.",
-        values: "high (2048 and up at half), medium (1024 and up at half, 4096 and up at a quarter), half (all from 256), low (the least).",
-        hardware: "6-8 GB cards: high or medium.",
-      },
-      vram_budget: {
-        what: "The most video memory the game takes, in MB, whatever Windows offers. The same as VIDEO MEMORY LIMIT in F10.",
-        values: "2048 and more; empty: what Windows gives.",
-        hardware: "When a stream, a browser or a model runs on the card beside the game: 6144 on an 8 GB card.",
-      },
-      texture_soft: {
-        what: "Copies of textures kept in RAM past this many MB are let go once idle for 5 seconds.",
-        values: "MB; the build sets 3000 on NVIDIA.",
-        hardware: "16 GB of RAM: 2000.",
-      },
-      no_cascades: {
-        what: "Squares of the sun's shadow map not drawn (0 nearest, 3 farthest), by commas. The same as Fewer shadows on the Mode tab (1,2).",
-        values: "1,2 or 2 or 1,2,3.",
-        hardware: "When the card is the limit (its load near 100%): 1.5-2 fps more with 1,2 on an RTX 4060.",
-      },
-      frame_interval: {
-        what: "Frames begin every this many microseconds: a frame cap. The game runs at the same speed, only fewer frames are made.",
-        values: "1000 to 1000000: 33333 is 30 fps, 16667 is 60, 1000 is no cap.",
-        hardware: "Laptops and hot PCs: 33333 keeps the card cooler and the frames even.",
-      },
-      lod_scale: {
-        what: "How far detailed models reach: less is less work for the CPU and the card. Set by the Game graphics choice on the Mode tab.",
-        values: "0.05 to 1.0: high 0.5, medium 0.35.",
-        hardware: "Weak CPUs (4-6 cores).",
-      },
-      world_dist: {
-        what: "How far the world is drawn in detail. Set by the Game graphics choice on the Mode tab.",
-        values: "0.05 to 1.0: high 0.8, medium 0.45.",
-        hardware: "Weak CPUs and cards.",
-      },
-      pipeline_workers: {
-        what: "Threads that make shader pipelines while playing.",
-        values: "1 to 64; empty: three quarters of the CPU's threads, 2 to 24.",
-        hardware: "4-6 core CPUs where the game stutters while pipelines are made: 4.",
-      },
-      asked_workers: {
-        what: "Threads more that make only the pipelines a frame is waiting for, never the ones made ahead.",
-        values: "0 to 8; 0 by default.",
-        hardware: "CPUs with 12 threads and more, when new places stall for seconds: 2.",
-      },
-      framegen_x: {
-        what: "Frames shown for each real one with frame generation on. Works only with frame generation on.",
-        values: "2 to 6; more than 2 only on RTX 50.",
-        hardware: "RTX 50: 3 or 4.",
-      },
-      menu_language: {
-        what: "The language of the F10 menu and the panels in the game. By default the system's.",
-        values: "ru, en, zh-CN.",
+      skip_intro: {
+        what: "Skips the intro movie at the start, straight to the menu. No later movie is skipped.",
+        values: "1: skip; 0: play it (the default).",
         hardware: "Any PC.",
       },
-      library_keep: {
-        what: "When the saved pipeline library grows past this many MB, it is rebuilt at exit from what the session used.",
-        values: "MB, 3072 by default; 0: never rebuilt.",
-        hardware: "Small disks: 1500. 0 keeps everything (first starts after an update are smoother).",
+      preload_threads: {
+        what: "How many processor threads build shaders in the background. Fewer: a longer first start, but less stutter and heat.",
+        values: "low, medium, high, max or a number from 1 to 32. The launcher sets high.",
+        hardware: "Weak or hot processors, laptops: medium or low.",
+      },
+      no_tearing: {
+        what: "Never shows a torn frame. Helps where a tear band shows in the borderless window.",
+        values: "1: on; empty: off (the default). Better left off with G-Sync or FreeSync.",
+        hardware: "Monitors without G-Sync or FreeSync that show a tear band.",
+      },
+      hdr: {
+        what: "Turns HDR10 on when HDR is on in Windows. LARP_HDR_PAPER_WHITE sets the interface's brightness (80-500, 150 by default).",
+        values: "1: HDR; 0: the usual picture (the default).",
+        hardware: "HDR monitors.",
+      },
+      sharpening: {
+        what: "Sharpening of the upscaled picture: NVIDIA Image Scaling's under DLSS, FSR's own under FSR.",
+        values: "off or a number from 0 to 1 (off by default).",
+        hardware: "When the picture under DLSS looks soft: 0.2-0.4.",
+      },
+      stall: {
+        what: "The seconds without a new frame after which the game writes to its log and to stalls.log which threads wait on what. To find the cause of a hang: send us the log and stalls.log.",
+        values: "Seconds, 20 by default; 0: off.",
+        hardware: "PCs where the game hangs dead: 10.",
       },
     },
   },

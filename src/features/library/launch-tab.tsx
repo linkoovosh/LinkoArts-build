@@ -9,25 +9,18 @@ import type { Project } from "@/lib/types"
 import { lineFates } from "./player-switches"
 
 /**
- * The switches the reference lists, with an example line each (the runner's names as the launcher
- * takes them, `VICTORY_`; the build reads them as its `DARNER_` ones). Their texts are
- * `linko.params.items.<id>`.
+ * The switches the reference lists, with an example line each: only ones the build on larp reads
+ * (its docs/environment-variables.md), by its own `LARP_` names (the launcher passes them as
+ * `VICTORY_`, which the build copies back to `LARP_`). Their texts are `linko.params.items.<id>`.
  */
 const PARAMS = [
-  { id: "release_unasked", line: "VICTORY_PIPELINE_RELEASE_UNASKED=1" },
-  { id: "texture_room", line: "VICTORY_TEXTURE_ROOM_PERCENT=70" },
-  { id: "texture_quality", line: "VICTORY_TEXTURE_QUALITY=high" },
-  { id: "vram_budget", line: "VICTORY_VRAM_BUDGET_MB=6144" },
-  { id: "texture_soft", line: "VICTORY_TEXTURE_SOFT_MB=2000" },
-  { id: "no_cascades", line: "VICTORY_NO_CASCADES=1,2" },
-  { id: "frame_interval", line: "VICTORY_FRAME_INTERVAL_US=33333" },
-  { id: "lod_scale", line: "VICTORY_LOD_SCALE=0.35" },
-  { id: "world_dist", line: "VICTORY_WORLD_DIST_SCALE=0.45" },
-  { id: "pipeline_workers", line: "VICTORY_PIPELINE_WORKERS=4" },
-  { id: "asked_workers", line: "VICTORY_PIPELINE_ASKED_WORKERS=2" },
-  { id: "framegen_x", line: "VICTORY_FRAMEGEN_X=3" },
-  { id: "menu_language", line: "VICTORY_MENU_LANGUAGE=ru" },
-  { id: "library_keep", line: "VICTORY_LIBRARY_KEEP_MB=3072" },
+  { id: "audio_lock", line: "LARP_AUDIO_LOCK=1" },
+  { id: "skip_intro", line: "LARP_SKIP_INTRO=1" },
+  { id: "preload_threads", line: "LARP_PRELOAD_THREADS=medium" },
+  { id: "no_tearing", line: "LARP_NO_TEARING=1" },
+  { id: "hdr", line: "LARP_HDR=1" },
+  { id: "sharpening", line: "LARP_SHARPENING=0.3" },
+  { id: "stall", line: "LARP_STALL_S=10" },
 ] as const
 
 /**
@@ -55,7 +48,7 @@ export function LaunchTab({ project: p }: { project: Project }) {
               value={switches}
               onChange={(e) => setSwitches(e.target.value)}
               // i18n-ignore: an environment variable, as it is written
-              placeholder="VICTORY_NAME=value"
+              placeholder="LARP_NAME=value"
               className="font-mono text-secondary"
               rows={4}
               aria-label={t("library.launch.switchesLabel")}
