@@ -6,7 +6,7 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
-## Unreleased
+## 0.7.8
 
 ### Added
 - **A crash after the game's disk went away is named.** Five or more reads failing with ERROR_DEVICE_NOT_CONNECTED (0x800701b1) before a crash: the crash window says the disk went away (an external or USB drive, a sleeping disk, a loose cable) and how to keep it. A player's report of 11 Dec had 52 such reads in a second and was shown as an unknown crash.
