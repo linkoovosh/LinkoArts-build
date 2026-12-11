@@ -9,6 +9,7 @@ from it is in [CHANGES.md](CHANGES.md).
 ## Unreleased
 
 ### Added
+- **The first start of each build says it builds its shaders**: 15 to 25 minutes at the main menu with the count across the top, not a hang (game logs of 11 Dec: players closed the game after 12 and 42 minutes of it).
 - **The build's refusal of a processor too old (0.45 on) is named** in the crash window, with what it lacks and what it needs.
 - **Your PC names a processor too old for the builds**: one without AVX2, FMA, BMI1, BMI2 or LZCNT (Intel before the 4th-generation Core, Haswell, 2013), which the game's code uses and the build cannot do in software. A game log of 11 Dec came from an Ivy Bridge Xeon whose start stood still after its hooks.
 

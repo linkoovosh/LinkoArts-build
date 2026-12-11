@@ -68,7 +68,32 @@ export async function playNow(repo: string) {
   const open = useStore.getState().open
   if (next.next === "presets") open({ kind: "presets", repo, choice: next.choice })
   else if (next.next === "saves") open({ kind: "saves", repo })
-  else toast(t("library.action.starting"))
+  else {
+    toast(t("library.action.starting"))
+    firstStartOfBuild(repo)
+  }
+}
+
+/** The LinkoArts build's first start after an update rebuilds the shaders' pipelines: 15 to 25
+ * minutes at the menu, with the count across the top (game logs of 11 Dec 2026: players
+ * closed the game after 12 and 42 minutes, taking it for a hang). Said once per build. */
+export function firstStartOfBuild(repo: string) {
+  if (!repo.endsWith("/LinkoArts-build")) return
+  const build = useStore.getState().snap?.linko?.installed
+  if (!build) return
+  const key = "linkoarts.lastStartedBuild"
+  let last: string | null = null
+  try {
+    last = localStorage.getItem(key)
+    localStorage.setItem(key, build)
+  } catch {
+    return
+  }
+  if (last === build) return
+  toast.info(t("library.action.firstStart.title", { build }), {
+    description: t("library.action.firstStart.text"),
+    duration: 30_000,
+  })
 }
 
 export function PrimaryAction({ project: p }: { project: Project }) {

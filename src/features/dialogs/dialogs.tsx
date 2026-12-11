@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Segmented } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
-import { playNow, startPlay } from "@/features/library/primary-action"
+import { firstStartOfBuild, playNow, startPlay } from "@/features/library/primary-action"
 import { ResponsibilityDialog } from "@/features/shared/responsibility"
 import { formatList, useT } from "@/i18n"
 import { pickFile, pickFolder, saveFile } from "@/lib/api"
@@ -382,7 +382,10 @@ function PresetsDialog({ repo, choice, onClose }: { repo: string; choice: PlayCh
               const next = await run<PlayNext>({ type: "confirm_preset", repo, index: picked })
               if (!next) return
               if (next.next === "saves") open({ kind: "saves", repo })
-              else onClose()
+              else {
+                firstStartOfBuild(repo)
+                onClose()
+              }
             }}
           >
             {t("common.continue")}
@@ -507,6 +510,7 @@ function SavesDialog({ repo, onClose }: { repo: string; onClose(): void }) {
                 if (!option) return
                 const choice = option.kind === "copy" ? { kind: "copy" as const, path: option.path! } : { kind: option.kind }
                 void run({ type: "start_with_save", repo, choice })
+                firstStartOfBuild(repo)
                 onClose()
               }}
             >
