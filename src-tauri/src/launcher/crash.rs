@@ -28,6 +28,40 @@ const DLAA_PLACES: &[&str] = &["2219650"];
 /// Damaged reads of the game's packed files before a crash: more than a stray one.
 const DAMAGED_READS: usize = 5;
 
+/// The last `keep` lines of a start's log, for reading a crash and for its report, with each
+/// run of lines that differ only in their time folded into one, marked with how many there were.
+/// After a GPU loss the build says the same warning a hundred times in a few milliseconds
+/// ("no upload buffer"), which pushed everything before the loss out of the last 400 lines (the
+/// reports of 11 Dec 2026 had nothing from before it).
+pub(crate) fn tail(log: &[String], keep: usize) -> Vec<String> {
+    let mut kept: Vec<(&str, &String, usize)> = Vec::new();
+    for line in log.iter().rev() {
+        let key = without_time(line);
+        match kept.last_mut() {
+            Some((last, _, count)) if *last == key => *count += 1,
+            _ => {
+                if kept.len() == keep {
+                    break;
+                }
+                kept.push((key, line, 1));
+            }
+        }
+    }
+    kept.into_iter()
+        .rev()
+        .map(|(_, line, count)| if count > 1 { format!("{line} [x{count}]") } else { line.clone() })
+        .collect()
+}
+
+/// A log line without the time it starts with (`2026-12-11T00:10:41.802443Z  WARN …` → `WARN …`).
+fn without_time(line: &str) -> &str {
+    let trimmed = line.trim_start();
+    match trimmed.split_once(' ') {
+        Some((first, rest)) if first.len() >= 20 && first.starts_with("20") && first.ends_with('Z') => rest.trim_start(),
+        _ => trimmed,
+    }
+}
+
 /// The exit code in a failed start's message (`"…" ended with exit code: 0x887a0005`).
 fn exit_code(error: &str) -> Option<String> {
     let rest = &error[error.find("exit code: ")? + "exit code: ".len()..];
@@ -122,6 +156,23 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_tail_folds_lines_that_differ_only_in_time_and_keeps_what_came_before() {
+        let mut log: Vec<String> = (0..10).map(|i| format!("2026-12-11T00:10:3{i}.000000Z  INFO frame line {i}")).collect();
+        for i in 0..300 {
+            log.push(format!("2026-12-11T00:10:41.{i:06}Z  WARN larp_gpu::host: host buffers: no upload buffer size=262144"));
+        }
+        log.push("larp: host GPU failure: device removed".into());
+        let tail = super::tail(&log, 8);
+        assert_eq!(tail.len(), 8);
+        assert!(tail[6].ends_with("no upload buffer size=262144 [x300]"), "{tail:?}");
+        assert_eq!(tail[7], "larp: host GPU failure: device removed");
+        assert!(tail[0].ends_with("frame line 4"));
+        // Lines that differ in more than their time stay apart.
+        let plain = super::tail(&["a 1".to_string(), "a 2".to_string()], 5);
+        assert_eq!(plain, ["a 1", "a 2"]);
+    }
+
     use super::*;
 
     fn lines(text: &str) -> Vec<String> {

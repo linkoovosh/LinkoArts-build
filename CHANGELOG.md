@@ -13,6 +13,7 @@ from it is in [CHANGES.md](CHANGES.md).
 
 ### Fixed
 - **A build download that crawls goes to the MurCHAT mirror.** Some providers slow GitHub's files down to a few KB/s without breaking the download off, so it never failed over to the mirror (a player waited half an hour on 10 Dec). After 40 s a download that would take more than 8 minutes in all is moved to the mirror, if the mirror keeps the same file.
+- **A crash report keeps what came before the crash.** After a GPU loss the build repeats one warning a hundred times; those repeats filled the 400 lines a report takes, so the reports of 11 Dec held nothing from before the loss. Lines that differ only in their time are now folded into one, with their count.
 - The hint above the player's own launch switches still asked for `VICTORY_NAME=value`; it now says `LARP_NAME=value`, as the reference below it does.
 
 ## 0.7.3

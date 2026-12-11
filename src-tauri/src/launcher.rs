@@ -5029,7 +5029,7 @@ fn play(
     // player pressed is no crash.
     if let (Err(error), false, true) = (&result, stopped, ours) {
         let mut j = job.lock().unwrap();
-        let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
+        let tail = crash::tail(&j.log, 400);
         let crash = crash::read(error, &tail);
         linko::set_dred_next(crash.kind == "device_lost");
         j.log.push(format!(
