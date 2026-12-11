@@ -455,6 +455,10 @@ export interface MurchatView {
   report_ask: { seq: number; summary: string } | null
   /** sending, sent, deleted, failed:<why>, or empty. */
   report_state: string
+  /** The game's log after a start without a crash, to the developer: ask, always, never. */
+  sessions?: "ask" | "always" | "never"
+  /** That log, waiting for the player's yes. */
+  session_ask?: { seq: number; summary: string } | null
   /** A test launcher (built with `testbuild`): it can simulate a crash. */
   test?: boolean
   /** Why invites wait for the lobby (empty: they do not). */
@@ -609,7 +613,7 @@ export type Action =
   | { type: "set_multi"; enabled: boolean; lobby_code: string; name: string }
   | {
       type: "murchat"
-      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online" | "online_prepare" | "join_friend"
+      what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "session_send" | "session_drop" | "sessions_ask" | "sessions_always" | "sessions_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online" | "online_prepare" | "join_friend"
       on?: boolean
       ids?: string[]
     }

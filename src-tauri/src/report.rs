@@ -385,7 +385,7 @@ fn link_body(head: &str, tail: &[String], title: &str) -> String {
 }
 
 /// `line` without terminal colour codes (`ESC [ ... letter`), which read as noise on GitHub.
-fn plain(line: &str) -> String {
+pub(crate) fn plain(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut chars = line.chars().peekable();
     while let Some(c) = chars.next() {
@@ -416,7 +416,7 @@ const SUMMARY_WARNINGS: usize = 12;
 
 /// What a report needs from a long log, which its last lines seldom show: the runner's last
 /// memory, speed and frame-time lines, and its last warnings and errors (each line once).
-fn key_lines(log: &[String]) -> Vec<String> {
+pub(crate) fn key_lines(log: &[String]) -> Vec<String> {
     let last = |needle: &str| log.iter().rev().find(|l| l.contains(needle)).cloned();
     // Darner's memory line, larp's two (the card's and the process's), the speed line and
     // Darner's frame times.
@@ -469,7 +469,7 @@ pub(crate) struct SummaryFacts<'a> {
 /// The `VICTORY_NAME=value` and `KLBF_NAME=value` lines of a launch, names and values only.
 /// A value that is not a plain token (anything with a slash, a colon or a space) is replaced
 /// by a note, so a path never reaches the summary.
-fn switch_lines(extra: &str) -> Vec<String> {
+pub(crate) fn switch_lines(extra: &str) -> Vec<String> {
     extra
         .lines()
         .map(str::trim)

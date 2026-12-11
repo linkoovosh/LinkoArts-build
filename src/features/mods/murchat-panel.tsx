@@ -266,6 +266,24 @@ export function MurchatPanel({
           )}
         </div>
       </Row>
+      <Row
+        stacked
+        label={t("mods.murchat.sessions.title")}
+        hint={t("mods.murchat.sessions.hint")}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          {(["ask", "always", "never"] as const).map((r) => (
+            <Button
+              key={r}
+              size="sm"
+              variant={(m.sessions ?? "ask") === r ? "primary" : "secondary"}
+              onClick={() => void act(`sessions_${r}`)}
+            >
+              {t(`mods.murchat.reports.${r}`)}
+            </Button>
+          ))}
+        </div>
+      </Row>
       {m.waiting && (
         <div className="px-4 py-2 text-secondary text-warn">
           {t("mods.murchat.waiting", { why: m.waiting })}
@@ -416,6 +434,25 @@ export function MurchatReportAsk() {
       },
     });
   }, [ask, t]);
+  // After a game that ended without a crash: its log, for the recommended settings of each card.
+  const session = useStore((s) => s.snap?.murchat?.session_ask ?? null);
+  const seenSession = useRef<number | null>(null);
+  useEffect(() => {
+    if (!session || seenSession.current === session.seq) return;
+    seenSession.current = session.seq;
+    toast(t("mods.murchat.sessions.question"), {
+      description: t("mods.murchat.sessions.what", { summary: session.summary }),
+      duration: Infinity,
+      action: {
+        label: t("mods.murchat.sessions.always"),
+        onClick: () => void run({ type: "murchat", what: "sessions_always" }),
+      },
+      cancel: {
+        label: t("mods.murchat.sessions.skip"),
+        onClick: () => void run({ type: "murchat", what: "session_drop" }),
+      },
+    });
+  }, [session, t]);
   return null;
 }
 

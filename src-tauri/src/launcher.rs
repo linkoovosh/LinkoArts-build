@@ -710,6 +710,9 @@ pub(crate) struct Job {
     stage: String,
     log: Vec<String>,
     omitted_log_lines: usize,
+    /// The first lines of the game's output this start (its settings, card and budget), kept
+    /// when the log drops its oldest lines: the session log for the developer needs them.
+    run_head: Vec<String>,
     imported_project: Option<Project>,
     removed_archive: Option<String>,
     import_error: Option<String>,
@@ -4983,6 +4986,7 @@ fn play(
     let fullscreen = l.fullscreen;
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
+    job.lock().unwrap().run_head.clear();
     job.lock().unwrap().crash = None;
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
     let spawned = |pid: u32| {
@@ -5024,6 +5028,13 @@ fn play(
     // device-removed data of the next start off again.
     if ours && (result.is_ok() || stopped) {
         linko::set_dred_next(false);
+    }
+    // LinkoArts build that ended without a crash (closed, or stopped by the player, as after a
+    // start that never showed its window): its log for the developer, only with the player's
+    // yes (MurCHAT), for the recommended settings of each card and for what went wrong.
+    if ours && (result.is_ok() || stopped) {
+        let j = job.lock().unwrap();
+        murchat::session(stopped, &l.extra, &j.run_head, &j.log);
     }
     // LinkoArts build: what the crash was and what to do, shown at once (crash.rs). A Stop the
     // player pressed is no crash.
@@ -5101,6 +5112,9 @@ fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> 
 }
 
 /// [`run`], telling `spawned` the process id once it started.
+/// How many of a start's first output lines are kept for the session log.
+const SESSION_HEAD_LINES: usize = 160;
+
 fn run_with(
     job: &Arc<Mutex<Job>>,
     ctx: &Ctx,
@@ -5163,6 +5177,9 @@ fn run_with_output(
                 let mut j = job.lock().unwrap();
                 if let Some(session) = &j.session {
                     session.observe(&line);
+                }
+                if j.run_head.len() < SESSION_HEAD_LINES {
+                    j.run_head.push(line.clone());
                 }
                 j.log.push(line);
                 if j.log.len() > 4000 {

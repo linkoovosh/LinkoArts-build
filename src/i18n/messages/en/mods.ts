@@ -176,6 +176,14 @@ export default {
       send: "Send",
       skip: "Don't send",
     },
+    sessions: {
+      title: "Game log to the developer",
+      hint: "After each game that ends without a crash (and after Stop), the launcher can send its author, through MurCHAT, the log of that game: settings, FPS and memory over the game, warnings and the hardware, without your name, folders or keys. Logs from many PCs give the recommended settings for each graphics card and show where starts hang. Only the author sees it, and it goes after 30 days. Nothing goes without your yes.",
+      question: "Send the log of this game to the developer?",
+      what: "\u201c{summary}\u201d: settings, FPS, memory and the hardware, without your name or folders. They give the recommended settings for each graphics card.",
+      always: "Always send",
+      skip: "Not now",
+    },
     needMulti: "Install and switch on multiplayer (Kerosene Multi) below first.",
   },
   multi: {

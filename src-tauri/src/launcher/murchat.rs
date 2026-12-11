@@ -97,6 +97,17 @@ struct Link {
     report_ask: Option<(u64, String)>,
     /// How the last report went: `sending`, `sent`, `failed:<why>`.
     report_state: String,
+    /// The game's log after a start that ended without a crash (closed, or stopped by the
+    /// player), for the developer: `ask` (the default: a question after the game), `always`,
+    /// `never`. From these logs, with each PC's hardware, the recommended settings for each card
+    /// are made. Kept in `link.json`.
+    sessions: String,
+    /// That log, waiting for the player's yes (or for MurCHAT, once said).
+    session: Option<Value>,
+    /// The player said yes to it (or `always`).
+    session_ok: bool,
+    /// The window asks about the session log with this number.
+    session_ask: Option<(u64, String)>,
     /// Pictures as MurCHAT gives them (64x64 data URLs), by user, with the hash they are of; kept
     /// in memory only.
     avatars: BTreeMap<String, (String, String)>,
@@ -202,6 +213,7 @@ fn with<T>(f: impl FnOnce(&mut Link) -> T) -> T {
             wanted: kept.0,
             use_nick: kept.1,
             reports: kept.2,
+            sessions: kept.3,
             state: "off",
             ..Link::default()
         }
@@ -246,7 +258,7 @@ fn folder() -> PathBuf {
         .join("murchat")
 }
 
-fn load() -> (bool, bool, String) {
+fn load() -> (bool, bool, String, String) {
     let v: Value = std::fs::read_to_string(folder().join("link.json"))
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
@@ -258,6 +270,10 @@ fn load() -> (bool, bool, String) {
             Some(r @ ("always" | "never")) => r.to_owned(),
             _ => "ask".to_owned(),
         },
+        match v["sessions"].as_str() {
+            Some(r @ ("always" | "never")) => r.to_owned(),
+            _ => "ask".to_owned(),
+        },
     )
 }
 
@@ -265,8 +281,13 @@ fn save(link: &Link) {
     let _ = std::fs::create_dir_all(folder());
     let _ = std::fs::write(
         folder().join("link.json"),
-        json!({ "wanted": link.wanted, "use_nick": link.use_nick, "reports": link.reports })
-            .to_string(),
+        json!({
+            "wanted": link.wanted,
+            "use_nick": link.use_nick,
+            "reports": link.reports,
+            "sessions": link.sessions,
+        })
+        .to_string(),
     );
 }
 
@@ -1306,6 +1327,15 @@ fn tick(link: &mut Link) -> bool {
             changed = true;
         }
     }
+    // A game's log the player let go (after the crash report: MurCHAT takes 5 an hour).
+    if link.session_ok {
+        if let Some(report) = link.session.take() {
+            link.session_ok = false;
+            link.report_state = "sending".into();
+            send(link, "report.send", report);
+            changed = true;
+        }
+    }
     let game = super::mods::multi_lobby();
     // The status.
     let presence = match &game {
@@ -1504,39 +1534,13 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
             }
             log = log[cut..].to_owned();
         }
-        let build = super::linko::installed_tag()
-            .unwrap_or_default()
-            .trim_start_matches('v')
-            .to_owned();
-        let gpu = info.gpus.first();
-        let when = iso_time(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0),
-        );
         let summary: String = format!("{kind} {code} {detail}")
             .trim()
             .chars()
             .take(200)
             .collect();
+        let report = report_json("crash", &summary, &info, log);
         with(|l| {
-            let report = json!({
-                "kind": "crash",
-                "build": build,
-                "launcher": env!("CARGO_PKG_VERSION"),
-                "when": when,
-                "summary": summary,
-                "system": {
-                    "os": info.os_build.map(|b| format!("Windows build {b}")).unwrap_or_default(),
-                    "cpu": info.cpu.clone().unwrap_or_default(),
-                    "threads": info.cpu_cores.unwrap_or(0),
-                    "gpu": gpu.map(|g| g.name.clone()).unwrap_or_default(),
-                    "vram_mb": gpu.and_then(|g| g.vram_gb).map_or(0, |v| (v * 1024.0).round() as u64),
-                    "ram_mb": info.ram_gb.map_or(0, |v| (v * 1024.0).round() as u64),
-                },
-                "log": log,
-            });
             let seq = l.report_ask.as_ref().map_or(1, |(n, _)| n + 1);
             l.report = Some(report);
             l.report_state.clear();
@@ -1549,6 +1553,178 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
             }
         });
     });
+}
+
+/// The most a session log may be: MurCHAT takes 64 KB, and the hardware and the rest go beside.
+const SESSION_LOG_MAX: usize = 60 * 1024;
+
+/// One line, at most this long, in a session log (larp's settings lines run to some 3 KB).
+const SESSION_LINE_MAX: usize = 4000;
+
+/// The session log's text: the end and the switches, the start's settings and card lines, the
+/// speed and memory lines spread over the whole game, every warning once, and the last lines.
+/// Each part is cut before the next would not fit; nothing is longer than [`SESSION_LOG_MAX`].
+pub(crate) fn session_text(
+    stopped: bool,
+    switches: &str,
+    head: &[String],
+    log: &[String],
+) -> String {
+    let clean = |l: &String| {
+        let l = crate::report::plain(&without_colours(l));
+        if l.len() > SESSION_LINE_MAX {
+            let mut cut = SESSION_LINE_MAX;
+            while !l.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            format!("{} …", &l[..cut])
+        } else {
+            l
+        }
+    };
+    let head: Vec<String> = head.iter().map(clean).collect();
+    let log: Vec<String> = log.iter().map(clean).collect();
+    let mut parts: Vec<(String, Vec<String>)> = Vec::new();
+    let mut top = vec![if stopped {
+        "Ended: the player pressed Stop in the launcher (a start that hung or showed no window ends so too).".to_owned()
+    } else {
+        "Ended: the game closed without a crash.".to_owned()
+    }];
+    // The play time and frame-rate lines the launcher wrote at the end.
+    top.extend(
+        log.iter()
+            .filter(|l| l.starts_with("Session playtime ") || l.starts_with("Frame rate ("))
+            .cloned(),
+    );
+    let switches = crate::report::switch_lines(switches);
+    top.push(if switches.is_empty() {
+        "Switches: none".to_owned()
+    } else {
+        format!("Switches: {}", switches.join(", "))
+    });
+    parts.push(("Session".into(), top));
+    parts.push(("Start (settings, card, budget)".into(), head));
+    // Speed and memory over the whole game: at most 90 of each kind, evenly spread.
+    let spread = |needle: &str| -> Vec<String> {
+        let all: Vec<&String> = log.iter().filter(|l| l.contains(needle)).collect();
+        let step = all.len().div_ceil(90).max(1);
+        all.into_iter().step_by(step).cloned().collect()
+    };
+    let mut speed = spread(" fps, ");
+    speed.extend(spread(" card memory, the system's count: "));
+    speed.extend(spread("times between presents"));
+    speed.sort_by(|a, b| a.get(..30).cmp(&b.get(..30)));
+    parts.push(("Speed and memory over the game".into(), speed));
+    // Every warning and error once (its time left out of the comparison), the last 60.
+    let mut seen = std::collections::BTreeSet::new();
+    let mut warnings: Vec<String> = log
+        .iter()
+        .filter(|l| l.contains(" WARN ") || l.contains(" ERROR "))
+        .filter(|l| seen.insert(l.split_once(' ').map_or(l.as_str(), |(_, r)| r).to_owned()))
+        .cloned()
+        .collect();
+    let drop_n = warnings.len().saturating_sub(60);
+    warnings.drain(..drop_n);
+    parts.push(("Warnings and errors (each once)".into(), warnings));
+    parts.push(("Key lines".into(), crate::report::key_lines(&log)));
+    parts.push(("Last lines".into(), super::crash::tail(&log, 120)));
+    let mut out = String::new();
+    for (title, lines) in parts {
+        let mut block = format!("== {title}\n");
+        for line in lines {
+            if out.len() + block.len() + line.len() + 1 > SESSION_LOG_MAX {
+                break;
+            }
+            block.push_str(&line);
+            block.push('\n');
+        }
+        if out.len() + block.len() > SESSION_LOG_MAX {
+            break;
+        }
+        out.push_str(&block);
+    }
+    out
+}
+
+/// After LinkoArts build ended without a crash (`launcher::run`): the game's log as above, the
+/// PC's hardware, and a short line of what it played at, kept for the player's yes (`ask`) or
+/// sent (`always`). With `never`, or without a MurCHAT link, nothing is made. MurCHAT takes it as
+/// a `problem` report named "session …" (it knows `crash` and `problem` only).
+pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[String]) {
+    if with(|l| !l.wanted || l.sessions == "never") {
+        return;
+    }
+    let (switches, head, log) = (switches.to_owned(), head.to_vec(), log.to_vec());
+    std::thread::spawn(move || {
+        let info = crate::system::known_or_detect();
+        let private = crate::report::private_text(&super::workspace(), Vec::<String>::new());
+        let text = session_text(stopped, &switches, &head, &log);
+        let log = crate::report::scrub(&text, &private);
+        let fps = log
+            .lines()
+            .find_map(|l| l.strip_prefix("Frame rate (after the first 2 min"))
+            .and_then(|l| l.split_once("average "))
+            .map(|(_, r)| r.split([',', ' ']).next().unwrap_or("").to_owned())
+            .filter(|v| !v.is_empty());
+        let played = log
+            .lines()
+            .find_map(|l| l.strip_prefix("Session playtime "))
+            .map(|l| l.split(" · ").next().unwrap_or("").to_owned())
+            .unwrap_or_default();
+        let summary: String = format!(
+            "session {}{}{}",
+            if stopped { "stopped " } else { "" },
+            played,
+            fps.map(|f| format!(" · {f} fps")).unwrap_or_default()
+        )
+        .trim()
+        .chars()
+        .take(200)
+        .collect();
+        let report = report_json("problem", &summary, &info, log);
+        with(|l| {
+            let seq = l.session_ask.as_ref().map_or(1, |(n, _)| n + 1);
+            l.session = Some(report);
+            if l.sessions == "always" {
+                l.session_ok = true;
+                l.session_ask = None;
+            } else {
+                l.session_ok = false;
+                l.session_ask = Some((seq, summary));
+            }
+        });
+    });
+}
+
+/// A report as MurCHAT's `report.send` takes it.
+fn report_json(kind: &str, summary: &str, info: &crate::system::SystemInfo, log: String) -> Value {
+    let build = super::linko::installed_tag()
+        .unwrap_or_default()
+        .trim_start_matches('v')
+        .to_owned();
+    let gpu = info.gpus.first();
+    let when = iso_time(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+    );
+    json!({
+        "kind": kind,
+        "build": build,
+        "launcher": env!("CARGO_PKG_VERSION"),
+        "when": when,
+        "summary": summary,
+        "system": {
+            "os": info.os_build.map(|b| format!("Windows build {b}")).unwrap_or_default(),
+            "cpu": info.cpu.clone().unwrap_or_default(),
+            "threads": info.cpu_cores.unwrap_or(0),
+            "gpu": gpu.map(|g| g.name.clone()).unwrap_or_default(),
+            "vram_mb": gpu.and_then(|g| g.vram_gb).map_or(0, |v| (v * 1024.0).round() as u64),
+            "ram_mb": info.ram_gb.map_or(0, |v| (v * 1024.0).round() as u64),
+        },
+        "log": log,
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1600,6 +1776,8 @@ pub(crate) fn view() -> Value {
             "online_job": ONLINE.lock().unwrap().clone(),
             "report_ask": l.report.as_ref().and(l.report_ask.as_ref()).map(|(n, summary)| json!({ "seq": n, "summary": summary })),
             "report_state": l.report_state,
+            "sessions": l.sessions,
+            "session_ask": l.session.as_ref().and(l.session_ask.as_ref()).map(|(n, summary)| json!({ "seq": n, "summary": summary })),
         })
     })
 }
@@ -1703,6 +1881,26 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                 l.reports = "never".into();
                 l.report = None;
                 l.report_ask = None;
+            }
+            // The game's log after a start without a crash: this one / the standing choice.
+            "session_send" => {
+                l.session_ok = l.session.is_some();
+                l.session_ask = None;
+            }
+            "session_drop" => {
+                l.session = None;
+                l.session_ask = None;
+            }
+            "sessions_ask" => l.sessions = "ask".into(),
+            "sessions_always" => {
+                l.sessions = "always".into();
+                l.session_ok = l.session.is_some();
+                l.session_ask = None;
+            }
+            "sessions_never" => {
+                l.sessions = "never".into();
+                l.session = None;
+                l.session_ask = None;
             }
             _ => return Err(format!("murchat: unknown action {what}")),
         }
@@ -1900,6 +2098,48 @@ mod tests {
         let zed = text.find("name = Zed").unwrap();
         assert!(ann < zed);
         assert!(text.contains("invite = sent\r\n"));
+    }
+
+    #[test]
+    fn a_session_log_keeps_the_start_the_speed_over_the_game_and_the_end() {
+        let head: Vec<String> = vec![
+            "settings       settings.ini: 15 of 103 options set: resolution=1920x1080, frame_generation=3x".into(),
+            "\u{1b}[2m2026-12-11T01:49:29Z\u{1b}[0m  INFO larp_gpu::pager: automatic budget 2396 MB".into(),
+        ];
+        let mut log: Vec<String> = Vec::new();
+        for i in 0..2000 {
+            log.push(format!(
+                "2026-12-11T02:{:02}:{:02}Z  INFO larp_gpu::host: 4{}.0 fps, 23.3 ms/frame",
+                i / 60 % 60,
+                i % 60,
+                i % 10
+            ));
+            log.push(format!(
+                "2026-12-11T02:{:02}:{:02}Z  WARN larp_gpu::descriptor::host: null slot",
+                i / 60 % 60,
+                i % 60
+            ));
+        }
+        log.push("Session playtime 1h 56m · 46.6 FPS average across 30 renderer readings\nFrame rate (after the first 2 min, 17 readings): average 46.4, median 44.3".into());
+        let text = session_text(true, "VICTORY_HDR=1\nVICTORY_X=C:\\Users\\a", &head, &log);
+        assert!(text.len() <= SESSION_LOG_MAX);
+        assert!(text.contains("pressed Stop"));
+        assert!(text.contains("frame_generation=3x"));
+        assert!(text.contains("automatic budget 2396 MB") && !text.contains('\u{1b}'));
+        assert!(text.contains("Session playtime 1h 56m"));
+        assert!(text.contains("VICTORY_HDR=1") && text.contains("VICTORY_X=(value not shown)"));
+        // The repeated warning once, the speed spread (at most 90 lines of it).
+        assert!(text.contains("WARN larp_gpu::descriptor::host: null slot"));
+        assert!(text.matches("== Warnings").count() == 1);
+        let speed = text
+            .split("== Speed and memory over the game")
+            .nth(1)
+            .unwrap()
+            .split("== ")
+            .next()
+            .unwrap();
+        assert!(speed.lines().filter(|l| l.contains(" fps, ")).count() <= 90);
+        assert!(text.contains("== Last lines"));
     }
 
     #[test]

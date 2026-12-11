@@ -110,6 +110,9 @@ const state = {
     reports: "ask",
     report_ask: params.has("crashreport") ? { seq: 1, summary: "device_removed 0x887a0005" } : null,
     report_state: "",
+    sessions: "ask",
+    // ?sessionlog=1: a game ended, its log waits for the player's yes.
+    session_ask: params.has("sessionlog") ? { seq: 1, summary: "session 1h 56m · 46.4 fps" } : null,
     // ?onlineoff=1: connected, online not set up yet (the setup panel opens on the switch).
     online: params.has("murchat") && !params.has("onlineoff"),
     online_job: "",
@@ -436,6 +439,8 @@ async function act(a: Action): Promise<unknown> {
       if (a.what === "online") Object.assign(m, { online: Boolean(a.on), wanted: Boolean(a.on) })
       if (a.what === "online_prepare") for (const x of state.mods) if (x.id === "kerosene" || x.id === "kerosene-multi") Object.assign(x, { installed: x.latest, enabled: true })
       if (a.what === "reports_ask" || a.what === "reports_always" || a.what === "reports_never") m.reports = a.what.slice(8) as typeof m.reports
+      if (a.what === "sessions_ask" || a.what === "sessions_always" || a.what === "sessions_never") Object.assign(m, { sessions: a.what.slice(9), session_ask: null })
+      if (a.what === "session_send" || a.what === "session_drop") m.session_ask = null
       return modsView()
     }
     case "set_multi":
