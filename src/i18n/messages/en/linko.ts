@@ -430,6 +430,11 @@ export default {
         what: "There was not enough RAM or video memory.",
         steps: "1. Set the page file: system managed or at least 40 GB on an SSD.\n2. Close the browser, Discord and anything heavy.\n3. On the Mode tab press Apply recommended.\nThe game needs 17-22 GB of memory.",
       },
+      stream_memory: {
+        title: "The game ran out of memory for streaming",
+        what: "The game stopped by itself: the memory the build sets aside for streaming textures and models was full. It happens on 8 GB cards in busy places, by clothes shops, on the map and in the pause menu. The same shortage can also leave the map and the menu hanging.",
+        steps: "1. Update the build to 0.43 or newer: there this room grows by itself while the card has memory free.\n2. In the game F10, Memory limits, Streaming budget: default. With a number set there, the room does not grow.\n3. Close the browser, Discord with video and screen recording: they take video memory too.\n4. Page file: system managed, on an SSD.\n5. If it happens again on 0.43, send the log.",
+      },
       runner: {
         title: "The build stopped with an error",
         what: "This is not a crash of the game: the build could not start or go on. It wrote the reason to the log, shown below.",

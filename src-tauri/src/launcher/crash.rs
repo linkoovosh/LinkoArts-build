@@ -24,6 +24,14 @@ const FILE_PLACES: &[&str] = &["3e42541", "2237178", "2237320", "1ce6e13", "29de
 const WATCHDOG_PLACES: &[&str] = &["2215c35", "23cf683"];
 const RESOLUTION_PLACES: &[&str] = &["247af2d"];
 const DLAA_PLACES: &[&str] = &["2219650"];
+/// The title's own stop when its streamed memory is full (`0x80000003`): a pool the build held
+/// to its budget refused the title, near a busy street, a clothes shop, the map or the menu
+/// (MurCHAT reports of 10 Dec on 8 GB cards; lavskki's 11 Dec).
+const STREAM_PLACES: &[&str] = &["2279daa"];
+
+/// The last lines a refused hand-out of streamed memory counts in, for a `0x80000003` without a
+/// known place.
+const STREAM_LOOK_LINES: usize = 60;
 
 /// Damaged reads of the game's packed files before a crash: more than a stray one.
 const DAMAGED_READS: usize = 5;
@@ -139,6 +147,13 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
         || has(&["device removed", "host GPU failure", "DXGI_ERROR_DEVICE"])
     {
         ("device_lost", None)
+    } else if at(STREAM_PLACES)
+        || (code_is(&["0x80000003"])
+            && lines.iter().rev().take(STREAM_LOOK_LINES).any(|line| {
+                line.contains("streamed memory: ") && line.contains("for the title's budget")
+            }))
+    {
+        ("stream_memory", place.as_ref().map(|p| format!("+0x{p}")))
     } else if at(WATCHDOG_PLACES) {
         ("watchdog", None)
     } else if at(RESOLUTION_PLACES) {
@@ -267,7 +282,17 @@ mod tests {
         assert_eq!(at("2215c35"), "watchdog");
         assert_eq!(at("247af2d"), "resolution");
         assert_eq!(at("2219650"), "dlaa");
+        assert_eq!(at("2279daa"), "stream_memory");
         assert_eq!(at("1234567"), "unknown");
+    }
+
+    #[test]
+    fn a_stop_after_refusals_of_streamed_memory_is_told_apart() {
+        let log = "2026-12-10T05:02:23Z  INFO larp_gpu::pager: streamed memory: 12377 refusals of 1614.8 MB in all for the title's budget\n\
+                   larp: unhandled exception 0x80000003 at larp-image-b99f.dll+0x1111111\n";
+        assert_eq!(read_with("0x80000003", log).kind, "stream_memory");
+        // The same refusals before another code are not this.
+        assert_eq!(read_with("0xc0000005", log).kind, "unknown");
     }
 
     #[test]

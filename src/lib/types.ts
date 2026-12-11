@@ -718,5 +718,6 @@ export type CrashKind =
   | "no_rt"
   | "amd_shaders"
   | "memory"
+  | "stream_memory"
   | "runner"
   | "unknown"
