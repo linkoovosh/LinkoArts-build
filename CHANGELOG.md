@@ -6,6 +6,15 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## 0.7.4
+
+### Added
+- **After a start that lost the GPU (`0x887a0005`), the next start records device-removed data** (`LARP_D3D12_DRED=1`, a small CPU cost): if the GPU is lost again, the log and the crash report name the command each list stopped at and the faulting address, which the reports of 11 Dec lacked. A start that ends well takes it off again.
+
+### Fixed
+- **A build download that crawls goes to the MurCHAT mirror.** Some providers slow GitHub's files down to a few KB/s without breaking the download off, so it never failed over to the mirror (a player waited half an hour on 10 Dec). After 40 s a download that would take more than 8 minutes in all is moved to the mirror, if the mirror keeps the same file.
+- The hint above the player's own launch switches still asked for `VICTORY_NAME=value`; it now says `LARP_NAME=value`, as the reference below it does.
+
 ## 0.7.3
 
 ### Fixed

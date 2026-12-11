@@ -1081,11 +1081,43 @@ pub(crate) fn environment(
     let _ = std::fs::create_dir_all(&data);
     command.env("VICTORY_DATA_DIR", &data);
     command.env("VICTORY_CONTROLS_INI", keep_larp_controls());
+    // After a start that lost the GPU (0x887a0005), the next one records device-removed data:
+    // a new loss then names the command each list stopped at and the faulting address, in the
+    // log and in the crash report (a small CPU cost, for this start only).
+    if dred_next() {
+        command.env("VICTORY_D3D12_DRED", "1");
+        notes.push(
+            "The last start lost the GPU: device-removed data is on for this one (LARP_D3D12_DRED=1), so another loss names where it happened."
+                .into(),
+        );
+    }
     // The player's own lines last, as the script's -More: they win.
     for (name, value) in extra.lines().filter_map(player_switch) {
         command.env(name, value);
     }
     Ok(notes)
+}
+
+/// The file that says the next start records device-removed data ([`set_dred_next`]).
+fn dred_next_file() -> PathBuf {
+    project_state(REPO).join("dred-next.txt")
+}
+
+/// Whether the last start lost the GPU, so this one records device-removed data.
+fn dred_next() -> bool {
+    dred_next_file().is_file()
+}
+
+/// After a start of the build: `lost` when it ended in a GPU loss (the next start then records
+/// device-removed data), else the next start goes without it again.
+pub(crate) fn set_dred_next(lost: bool) {
+    let file = dred_next_file();
+    if lost {
+        let _ = std::fs::create_dir_all(project_state(REPO));
+        let _ = std::fs::write(&file, "the last start lost the GPU (0x887a0005)\n");
+    } else {
+        let _ = std::fs::remove_file(&file);
+    }
 }
 
 /// A line of the player's own («Ваши параметры») as the switch it sets, or none. Besides
@@ -1366,6 +1398,8 @@ fn download(job: &Arc<Mutex<Job>>, ctx: &Ctx, release: &Release, to: &Path) -> R
     let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
     let mut buffer = vec![0u8; 256 * 1024];
     let (mut got, mut said) = (0u64, 0u64);
+    let started = std::time::Instant::now();
+    let mut slow_checked = false;
     loop {
         if job.lock().unwrap().stopped {
             return Err("stopped".into());
@@ -1375,6 +1409,20 @@ fn download(job: &Arc<Mutex<Job>>, ctx: &Ctx, release: &Release, to: &Path) -> R
             .map_err(|error| msg!("The download broke off: {error}."))?;
         if count == 0 {
             break;
+        }
+        // A download from GitHub that would take far too long (some providers slow GitHub's
+        // files to a crawl without breaking them off) goes to the MurCHAT mirror instead, when
+        // it keeps this very file: asked once, after the first stretch.
+        if !slow_checked && too_slow(got, release.size, started.elapsed()) {
+            slow_checked = true;
+            let mirrored = crate::mirror::item("build")
+                .is_ok_and(|item| item.tag == release.tag && item.sha256 == release.sha256);
+            if mirrored {
+                return Err(format!(
+                    "GitHub is too slow here ({:.0} KB/s)",
+                    got as f64 / 1024.0 / started.elapsed().as_secs_f64().max(1.0)
+                ));
+            }
         }
         hash.update(&buffer[..count]);
         file.write_all(&buffer[..count])
@@ -1399,6 +1447,22 @@ fn download(job: &Arc<Mutex<Job>>, ctx: &Ctx, release: &Release, to: &Path) -> R
         );
     }
     Ok(())
+}
+
+/// How long a download from GitHub runs before its speed is judged ([`too_slow`]).
+const SLOW_AFTER: std::time::Duration = std::time::Duration::from_secs(40);
+/// A download from GitHub that, at the speed of its first [`SLOW_AFTER`], would take longer than
+/// this in all is too slow: the mirror is asked for the same file.
+const SLOW_TOTAL: std::time::Duration = std::time::Duration::from_secs(8 * 60);
+
+/// Whether a download of `size` bytes that has `got` after `elapsed` is too slow to go on with:
+/// judged only from [`SLOW_AFTER`] on, by the time all of it would take at its speed so far.
+fn too_slow(got: u64, size: u64, elapsed: std::time::Duration) -> bool {
+    if elapsed < SLOW_AFTER || got >= size {
+        return false;
+    }
+    let speed = got as f64 / elapsed.as_secs_f64();
+    speed <= 0.0 || size as f64 / speed > SLOW_TOTAL.as_secs_f64()
 }
 
 /// The build's ZIP from the MurCHAT mirror, after its download from GitHub failed (`error`):
@@ -1700,6 +1764,22 @@ pub(crate) fn rollback(job: &Arc<Mutex<Job>>) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_download_is_too_slow_only_after_its_first_stretch_and_at_a_crawl() {
+        use std::time::Duration;
+        const MB: u64 = 1 << 20;
+        // Before 40 s nothing is judged, however slow.
+        assert!(!super::too_slow(0, 33 * MB, Duration::from_secs(39)));
+        // 33 MB at 1 MB/s or 250 KB/s: well under eight minutes.
+        assert!(!super::too_slow(40 * MB, 330 * MB, Duration::from_secs(40)));
+        assert!(!super::too_slow(10 * MB, 33 * MB, Duration::from_secs(40)));
+        // 33 MB at 50 KB/s: about 11 minutes; and nothing at all after 40 s.
+        assert!(super::too_slow(2 * MB, 33 * MB, Duration::from_secs(40)));
+        assert!(super::too_slow(0, 33 * MB, Duration::from_secs(41)));
+        // A finished one is never too slow.
+        assert!(!super::too_slow(33 * MB, 33 * MB, Duration::from_secs(600)));
+    }
+
     use super::*;
 
     #[test]

@@ -517,7 +517,7 @@ export default {
     updateDescription: "Updating replaces the build with the newest release. The previous build is kept, so you can restore it once. Your saves and the shader cache are not touched; the shaders are prepared again for the new runner before the next start, which takes a few minutes.",
     argsHint: "Added to the runner's run command after the build's own arguments. Arguments for the game itself go after --.",
     yourArgs: "Your arguments",
-    switchesHint: "One VICTORY_NAME=value per line. They are set after the build's own settings and win over them, so a wrong one can make the game slower or crash it.",
+    switchesHint: "One LARP_NAME=value per line. They are set after the build's own settings and win over them, so a wrong one can make the game slower or crash it.",
     yourSwitches: "Your switches",
     skippedLine: "Passed over, sets nothing: {line}",
     renamedLine: "{line} — passed as {name}",

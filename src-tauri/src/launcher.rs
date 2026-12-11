@@ -5020,12 +5020,18 @@ fn play(
     if result.is_err() && !stopped && !ours {
         report_known_problems(job, p);
     }
+    // A start of LinkoArts build that ended well (or that the player stopped) takes the
+    // device-removed data of the next start off again.
+    if ours && (result.is_ok() || stopped) {
+        linko::set_dred_next(false);
+    }
     // LinkoArts build: what the crash was and what to do, shown at once (crash.rs). A Stop the
     // player pressed is no crash.
     if let (Err(error), false, true) = (&result, stopped, ours) {
         let mut j = job.lock().unwrap();
         let tail: Vec<String> = j.log.iter().rev().take(400).rev().cloned().collect();
         let crash = crash::read(error, &tail);
+        linko::set_dred_next(crash.kind == "device_lost");
         j.log.push(format!(
             "The game stopped: {} (exit code {}); the window says what to do.",
             crash.kind,
