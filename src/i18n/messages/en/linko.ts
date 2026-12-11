@@ -438,7 +438,7 @@ export default {
       stream_memory: {
         title: "The game ran out of memory for streaming",
         what: "The game stopped by itself: the memory the build sets aside for streaming textures and models was full. It happens on 8 GB cards in busy places, by clothes shops, on the map and in the pause menu. The same shortage can also leave the map and the menu hanging.",
-        steps: "1. Update the build to 0.43 or newer: there this room grows by itself while the card has memory free.\n2. In the game F10, Memory limits, Streaming budget: default. With a number set there, the room does not grow.\n3. On an 8 GB card turn frame generation off (F10, Frames): it takes video memory that streaming lacks.\n4. Close the browser, Discord with video and screen recording: they take video memory too.\n5. Page file: system managed, on an SSD.",
+        steps: "1. Update the build to 0.43 or newer: there this room grows by itself while the card has memory free.\n2. In the game F10, Memory limits, Streaming budget: default. With a number set there, the room does not grow.\n3. On an 8 GB card DLSS frame generation takes video memory that streaming lacks: F10, Frames, generator MVFG (or frame generation off), upscaling Performance. An RTX 5060 8 GB laptop played an hour so after two crashes.\n4. Close the browser, Discord with video and screen recording: they take video memory too.\n5. Page file: system managed, on an SSD.",
       },
       runner: {
         title: "The build stopped with an error",
