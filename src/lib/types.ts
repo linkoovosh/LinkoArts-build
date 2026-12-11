@@ -147,6 +147,8 @@ export interface SystemInfo {
   commit_used_gb?: number | null
   /** Instructions of the console's processor this one lacks (AVX2, FMA, BMI1, BMI2, LZCNT): the builds cannot run without them. */
   cpu_missing?: string[]
+  /** Windows only: the driver version of the card the game runs on; a new one rebuilds the shaders. */
+  gpu_driver?: string | null
 }
 
 /** A possible setting for this PC (src-tauri/src/known_problems.rs). `recommended` only for two-machine A/B evidence. */

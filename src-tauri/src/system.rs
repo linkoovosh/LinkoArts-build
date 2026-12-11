@@ -37,6 +37,12 @@ pub(crate) struct SystemInfo {
     /// are there, and off x86.
     #[serde(default)]
     pub cpu_missing: Vec<String>,
+    /// Windows only: the driver version of the card the game runs on (the NVIDIA or AMD one
+    /// when there is one). A new driver throws the shaders' pipelines away: the next start
+    /// builds them all again (a player's logs of 11 Dec: the same build, driver 621.24 then
+    /// 621.47, and a second full build he took for a hang).
+    #[serde(default)]
+    pub gpu_driver: Option<String>,
 }
 
 /// What [`SystemInfo::cpu_missing`] holds for this processor.
@@ -250,6 +256,8 @@ fn detect_inner() -> SystemInfo {
         commit_limit_gb: None,
         commit_used_gb: None,
         os_build: None,
+        cpu_missing: Vec::new(),
+        gpu_driver: None,
     }
 }
 
@@ -371,7 +379,27 @@ fn parse_report(json: &str) -> Option<SystemInfo> {
             .map(|n| n.round() as u32)
             .filter(|n| *n > 0),
         cpu_missing: Vec::new(),
+        gpu_driver: driver_of(&names, &list(&v["drivers"])),
     })
+}
+
+/// The driver of the card the game runs on: the NVIDIA one, else the AMD one, else the
+/// first (`names` and `drivers` in the same order, as Win32_VideoController lists them).
+fn driver_of(names: &[String], drivers: &[serde_json::Value]) -> Option<String> {
+    let driver = |i: usize| {
+        drivers
+            .get(i)?
+            .as_str()
+            .map(str::trim)
+            .filter(|d| !d.is_empty())
+            .map(str::to_owned)
+    };
+    // NVIDIA first: beside it an AMD name is mostly the processor's own graphics.
+    let of = |maker: Vendor| names.iter().position(|n| vendor(n) == maker);
+    of(Vendor::Nvidia)
+        .or_else(|| of(Vendor::Amd))
+        .and_then(driver)
+        .or_else(|| driver(0))
 }
 
 #[cfg(windows)]
@@ -400,13 +428,15 @@ foreach ($key in @(Get-ItemProperty 'HKLM:\SYSTEM\ControlSet001\Control\Class\{4
   if ($null -eq $b) { $b = Bytes $key.'HardwareInformation.MemorySize' }
   if ($key.DriverDesc -and $b) { $adapters += [pscustomobject]@{ desc = [string]$key.DriverDesc; bytes = $b } }
 }
-$gpus = @(Get-CimInstance Win32_VideoController | ForEach-Object { [string]$_.Name })
+$vc = @(Get-CimInstance Win32_VideoController)
+$gpus = @($vc | ForEach-Object { [string]$_.Name })
+$drivers = @($vc | ForEach-Object { [string]$_.DriverVersion })
 $ram = [double](Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory
 $installed = [double]((Get-CimInstance Win32_PhysicalMemory | Measure-Object -Property Capacity -Sum).Sum)
 $cpuName = [string](Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name)
 $cores = [int]((Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum)
 $build = [string](Get-CimInstance Win32_OperatingSystem).BuildNumber
-[pscustomobject]@{ gpus = $gpus; adapters = $adapters; ram = $ram; installed = $installed; cpu = $cpuName; cpu_cores = $cores; build = $build } | ConvertTo-Json -Compress -Depth 4
+[pscustomobject]@{ gpus = $gpus; drivers = $drivers; adapters = $adapters; ram = $ram; installed = $installed; cpu = $cpuName; cpu_cores = $cores; build = $build } | ConvertTo-Json -Compress -Depth 4
 "#;
 
     const TIMEOUT: Duration = Duration::from_secs(8);
@@ -653,6 +683,8 @@ mod macos {
             commit_limit_gb: None,
             commit_used_gb: None,
             os_build: None,
+            cpu_missing: Vec::new(),
+            gpu_driver: None,
         }
     }
 
@@ -864,11 +896,28 @@ mod tests {
             commit_used_gb: None,
             os_build: None,
             cpu_missing: Vec::new(),
+            gpu_driver: None,
         };
         assert_eq!(
             serde_json::to_string(&info).unwrap(),
-            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null,"cpu_missing":[]}"#
+            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null,"cpu_missing":[],"gpu_driver":null}"#
         );
+    }
+
+    #[test]
+    fn the_driver_is_the_game_cards_and_read_from_the_report() {
+        let json = r#"{"gpus":["AMD Radeon(TM) Graphics","NVIDIA GeForce RTX 4060"],"drivers":["31.0.21921.1000","32.0.16.2147"],"adapters":[],"ram":17179869184,"cpu":"X","cpu_cores":12,"build":"26100"}"#;
+        let info = super::parse_report(json).unwrap();
+        assert_eq!(info.gpu_driver.as_deref(), Some("32.0.16.2147"));
+        // One card, PowerShell's list of one written as the item itself.
+        let one = r#"{"gpus":"Intel(R) UHD Graphics","drivers":"31.0.101.5186","adapters":[],"ram":8589934592}"#;
+        assert_eq!(
+            super::parse_report(one).unwrap().gpu_driver.as_deref(),
+            Some("31.0.101.5186")
+        );
+        // An older report without drivers.
+        let old = r#"{"gpus":["NVIDIA GeForce RTX 3060"],"adapters":[],"ram":8589934592}"#;
+        assert_eq!(super::parse_report(old).unwrap().gpu_driver, None);
     }
 
     #[test]

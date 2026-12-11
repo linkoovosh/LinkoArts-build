@@ -76,24 +76,37 @@ export async function playNow(repo: string) {
 
 /** The LinkoArts build's first start after an update rebuilds the shaders' pipelines: 15 to 25
  * minutes at the menu, with the count across the top (game logs of 11 Dec 2026: players
- * closed the game after 12 and 42 minutes, taking it for a hang). Said once per build. */
+ * closed the game after 12 and 42 minutes, taking it for a hang). Said once per build, and
+ * once per graphics driver: a new driver throws the pipelines away too (a player's logs of
+ * 11 Dec: the same build, a newer driver, a second full build closed after 8 minutes). */
 export function firstStartOfBuild(repo: string) {
   if (!repo.endsWith("/LinkoArts-build")) return
   const build = useStore.getState().snap?.linko?.installed
   if (!build) return
   const key = "linkoarts.lastStartedBuild"
+  const driverKey = "linkoarts.lastStartedDriver"
+  const driver = useStore.getState().snap?.system?.gpu_driver ?? null
   let last: string | null = null
+  let lastDriver: string | null = null
   try {
     last = localStorage.getItem(key)
     localStorage.setItem(key, build)
+    lastDriver = localStorage.getItem(driverKey)
+    if (driver) localStorage.setItem(driverKey, driver)
   } catch {
     return
   }
-  if (last === build) return
-  toast.info(t("library.action.firstStart.title", { build }), {
-    description: t("library.action.firstStart.text"),
-    duration: 30_000,
-  })
+  if (last !== build) {
+    toast.info(t("library.action.firstStart.title", { build }), {
+      description: t("library.action.firstStart.text"),
+      duration: 30_000,
+    })
+  } else if (driver && lastDriver && lastDriver !== driver) {
+    toast.info(t("library.action.newDriver.title"), {
+      description: t("library.action.newDriver.text"),
+      duration: 30_000,
+    })
+  }
 }
 
 export function PrimaryAction({ project: p }: { project: Project }) {
