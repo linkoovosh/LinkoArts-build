@@ -405,6 +405,11 @@ export default {
         what: "The start stood 30 seconds before the first frame. Shaders have nothing to do with it. In players' logs this comes with something hooked into the game: mods (Kerosene, ViceHook), MFG Unlocker, or DLSS frame generation on an RTX 20/30 card, which has none of its own.",
         steps: "1. Turn the mods off on the Mods page and start again.\n2. If MFG Unlocker is chosen in Settings, take it out, and in F10, Frames, choose the MVFG generator.\n3. If it happens again, add VICTORY_TITLE_WATCHDOG=0 (button below): the watchdog then leaves the game open, so it shows whether it reaches its window. Send the log.",
       },
+      disk_lost: {
+        title: "The disk with the game went away",
+        what: "Before the crash the game failed to read its files dozens of times: Windows said the device is not there. This happens when an external or USB drive drops off, a disk goes to sleep or a cable comes loose.",
+        steps: "1. If the game is on an external or USB drive, move it to an internal disk (an SSD if you can) and choose the new folder in Settings, Game files.\n2. Windows power plan, advanced settings: Turn off hard disk after = 0 (never), USB selective suspend = disabled.\n3. Check the disk's cable and start again.",
+      },
       foreign: {
         title: "A crash in an outside program hooked into the game",
         what: "The game crashed inside a program that is not the build's: it hooks itself into the game (its name is in the details). ReShade, overlays, recording and lighting programs, FPS \"boosters\" do so.",

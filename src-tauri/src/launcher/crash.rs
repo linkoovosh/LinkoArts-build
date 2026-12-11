@@ -206,6 +206,12 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
                 && (line.contains("corrupt") || line.contains("0x8007000d"))
         })
         .count();
+    // Reads that failed because the disk was gone (ERROR_DEVICE_NOT_CONNECTED): a player's
+    // report of 11 Dec, 52 of them in a second before a crash, the game on a drive that dropped.
+    let disk_gone = lines
+        .iter()
+        .filter(|line| line.contains("dstorage: request failed") && line.contains("0x800701b1"))
+        .count();
     let small_heap = has(&["shader heap: 512 MiB", "Shader heap NVIDIA стоит на 512"]);
     let error_line = runner_error(lines);
     let (kind, detail) = if code_is(&["78"]) || has(&["unsupported GPU"]) {
@@ -217,6 +223,8 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
         ("game_version", error_line)
     } else if has(&["do not start as RPF", "malformed image"]) {
         ("game_files", error_line)
+    } else if disk_gone >= DAMAGED_READS {
+        ("disk_lost", None)
     } else if at(FILE_PLACES) || damaged_reads >= DAMAGED_READS {
         ("game_files", place.as_ref().map(|p| format!("+0x{p}")))
     } else if code_is(&["0x887a0005", "0x887a0006", "0x887a0007"])
@@ -307,6 +315,23 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn reads_failing_for_a_gone_disk_are_a_lost_disk_not_damaged_files() {
+        let mut log: Vec<String> = (0..52)
+            .map(|i| format!("2026-12-11T18:55:29.{i:06}Z  WARN larp_hle::modules::dstorage: dstorage: request failed: reading the source options=0x1 offset={i} hr=0x800701b1 hint=None"))
+            .collect();
+        log.push("larp: unhandled exception 0xc0000005 at larp-image-b99f.dll+0x104078 (read 0x0: nothing mapped there)".into());
+        assert_eq!(
+            read("ended with exit code: 0xc0000005", &log).kind,
+            "disk_lost"
+        );
+        // A stray one is no lost disk.
+        assert_eq!(
+            read("ended with exit code: 0xc0000005", &log[50..]).kind,
+            "unknown"
+        );
+    }
 
     #[test]
     fn a_crash_in_an_outside_program_names_it_and_the_drivers_are_not_one() {

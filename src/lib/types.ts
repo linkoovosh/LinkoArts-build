@@ -728,4 +728,5 @@ export type CrashKind =
   | "stream_memory"
   | "runner"
   | "foreign"
+  | "disk_lost"
   | "unknown"
