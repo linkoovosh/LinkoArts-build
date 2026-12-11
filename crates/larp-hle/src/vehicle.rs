@@ -92,7 +92,10 @@ const VEH_SEAT_COMP_SLOT_OFF: usize = 0x77;
 static BASE: AtomicUsize = AtomicUsize::new(0);
 static AC_AFTER: AtomicUsize = AtomicUsize::new(0);
 static AC_HOOKED: AtomicBool = AtomicBool::new(false);
+/// What `controls.ini` / the menu ask for now (live).
 static KEYBOARD_DRIVING: AtomicBool = AtomicBool::new(false);
+/// The image is build 1.0.2.1 and its base is known: the seat can be read.
+static BUILD_OK: AtomicBool = AtomicBool::new(false);
 static AUTO_CENTER_MODE: AtomicU8 = AtomicU8::new(AutoCenterMode::On as u8);
 static LAST_MOUSE_MOVE_US: AtomicU64 = AtomicU64::new(0);
 static START: LazyLock<Instant> = LazyLock::new(Instant::now);
@@ -192,7 +195,12 @@ fn ptr_ok_u16(at: u64) -> bool {
 
 /// Keyboard driving is on (and the build known).
 pub fn keyboard_driving() -> bool {
-    KEYBOARD_DRIVING.load(Ordering::Relaxed)
+    BUILD_OK.load(Ordering::Acquire) && KEYBOARD_DRIVING.load(Ordering::Relaxed)
+}
+
+/// Turns keyboard driving on or off live (`F10 -> Controls`); it works once the build is known.
+pub fn set_keyboard_driving(on: bool) {
+    KEYBOARD_DRIVING.store(on, Ordering::Relaxed);
 }
 
 /// Turns on what `controls.ini` / the environment ask for, if the image is
@@ -210,19 +218,20 @@ pub unsafe fn install(blake3_hex: &str, base: usize) {
     let hook_auto_center = true;
     let weapon_read = mouse::weapon_read_wanted();
     let flight_keys = mouse::flight_keys_wanted();
-    if !driving && !hook_auto_center && !weapon_read && !flight_keys {
-        return;
-    }
     if !blake3_hex.to_ascii_lowercase().starts_with(BUILD_1_0_2_1) {
-        tracing::warn!(
-            "vehicle controls: not for this build, keyboard driving and the auto-center switch stay off"
-        );
+        if driving || hook_auto_center || weapon_read || flight_keys {
+            tracing::warn!(
+                "vehicle controls: not for this build, keyboard driving and the auto-center switch stay off"
+            );
+        }
         return;
     }
+    // (Always for this build, so that keyboard driving can be turned on from the menu while
+    // playing: the seat is read only where a feature that needs it is on.)
     BASE.store(base, Ordering::Release);
+    BUILD_OK.store(true, Ordering::Release);
     AUTO_CENTER_MODE.store(ac_mode as u8, Ordering::Release);
     if driving {
-        KEYBOARD_DRIVING.store(true, Ordering::Relaxed);
         tracing::info!(
             "vehicle controls: keyboard driving on (W / S are gas / brake at the wheel)"
         );
@@ -365,12 +374,35 @@ fn in_play(base: usize) -> bool {
     }
 }
 
+/// Lets [`seat`], [`playing`] and [`is_cinematic_camera_active`] read the
+/// image at `base` for a reader that is not one of this module's options
+/// (`crate::fov`).
+///
+/// # Safety
+/// `base` is the mapped build 1.0.2.1 image.
+pub unsafe fn know_image(base: usize) {
+    BASE.store(base, Ordering::Release);
+}
+
+/// The title is in play: no front end, pause or map.
+pub fn playing() -> bool {
+    let base = BASE.load(Ordering::Acquire);
+    base != 0 && in_play(base)
+}
+
 /// Where the local player sits: none on foot, out of play, or when neither
-/// feature is on.
+/// feature nor another reader ([`know_image`]) is on.
 pub fn seat() -> Seat {
     static LAST: AtomicU8 = AtomicU8::new(0);
     let base = BASE.load(Ordering::Acquire);
-    let seat = if base == 0 || !in_play(base) {
+    let reason;
+    let mut ped_handle = 0u32;
+    let mut vehicle_handle = 0u32;
+    let seat = if base == 0 {
+        reason = "hook_not_installed";
+        Seat::None
+    } else if !in_play(base) {
+        reason = "not_in_play";
         Seat::None
     } else {
         // SAFETY: the 1.0.2.1 image's local player, then its entity state,
@@ -378,19 +410,31 @@ pub fn seat() -> Seat {
         unsafe {
             let player = ((base + LOCAL_PLAYER) as *const u64).read_unaligned();
             if !ptr_ok(player) {
+                reason = "invalid_local_player";
                 Seat::None
             } else {
-                let handle = ((player + 0x9c) as *const u32).read_unaligned();
-                let veh = vehicle_ped_is_in(base, player, handle);
+                ped_handle = ((player + 0x9c) as *const u32).read_unaligned();
+                let veh = vehicle_ped_is_in(base, player, ped_handle);
                 let driver = veh.is_some_and(|veh| is_driver_of(base, veh, player));
-                seat_of(veh, driver, is_aircraft)
+                if let Some(veh) = veh {
+                    vehicle_handle = ((veh + 0x9c) as *const u32).read_unaligned();
+                }
+                let seat = seat_of(veh, driver, is_aircraft);
+                reason = match (veh, driver, seat) {
+                    (None, _, _) => "no_vehicle_component_or_invalid_ped_handle",
+                    (Some(_), true, _) => "driver",
+                    // LinkoArts: the seat manager did not name the player, in the car they drive.
+                    (Some(_), false, Seat::Driver | Seat::AircraftPilot) => "kept_driver_of_this_vehicle",
+                    (Some(_), false, _) => "not_driver_or_seat_component_unavailable",
+                };
+                seat
             }
         }
     };
     let code = seat as u8;
     let was = LAST.swap(code, Ordering::Relaxed);
     if was != code {
-        seat_changed(was, seat);
+        seat_changed(was, seat, reason, ped_handle, vehicle_handle);
     }
     seat
 }
@@ -422,7 +466,7 @@ fn seat_of(veh: Option<u64>, driver: bool, aircraft: unsafe fn(u64) -> bool) -> 
 
 /// A seat change in the log, at most 20 a minute: a player's report then says whether the
 /// keys at the wheel went back to the mouse because the seat was lost.
-fn seat_changed(was: u8, now: Seat) {
+fn seat_changed(was: u8, now: Seat, reason: &str, ped_handle: u32, vehicle_handle: u32) {
     static WINDOW: AtomicU64 = AtomicU64::new(0);
     static IN_WINDOW: AtomicU8 = AtomicU8::new(0);
     static START: LazyLock<Instant> = LazyLock::new(Instant::now);
@@ -442,6 +486,9 @@ fn seat_changed(was: u8, now: Seat) {
     tracing::info!(
         ?was,
         ?now,
+        reason,
+        ped_handle = %format!("{ped_handle:#010x}"),
+        vehicle_handle = %format!("{vehicle_handle:#010x}"),
         keyboard_driving = keyboard_driving(),
         "vehicle controls: seat changed"
     );
@@ -779,6 +826,24 @@ mod tests {
         assert_eq!(seat_of(None, false, not_aircraft), Seat::None);
         assert_eq!(seat_of(Some(0x1000), false, not_aircraft), Seat::Passenger);
         DRIVER_OF.store(0, Ordering::Relaxed);
+    }
+
+    /// Keyboard driving follows the menu at once, and only on the supported build.
+    #[test]
+    fn keyboard_driving_follows_the_setting_live() {
+        let was = (
+            BUILD_OK.load(Ordering::Relaxed),
+            KEYBOARD_DRIVING.load(Ordering::Relaxed),
+        );
+        BUILD_OK.store(false, Ordering::Release);
+        set_keyboard_driving(true);
+        assert!(!keyboard_driving());
+        BUILD_OK.store(true, Ordering::Release);
+        assert!(keyboard_driving());
+        set_keyboard_driving(false);
+        assert!(!keyboard_driving());
+        BUILD_OK.store(was.0, Ordering::Release);
+        KEYBOARD_DRIVING.store(was.1, Ordering::Relaxed);
     }
 
     #[test]
