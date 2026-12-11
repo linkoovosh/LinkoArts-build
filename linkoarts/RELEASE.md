@@ -1,5 +1,16 @@
 **English** · [Русский ниже](#русский)
 
+> **0.45: the base is larp main 792dc65 of 11 Dec 2026 (322 changes since 0.44), with fixes from players' logs.**
+> larp: the automatic streaming budget is at least 2400 MB (a smaller one on 6-8 GB cards ended at `+0x2279daa`),
+> streaming pressure every frame on 6 GB cards, 32 MB texture heaps under 10 GB, waits for the card bounded to 60 s,
+> keyboard driving live in F10, KB/M presses kept through hitches, right stick on keys, recommended settings for this
+> PC at the first start, many shader and GPU fixes. Ours kept with it: #2203's pause loan, #4097, 0.43's growth,
+> #4256, 0.44's sticky driver, mouse flight, Linkomods and lobbies in F10. **A processor without AVX2, FMA, BMI or
+> LZCNT** (Intel before Haswell) is now refused at the start with the reason instead of hanging with no window (two
+> PCs hung 6 and 16 minutes on 11 Dec); `LARP_ALLOW_OLD_CPU=1` starts anyway. About 40% of shaders are translated
+> again: **the first start after the update builds them for 15 to 25 minutes at the main menu**, with the count on
+> top; do not close the game. Use launcher **0.7.6**. **Not checked in a real game yet.**
+
 > **0.44: keyboard driving keeps the keys at the wheel.** With F10 Keyboard driving on, the build read who sits at
 > the wheel anew on every frame, and one misread frame gave gas and brake back to the mouse buttons (players: "the
 > gas jumps between W and the mouse"). Now the player stays the driver of the car they drive until they leave it,
@@ -268,6 +279,17 @@
 ---
 
 ## Русский
+
+> **0.45: основа — larp main 792dc65 от 11.12.2026 (322 правки после 0.44) и исправления по журналам игроков.**
+> larp: автоматический лимит подгрузки не ниже 2400 МБ (меньший на картах 6–8 ГБ вёл к вылету `+0x2279daa`),
+> подгрузка подстраивается каждый кадр на картах 6 ГБ, кучи текстур по 32 МБ на картах до 10 ГБ, ожидание видеокарты
+> не дольше 60 с, «Вождение с клавиатуры» в F10 без перезапуска, нажатия не теряются при подтормаживании, правый стик
+> на клавишах, рекомендуемые настройки под ПК при первом запуске, много правок шейдеров и видеокарты. Наши правки
+> совмещены с новым: заём подгрузки в паузе, рост лимита из 0.43, пустые кучи текстур, водитель из 0.44, полёт мышью,
+> Linkomods и лобби в F10. **Процессор без AVX2, FMA, BMI или LZCNT** (Intel до Haswell) теперь останавливается
+> сразу с причиной, а не виснет без окна (два ПК 11.12 висели 6 и 16 минут); `LARP_ALLOW_OLD_CPU=1` запускает всё
+> равно. Около 40% шейдеров переводятся заново: **первый запуск после обновления собирает их 15–25 минут в главном
+> меню**, счётчик сверху; игру не закрывайте. Лаунчер — **0.7.6**. **В настоящей игре ещё не проверено.**
 
 > **0.44: газ и тормоз остаются на W/S.** С включённым в F10 «Вождением с клавиатуры» билд каждый кадр заново читал,
 > кто сидит за рулём, и один неверный кадр возвращал газ и тормоз на кнопки мыши (игроки: «газ то на W, то на
