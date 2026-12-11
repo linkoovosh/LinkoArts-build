@@ -1142,8 +1142,10 @@ fn player_switch(line: &str) -> Option<(String, String)> {
 /// The runner's arguments for a start of the title in `game_dir`.
 pub(crate) fn play_args(game_dir: &Path) -> Result<Vec<std::ffi::OsString>, String> {
     let game = game_dir.join(EXE_NAME);
-    Ok(manifest()?
-        .args
+    let chosen = std::fs::read_to_string(larp_menu_style_file())
+        .ok()
+        .and_then(|text| menu_console(&text));
+    Ok(with_console(manifest()?.args, chosen)
         .iter()
         .map(|arg| {
             if arg == "{game}" {
@@ -1153,6 +1155,43 @@ pub(crate) fn play_args(game_dir: &Path) -> Result<Vec<std::ffi::OsString>, Stri
             }
         })
         .collect())
+}
+
+/// The console the player chose in the F10 menu (`console = series-x` in `menu_style.ini`).
+fn menu_console(text: &str) -> Option<&'static str> {
+    text.trim_start_matches('\u{feff}')
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            if key.trim() != "console" {
+                return None;
+            }
+            match value.trim() {
+                "series-x" => Some("series-x"),
+                "series-s" => Some("series-s"),
+                _ => None,
+            }
+        })
+}
+
+/// The build's arguments with the player's console in place of the table's: the table says
+/// `--console series-s`, and a console on the command line wins over the F10 menu's, so a player
+/// who chose Series X there still got Series S (a player's question of 12 Dec 2026).
+fn with_console(mut args: Vec<String>, chosen: Option<&str>) -> Vec<String> {
+    let Some(chosen) = chosen else {
+        return args;
+    };
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--console" && i + 1 < args.len() {
+            args[i + 1] = chosen.to_owned();
+            i += 1;
+        } else if args[i].starts_with("--console=") {
+            args[i] = format!("--console={chosen}");
+        }
+        i += 1;
+    }
+    args
 }
 
 /// What a start would be, without starting anything: the runner, its arguments, its folder and
@@ -1764,6 +1803,32 @@ pub(crate) fn rollback(job: &Arc<Mutex<Job>>) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_f10_menus_console_takes_the_tables_place() {
+        let table = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let args = table(&["run", "{game}", "--console", "series-s", "--execute"]);
+        assert_eq!(
+            super::with_console(
+                args.clone(),
+                super::menu_console("prompts = live\nconsole = series-x\n")
+            ),
+            table(&["run", "{game}", "--console", "series-x", "--execute"])
+        );
+        // No choice, or one the build does not know: the table's.
+        assert_eq!(
+            super::with_console(args.clone(), super::menu_console("prompts = live\n")),
+            args
+        );
+        assert_eq!(
+            super::with_console(args.clone(), super::menu_console("console = ps5\n")),
+            args
+        );
+        assert_eq!(
+            super::with_console(table(&["run", "--console=series-x"]), Some("series-s")),
+            table(&["run", "--console=series-s"])
+        );
+    }
+
     #[test]
     fn a_download_is_too_slow_only_after_its_first_stretch_and_at_a_crawl() {
         use std::time::Duration;

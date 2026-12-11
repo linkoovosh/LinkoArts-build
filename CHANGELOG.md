@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## Unreleased
+
+### Fixed
+- **The console chosen in the game's F10 menu is used.** The build's table starts it with `--console series-s`, and a console on the command line wins over the menu's, so a player who chose Series X in F10 still got Series S (a player's question of 12 Dec). The launcher now puts the menu's choice in the table's place; with none chosen the table's stays.
+
 ## 0.7.8
 
 ### Added
