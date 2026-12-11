@@ -8,6 +8,9 @@ from it is in [CHANGES.md](CHANGES.md).
 
 ## Unreleased
 
+### Added
+- **A crash in an outside program hooked into the game is named.** When the game ends inside a module that is not the build's, Windows' or a graphics driver's (ReShade, an overlay, a recorder), the crash window says so, names the file and tells how to take it out. A player's report of 11 Dec ended in ReShade64.dll and was shown as an unknown crash.
+
 ### Fixed
 - **A crash report starts with what the game was started with.** The start's settings, card and mod lines come first (at most 12 KB), the last lines take the rest. A report of 11 Dec (a GPU loss a minute in) held only the loss's own 200 lines, and nothing said which settings or mods were on.
 - **A game log and a crash report hold the last start only.** The job's log keeps every start since the launcher opened, and a report of 11 Dec mixed two games (the first one's play time and frame rate in the second one's report). The crash reading also sees only that start now, so a start-time watchdog is told from one in play.

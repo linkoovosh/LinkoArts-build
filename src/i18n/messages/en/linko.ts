@@ -405,6 +405,11 @@ export default {
         what: "The start stood 30 seconds before the first frame. Shaders have nothing to do with it. In players' logs this comes with something hooked into the game: mods (Kerosene, ViceHook), MFG Unlocker, or DLSS frame generation on an RTX 20/30 card, which has none of its own.",
         steps: "1. Turn the mods off on the Mods page and start again.\n2. If MFG Unlocker is chosen in Settings, take it out, and in F10, Frames, choose the MVFG generator.\n3. If it happens again, add VICTORY_TITLE_WATCHDOG=0 (button below): the watchdog then leaves the game open, so it shows whether it reaches its window. Send the log.",
       },
+      foreign: {
+        title: "A crash in an outside program hooked into the game",
+        what: "The game crashed inside a program that is not the build's: it hooks itself into the game (its name is in the details). ReShade, overlays, recording and lighting programs, FPS \"boosters\" do so.",
+        steps: "1. Find the program by the file name in the details and turn it off, or take it out of the build's folder (for ReShade: ReShade64.dll, ReShade.ini and dxgi.dll beside LinkoArts-VI.exe).\n2. Close overlays (Discord, MSI Afterburner / RivaTuner, Overwolf, screen recording) and start again.\n3. If it happens again without it, send the log.",
+      },
       resolution: {
         title: "A crash after a change of resolution",
         what: "The game could not switch to the chosen resolution.",

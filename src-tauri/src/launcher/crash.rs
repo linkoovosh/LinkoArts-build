@@ -103,6 +103,57 @@ fn crash_place(lines: &[String]) -> Option<String> {
     (!place.is_empty()).then(|| place.to_ascii_lowercase())
 }
 
+/// Modules a crash in is no outside program's: Windows', the graphics drivers', the build's own.
+const OWN_MODULES: &[&str] = &[
+    "larp",
+    "ntdll",
+    "kernelbase",
+    "kernel32",
+    "ucrtbase",
+    "msvcp",
+    "vcruntime",
+    "combase",
+    "user32",
+    "win32u",
+    "gdi32",
+    "d3d12",
+    "dxgi",
+    "dxcore",
+    "d3dcompiler",
+    "dxcompiler",
+    "nvwgf2um",
+    "nvngx",
+    "nvapi",
+    "sl.",
+    "amdxc",
+    "amdxx",
+    "amdenc",
+    "igd",
+    "igx",
+    "intelxe",
+    "dstorage",
+    "xinput",
+    "sdl3",
+    "winmm",
+    "opengl32",
+    "vulkan",
+];
+
+/// The program the unhandled exception names when it is an outside one, hooked into the game
+/// (`… at ReShade64.dll+0x1311db` → `ReShade64.dll`): a player's report of 11 Dec ended in ReShade.
+fn foreign_module(lines: &[String]) -> Option<String> {
+    let line = lines
+        .iter()
+        .rev()
+        .find(|line| line.contains("unhandled exception 0x"))?;
+    let at = line.find(" at ")? + " at ".len();
+    let end = line[at..].find(".dll+0x")? + at + ".dll".len();
+    let module = &line[at..end];
+    let lower = module.to_ascii_lowercase();
+    (!module.contains(' ') && !OWN_MODULES.iter().any(|own| lower.starts_with(own)))
+        .then(|| module.to_owned())
+}
+
 /// The places of the title's breakpoints before the one that ended it (`first-chance exception
 /// 0x80000003 at …dll+0x…`): after its own fatal stop the title's crash handler stops again
 /// elsewhere (`+0x22106e0`, a player's report of 11 Dec), and the place that ended the run is
@@ -205,6 +256,8 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
         ("memory", None)
     } else if code_is(&["1"]) {
         ("runner", error_line)
+    } else if let Some(module) = foreign_module(lines) {
+        ("foreign", Some(module))
     } else {
         ("unknown", place.as_ref().map(|p| format!("+0x{p}")))
     };
@@ -254,6 +307,32 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_crash_in_an_outside_program_names_it_and_the_drivers_are_not_one() {
+        let log = |module: &str| {
+            vec![
+                "larp: first-chance exception 0xc0000005 at live_13865000.dll+0xd687d".to_owned(),
+                format!("larp: unhandled exception 0xc0000005 at {module}+0x1311db (read 0x1000022: reserved, never committed)"),
+            ]
+        };
+        let crash = read("ended with exit code: 0xc0000005", &log("ReShade64.dll"));
+        assert_eq!(crash.kind, "foreign");
+        assert_eq!(crash.detail.as_deref(), Some("ReShade64.dll"));
+        for own in [
+            "larp-image-b99f.dll",
+            "nvwgf2umx.dll",
+            "ntdll.dll",
+            "d3d12core.dll",
+            "sl.dlss_g.dll",
+        ] {
+            assert_eq!(
+                read("ended with exit code: 0xc0000005", &log(own)).kind,
+                "unknown",
+                "{own}"
+            );
+        }
+    }
 
     fn lines(text: &str) -> Vec<String> {
         text.lines().map(str::to_owned).collect()
