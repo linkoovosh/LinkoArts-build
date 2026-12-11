@@ -13,6 +13,7 @@ from it is in [CHANGES.md](CHANGES.md).
 - **Your PC names a processor too old for the builds**: one without AVX2, FMA, BMI1, BMI2 or LZCNT (Intel before the 4th-generation Core, Haswell, 2013), which the game's code uses and the build cannot do in software. A game log of 11 Dec came from an Ivy Bridge Xeon whose start stood still after its hooks.
 
 ### Fixed
+- **A game log keeps its end.** Each part has its own share of the 60 KB (start 14, speed 17, warnings 8, key lines 4, last lines 13 KB), at most 40 speed lines of each kind: a log of 11 Dec lost its last 8 minutes and its last lines to a long start and 270 speed lines.
 - A crash for streamed memory (`+0x2279daa`) that the title's crash handler followed with a stop of its own (`+0x22106e0`) was read as unknown; it is named now, and the advice says to turn frame generation off on 8 GB cards.
 
 ## 0.7.5

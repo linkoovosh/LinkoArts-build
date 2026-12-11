@@ -1816,7 +1816,10 @@ pub(crate) fn session_text(
     };
     let head: Vec<String> = head.iter().map(clean).collect();
     let log: Vec<String> = log.iter().map(clean).collect();
-    let mut parts: Vec<(String, Vec<String>)> = Vec::new();
+    // Each part has its own share of the report, so a long start or speed part never pushes out
+    // the end (a log of 11 Dec lost its last 8 minutes and its last lines that way). The last
+    // lines keep their end, the others their start.
+    let mut parts: Vec<(String, Vec<String>, usize)> = Vec::new();
     let mut top = vec![if stopped {
         "Ended: the player pressed Stop in the launcher (a start that hung or showed no window ends so too).".to_owned()
     } else {
@@ -1834,19 +1837,19 @@ pub(crate) fn session_text(
     } else {
         format!("Switches: {}", switches.join(", "))
     });
-    parts.push(("Session".into(), top));
-    parts.push(("Start (settings, card, budget)".into(), head));
-    // Speed and memory over the whole game: at most 90 of each kind, evenly spread.
+    parts.push(("Session".into(), top, 3 << 10));
+    parts.push(("Start (settings, card, budget)".into(), head, 14 << 10));
+    // Speed and memory over the whole game: at most 40 of each kind, evenly spread.
     let spread = |needle: &str| -> Vec<String> {
         let all: Vec<&String> = log.iter().filter(|l| l.contains(needle)).collect();
-        let step = all.len().div_ceil(90).max(1);
+        let step = all.len().div_ceil(40).max(1);
         all.into_iter().step_by(step).cloned().collect()
     };
     let mut speed = spread(" fps, ");
     speed.extend(spread(" card memory, the system's count: "));
     speed.extend(spread("times between presents"));
     speed.sort_by(|a, b| a.get(..30).cmp(&b.get(..30)));
-    parts.push(("Speed and memory over the game".into(), speed));
+    parts.push(("Speed and memory over the game".into(), speed, 17 << 10));
     // Every warning and error once (its time left out of the comparison), the last 60.
     let mut seen = std::collections::BTreeSet::new();
     let mut warnings: Vec<String> = log
@@ -1857,21 +1860,31 @@ pub(crate) fn session_text(
         .collect();
     let drop_n = warnings.len().saturating_sub(60);
     warnings.drain(..drop_n);
-    parts.push(("Warnings and errors (each once)".into(), warnings));
-    parts.push(("Key lines".into(), crate::report::key_lines(&log)));
-    parts.push(("Last lines".into(), super::crash::tail(&log, 120)));
+    parts.push(("Warnings and errors (each once)".into(), warnings, 8 << 10));
+    parts.push(("Key lines".into(), crate::report::key_lines(&log), 4 << 10));
+    let last = "Last lines";
+    parts.push((last.into(), super::crash::tail(&log, 120), 13 << 10));
     let mut out = String::new();
-    for (title, lines) in parts {
+    for (title, mut lines, share) in parts {
+        if title == last {
+            // The end matters: lines are dropped from the front until the rest fits.
+            let mut size: usize = lines.iter().map(|l| l.len() + 1).sum();
+            let mut skip = 0;
+            while size > share && skip < lines.len() {
+                size -= lines[skip].len() + 1;
+                skip += 1;
+            }
+            lines.drain(..skip);
+        }
         let mut block = format!("== {title}\n");
         for line in lines {
-            if out.len() + block.len() + line.len() + 1 > SESSION_LOG_MAX {
+            if block.len() + line.len() + 1 > share
+                || out.len() + block.len() + line.len() + 1 > SESSION_LOG_MAX
+            {
                 break;
             }
             block.push_str(&line);
             block.push('\n');
-        }
-        if out.len() + block.len() > SESSION_LOG_MAX {
-            break;
         }
         out.push_str(&block);
     }
@@ -2443,6 +2456,16 @@ mod tests {
             .unwrap();
         assert!(speed.lines().filter(|l| l.contains(" fps, ")).count() <= 90);
         assert!(text.contains("== Last lines"));
+        // A start of 160 lines of 4000 characters leaves the end its place.
+        let fat: Vec<String> = (0..160)
+            .map(|i| format!("settings {i} {}", "x".repeat(3990)))
+            .collect();
+        let mut long = log.clone();
+        long.push("2026-12-11T11:07:00Z  INFO the very last line".into());
+        let text = session_text(false, "", &fat, &long);
+        assert!(text.len() <= SESSION_LOG_MAX, "{}", text.len());
+        assert!(text.contains("the very last line"));
+        assert!(text.contains("== Speed and memory over the game\n2026"));
     }
 
     #[test]
