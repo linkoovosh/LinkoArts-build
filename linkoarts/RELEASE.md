@@ -1,5 +1,13 @@
 **English** · [Русский ниже](#русский)
 
+> **0.46: settings the game applies by a frame reset change at the next start.** Sun shadows, sync interval,
+> reflections and the like, changed in F10 during play, stopped the game twice in players' logs of 11 Dec (20 s with
+> no frame and the game's watchdog; an access violation within a second). They now take effect at the next start;
+> `LARP_LIVE_FRAME_RESET=1` changes them in play again. With launcher **0.7.7**, a key layout of your own carried over
+> from earlier builds goes back to Classic PC at the first start of 0.46 (your file is kept as
+> `controls.<build>.bak.ini`): such layouts crossed actions ("the punch key jumps"). Set your own keys again in F10,
+> Controls. **Not checked in a real game yet.** Everything else is 0.45, below.
+
 > **0.45: the base is larp main 792dc65 of 11 Dec 2026 (322 changes since 0.44), with fixes from players' logs.**
 > larp: the automatic streaming budget is at least 2400 MB (a smaller one on 6-8 GB cards ended at `+0x2279daa`),
 > streaming pressure every frame on 6 GB cards, 32 MB texture heaps under 10 GB, waits for the card bounded to 60 s,
@@ -279,6 +287,14 @@
 ---
 
 ## Русский
+
+> **0.46: настройки, которые игра применяет «сбросом кадра», меняются со следующего запуска.** Тени от солнца,
+> синхронизация, отражения и подобное, изменённые в F10 прямо в игре, дважды останавливали её по журналам игроков
+> 11.12 (20 с без кадра и сторож игры; вылет меньше чем через секунду). Теперь они вступают в силу со следующего
+> запуска; `LARP_LIVE_FRAME_RESET=1` возвращает смену на ходу. С лаунчером **0.7.7** своя раскладка клавиш из
+> прошлых билдов при первом запуске 0.46 вернётся к Classic PC (ваш файл сохранится как `controls.<билд>.bak.ini`):
+> такие раскладки путали действия («удар прыгает»). Свои клавиши можно заново настроить в F10 → «Управление».
+> **В настоящей игре ещё не проверено.** Всё остальное — как в 0.45, ниже.
 
 > **0.45: основа — larp main 792dc65 от 11.12.2026 (322 правки после 0.44) и исправления по журналам игроков.**
 > larp: автоматический лимит подгрузки не ниже 2400 МБ (меньший на картах 6–8 ГБ вёл к вылету `+0x2279daa`),

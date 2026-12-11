@@ -22,7 +22,7 @@ body:
     attributes:
       label: Версии / Versions
       description: Билд и лаунчер (видны в лаунчере). Build and launcher.
-      placeholder: "билд 0.45, лаунчер 0.7.6"
+      placeholder: "билд 0.46, лаунчер 0.7.7"
     validations:
       required: true
   - type: input
