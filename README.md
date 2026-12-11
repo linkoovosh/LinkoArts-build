@@ -19,8 +19,8 @@
 
 | Что | Версия | Главное |
 |---|---|---|
-| **LinkoArts build** | **0.43** | на картах до 10 ГБ лимит подгрузки растёт, пока на видеокарте есть место, — против зависаний (полный пул при свободной памяти); с 0.42 — основа larp от 10.12, меньше вылетов `0xc0000005`, повтор при нехватке памяти; с 0.41 — квадратные тени на RTX 50, с 0.40 — вылет `0x80000003` |
-| **LinkoArts Launcher** | **0.7.2** | без ошибки «Warm-up failed»; ViceMon 1.1; переключатели «Строка статуса» и «Ники над игроками»; честно пишет, если видеокарта не подходит; скачивает с сервера MurCHAT, если GitHub не открывается |
+| **LinkoArts build** | **0.44** | газ и тормоз на W/S больше не перескакивают на мышь; с 0.43 — на картах до 10 ГБ лимит подгрузки растёт, пока на видеокарте есть место, — против зависаний (полный пул при свободной памяти); с 0.42 — основа larp от 10.12, меньше вылетов `0xc0000005`, повтор при нехватке памяти; с 0.41 — квадратные тени на RTX 50, с 0.40 — вылет `0x80000003` |
+| **LinkoArts Launcher** | **0.7.5** | журналы игр и отчёты о вылетах разработчику по одному согласию; узнаёт вылет `+0x2279daa` (не хватило памяти под подгрузку); после потери видеокарты включает DRED; без ошибки «Warm-up failed»; ViceMon 1.1; переключатели «Строка статуса» и «Ники над игроками»; честно пишет, если видеокарта не подходит; скачивает с сервера MurCHAT, если GitHub не открывается |
 | **Kerosene Multi** (версия LinkoArts) | **1.1.1-linkoarts.1** | лобби — в F10 → Linkomods → «Пати», ники игроков над головой, плавное движение игроков, машины видно, приглашения через MurCHAT |
 
 Полный список изменений — в [релизах](https://github.com/linkoovosh/LinkoArts-build/releases) и в
@@ -107,7 +107,7 @@
 **LinkoArts build** runs the Xbox version of the game on Windows from **your own game files**, on top of
 [larp (LarpCity)](https://github.com/larpcity/larp), with LinkoArts' fixes and its own **LinkoArts Launcher**, which
 picks settings for your PC, installs mods in one click, links to MurCHAT for online play and updates itself
-(from a signed mirror on the MurCHAT server when GitHub cannot be reached). Latest: build **0.43**, launcher **0.7.2**.
+(from a signed mirror on the MurCHAT server when GitHub cannot be reached). Latest: build **0.44**, launcher **0.7.5**.
 Get the launcher from [the latest release](https://github.com/linkoovosh/LinkoArts-build/releases/latest), point it at
 your own copy of the game, press Install, then Play. Needs an NVIDIA RTX 20+, AMD RX 6000+ or Intel Arc card;
 GTX 10-series, RX 400–5000, Vega and Intel integrated graphics lack mesh shaders and cannot run it.

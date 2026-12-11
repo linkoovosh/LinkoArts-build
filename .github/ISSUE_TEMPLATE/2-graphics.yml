@@ -12,7 +12,7 @@ body:
     id: versions
     attributes:
       label: Версии / Versions
-      placeholder: "билд 0.43, лаунчер 0.7.2"
+      placeholder: "билд 0.44, лаунчер 0.7.5"
     validations:
       required: true
   - type: input

@@ -1,5 +1,13 @@
 **English** · [Русский ниже](#русский)
 
+> **0.44: keyboard driving keeps the keys at the wheel.** With F10 Keyboard driving on, the build read who sits at
+> the wheel anew on every frame, and one misread frame gave gas and brake back to the mouse buttons (players: "the
+> gas jumps between W and the mouse"). Now the player stays the driver of the car they drive until they leave it,
+> and seat changes are written to the log. The game's own crash handler tries to send its dump to an outside service
+> after a crash; that connection is refused (only this PC is reachable), and the log now says so. Use launcher
+> **0.7.5**: it names the `+0x2279daa` crash (out of streaming memory) and sends game logs and crash reports with one
+> yes. **Not checked in a real game yet.** Everything else is 0.43, below.
+
 > **0.43: fewer hangs on cards under 10 GB.** The automatic streaming budget (a third of the card) now grows while
 > the pool is full and the card has room: by what is needed and 64 MB, one step at a time, keeping 512 MB of the card
 > free, at most to the game's own budget; it steps back when the card runs short. A budget set in F10 does not move.
@@ -260,6 +268,14 @@
 ---
 
 ## Русский
+
+> **0.44: газ и тормоз остаются на W/S.** С включённым в F10 «Вождением с клавиатуры» билд каждый кадр заново читал,
+> кто сидит за рулём, и один неверный кадр возвращал газ и тормоз на кнопки мыши (игроки: «газ то на W, то на
+> мышке»). Теперь в той же машине игрок остаётся водителем, пока из неё не выйдет, а смена места пишется в журнал.
+> После вылета собственный обработчик игры пытается отправить файл вылета на внешний сервис; подключение отклоняется
+> (доступен только этот ПК), и теперь это видно в журнале. Ставьте лаунчер **0.7.5**: он узнаёт вылет `+0x2279daa`
+> (не хватило памяти под подгрузку) и отправляет журналы игр и отчёты о вылетах по одному согласию. **В настоящей
+> игре ещё не проверено.** Всё остальное — как в 0.43, ниже.
 
 > **0.43: меньше зависаний на картах до 10 ГБ.** Автоматический лимит подгрузки (треть видеопамяти) теперь растёт,
 > когда пул полон, а на видеокарте есть место: на нужное и ещё 64 МБ, шаг за шагом, оставляя 512 МБ видеопамяти
