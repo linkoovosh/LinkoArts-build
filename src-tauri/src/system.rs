@@ -31,6 +31,34 @@ pub(crate) struct SystemInfo {
     /// conditions; not sent to the window.
     #[serde(skip)]
     pub os_build: Option<u32>,
+    /// Instructions of the console's processor (Zen 2) this one lacks and the build cannot do
+    /// in software: the game's code uses them, and without them it stops or hangs at the start
+    /// (an Ivy Bridge Xeon's log of 11 Dec 2026 stood still after its hooks). Empty when all
+    /// are there, and off x86.
+    #[serde(default)]
+    pub cpu_missing: Vec<String>,
+}
+
+/// What [`SystemInfo::cpu_missing`] holds for this processor.
+pub(crate) fn cpu_missing() -> Vec<String> {
+    #[cfg(target_arch = "x86_64")]
+    {
+        let have = [
+            ("AVX2", std::arch::is_x86_feature_detected!("avx2")),
+            ("FMA", std::arch::is_x86_feature_detected!("fma")),
+            ("BMI1", std::arch::is_x86_feature_detected!("bmi1")),
+            ("BMI2", std::arch::is_x86_feature_detected!("bmi2")),
+            ("LZCNT", std::arch::is_x86_feature_detected!("lzcnt")),
+        ];
+        have.iter()
+            .filter(|(_, ok)| !ok)
+            .map(|(name, _)| (*name).to_owned())
+            .collect()
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        Vec::new()
+    }
 }
 
 /// The room a build's author's peak commit needs under the commit limit, in GB. A judgement
@@ -155,6 +183,7 @@ fn cards(names: &[String], adapters: &[(String, f64)]) -> Vec<Gpu> {
 /// Looks at this PC (can take a few seconds; never panics, gives up after ~8 s).
 pub(crate) fn detect() -> SystemInfo {
     let mut info = std::panic::catch_unwind(detect_inner).unwrap_or_default();
+    info.cpu_missing = cpu_missing();
     if let Some(charge) = crate::platform::commit_charge() {
         info.commit_limit_gb = Some(charge.limit_gb);
         info.commit_used_gb = Some(charge.used_gb);
@@ -341,6 +370,7 @@ fn parse_report(json: &str) -> Option<SystemInfo> {
         os_build: number(&v["build"])
             .map(|n| n.round() as u32)
             .filter(|n| *n > 0),
+        cpu_missing: Vec::new(),
     })
 }
 
@@ -679,6 +709,17 @@ mod macos {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[cfg(target_arch = "x86_64")]
+    fn a_processor_of_the_last_ten_years_misses_none_of_the_consoles_instructions() {
+        // The test machines (GitHub's and the author's) are newer than Haswell.
+        assert!(
+            super::cpu_missing().is_empty(),
+            "{:?}",
+            super::cpu_missing()
+        );
+    }
+
     use super::*;
 
     #[test]
@@ -822,10 +863,11 @@ mod tests {
             commit_limit_gb: None,
             commit_used_gb: None,
             os_build: None,
+            cpu_missing: Vec::new(),
         };
         assert_eq!(
             serde_json::to_string(&info).unwrap(),
-            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null}"#
+            r#"{"gpus":[{"name":"X","vendor":"NVIDIA","vram_gb":null}],"ram_gb":16.0,"cpu":"Y","cpu_cores":8,"translated":false,"commit_limit_gb":null,"commit_used_gb":null,"cpu_missing":[]}"#
         );
     }
 

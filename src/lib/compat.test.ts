@@ -170,6 +170,19 @@ describe("assess", () => {
     expect(a.warning).toBeNull()
   })
 
+  it("is a concern naming the instructions when the processor lacks the console's", () => {
+    const a = assess(
+      project({ reported: { ram_gb: 8, vram_gb: 6, commit_gb: null }, commit_short: false }),
+      system({ cpu: "Intel Xeon E5-2670 v2", cpu_missing: ["AVX2", "FMA", "BMI1", "BMI2", "LZCNT"] }),
+    )
+    expect(a.level).toBe("concern")
+    expect(a.headline).toContain("processor")
+    expect(a.warning).toContain("Intel Xeon E5-2670 v2")
+    expect(a.warning).toContain("AVX2")
+    // A processor with all of them changes nothing.
+    expect(assess(project(), system({ cpu_missing: [] })).warning).toBeNull()
+  })
+
   it("is a concern with a warning when the card was made for another vendor", () => {
     const a = assess(project({ gpu: ["AMD"] }), system())
     expect(a.gpu.level).toBe("concern")

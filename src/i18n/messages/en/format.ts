@@ -68,11 +68,13 @@ export default {
       memory: "It may run slowly on your PC: it used more memory on the author's.",
       close: "Close to what your PC has: it may run a little slower than the author's.",
       unsupported: "The build will not start on your graphics card: it lacks mesh shaders (Shader Model 6.6). It needs an NVIDIA RTX 20 or newer, an AMD RX 6000 or newer, or an Intel Arc.",
+      oldCpu: "The build will not start on your processor: it lacks instructions the game's code uses. It needs a 4th-generation Intel Core (Haswell, 2013) or newer, or an AMD Ryzen.",
       good: "A good match for your PC, from what its author reported.",
       unknown: "Not enough is known yet to compare it with your PC.",
     },
     warning: {
       unsupported: "{card} is not supported: no mesh shaders (Shader Model 6.6). It needs an NVIDIA RTX 20+, an AMD RX 6000+ or an Intel Arc",
+      oldCpu: "{cpu}: no {missing} instructions, which the game's code uses. The game will hang or crash at the start. It needs a 4th-generation Intel Core (Haswell) or newer, or an AMD Ryzen",
       card: "Made for {cards} cards, not {vendor}",
       ram: "Used {used} of memory on the author's PC; yours has {have}",
       vram: "Used {used} of video memory on the author's PC; yours has {have}",

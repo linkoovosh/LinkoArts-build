@@ -182,8 +182,11 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
             ? t("format.compat.commitBelow", { amount: gb(commitPeak) })
             : t("format.compat.commitAbove", { amount: gb(commitPeak) }),
   }
+  // The processor: one without the console's instructions cannot run any build (system.rs cpu_missing).
+  const cpuMissing = system?.cpu_missing ?? []
+  const oldCpu = cpuMissing.length > 0
   const checks = [gpuCheck, ram, vram, commit]
-  const level: Level = checks.some((c) => c.level === "concern")
+  const level: Level = oldCpu || checks.some((c) => c.level === "concern")
     ? "concern"
     : checks.some((c) => c.level === "close")
       ? "close"
@@ -192,7 +195,9 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
         : "unknown"
   const headline =
     level === "concern"
-      ? unsupported
+      ? oldCpu
+        ? t("format.compat.headline.oldCpu")
+        : unsupported
         ? t("format.compat.headline.unsupported")
         : gpuCheck.level === "concern"
         ? t("format.compat.headline.card", { cards })
@@ -202,7 +207,9 @@ export function assess(p: Project, system: SystemInfo | null): Assessment {
         : level === "good"
           ? t("format.compat.headline.good")
           : t("format.compat.headline.unknown")
-  const warning = unsupported
+  const warning = oldCpu
+    ? t("format.compat.warning.oldCpu", { cpu: system?.cpu ?? "", missing: formatList(cpuMissing) })
+    : unsupported
     ? t("format.compat.warning.unsupported", { card: gpuCheck.value ?? "" })
     : gpuCheck.level === "concern"
       ? t("format.compat.warning.card", { cards, vendor: gpu!.vendor })

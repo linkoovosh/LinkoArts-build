@@ -6,6 +6,14 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## Unreleased
+
+### Added
+- **Your PC names a processor too old for the builds**: one without AVX2, FMA, BMI1, BMI2 or LZCNT (Intel before the 4th-generation Core, Haswell, 2013), which the game's code uses and the build cannot do in software. A game log of 11 Dec came from an Ivy Bridge Xeon whose start stood still after its hooks.
+
+### Fixed
+- A crash for streamed memory (`+0x2279daa`) that the title's crash handler followed with a stop of its own (`+0x22106e0`) was read as unknown; it is named now, and the advice says to turn frame generation off on 8 GB cards.
+
 ## 0.7.5
 
 ### Added

@@ -145,6 +145,8 @@ export interface SystemInfo {
   commit_limit_gb?: number | null
   /** Windows only: the memory committed right now, in GB. */
   commit_used_gb?: number | null
+  /** Instructions of the console's processor this one lacks (AVX2, FMA, BMI1, BMI2, LZCNT): the builds cannot run without them. */
+  cpu_missing?: string[]
 }
 
 /** A possible setting for this PC (src-tauri/src/known_problems.rs). `recommended` only for two-machine A/B evidence. */
