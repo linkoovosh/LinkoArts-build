@@ -49,7 +49,13 @@ pub(crate) fn tail(log: &[String], keep: usize) -> Vec<String> {
     }
     kept.into_iter()
         .rev()
-        .map(|(_, line, count)| if count > 1 { format!("{line} [x{count}]") } else { line.clone() })
+        .map(|(_, line, count)| {
+            if count > 1 {
+                format!("{line} [x{count}]")
+            } else {
+                line.clone()
+            }
+        })
         .collect()
 }
 
@@ -57,7 +63,11 @@ pub(crate) fn tail(log: &[String], keep: usize) -> Vec<String> {
 fn without_time(line: &str) -> &str {
     let trimmed = line.trim_start();
     match trimmed.split_once(' ') {
-        Some((first, rest)) if first.len() >= 20 && first.starts_with("20") && first.ends_with('Z') => rest.trim_start(),
+        Some((first, rest))
+            if first.len() >= 20 && first.starts_with("20") && first.ends_with('Z') =>
+        {
+            rest.trim_start()
+        }
         _ => trimmed,
     }
 }
@@ -158,14 +168,19 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
 mod tests {
     #[test]
     fn a_tail_folds_lines_that_differ_only_in_time_and_keeps_what_came_before() {
-        let mut log: Vec<String> = (0..10).map(|i| format!("2026-12-11T00:10:3{i}.000000Z  INFO frame line {i}")).collect();
+        let mut log: Vec<String> = (0..10)
+            .map(|i| format!("2026-12-11T00:10:3{i}.000000Z  INFO frame line {i}"))
+            .collect();
         for i in 0..300 {
             log.push(format!("2026-12-11T00:10:41.{i:06}Z  WARN larp_gpu::host: host buffers: no upload buffer size=262144"));
         }
         log.push("larp: host GPU failure: device removed".into());
         let tail = super::tail(&log, 8);
         assert_eq!(tail.len(), 8);
-        assert!(tail[6].ends_with("no upload buffer size=262144 [x300]"), "{tail:?}");
+        assert!(
+            tail[6].ends_with("no upload buffer size=262144 [x300]"),
+            "{tail:?}"
+        );
         assert_eq!(tail[7], "larp: host GPU failure: device removed");
         assert!(tail[0].ends_with("frame line 4"));
         // Lines that differ in more than their time stay apart.
