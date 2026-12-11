@@ -381,25 +381,70 @@ pub fn seat() -> Seat {
                 Seat::None
             } else {
                 let handle = ((player + 0x9c) as *const u32).read_unaligned();
-                match vehicle_ped_is_in(base, player, handle) {
-                    None => Seat::None,
-                    Some(veh) if is_driver_of(base, veh, player) => {
-                        if is_aircraft(veh) {
-                            Seat::AircraftPilot
-                        } else {
-                            Seat::Driver
-                        }
-                    }
-                    Some(_) => Seat::Passenger,
-                }
+                let veh = vehicle_ped_is_in(base, player, handle);
+                let driver = veh.is_some_and(|veh| is_driver_of(base, veh, player));
+                seat_of(veh, driver, is_aircraft)
             }
         }
     };
     let code = seat as u8;
-    if LAST.swap(code, Ordering::Relaxed) != code {
-        tracing::debug!(?seat, "vehicle controls: seat changed");
+    let was = LAST.swap(code, Ordering::Relaxed);
+    if was != code {
+        seat_changed(was, seat);
     }
     seat
+}
+
+/// The vehicle the player was last seen driving (0: none). The seat manager's driver is not
+/// read the same on every frame (players: «газ то на W, то на мышке»): in the same vehicle the
+/// player stays its driver until they leave it.
+static DRIVER_OF: AtomicU64 = AtomicU64::new(0);
+
+/// The seat from what was read: the vehicle the player is in (if any) and whether its seat
+/// manager names them its driver, kept as driver in the vehicle they drove ([`DRIVER_OF`]).
+fn seat_of(veh: Option<u64>, driver: bool, aircraft: unsafe fn(u64) -> bool) -> Seat {
+    let Some(veh) = veh else {
+        DRIVER_OF.store(0, Ordering::Relaxed);
+        return Seat::None;
+    };
+    if driver {
+        DRIVER_OF.store(veh, Ordering::Relaxed);
+    } else if DRIVER_OF.load(Ordering::Relaxed) != veh {
+        return Seat::Passenger;
+    }
+    // SAFETY: `is_aircraft` checks the pointer it reads through.
+    if unsafe { aircraft(veh) } {
+        Seat::AircraftPilot
+    } else {
+        Seat::Driver
+    }
+}
+
+/// A seat change in the log, at most 20 a minute: a player's report then says whether the
+/// keys at the wheel went back to the mouse because the seat was lost.
+fn seat_changed(was: u8, now: Seat) {
+    static WINDOW: AtomicU64 = AtomicU64::new(0);
+    static IN_WINDOW: AtomicU8 = AtomicU8::new(0);
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    let minute = START.elapsed().as_secs() / 60;
+    if WINDOW.swap(minute, Ordering::Relaxed) != minute {
+        IN_WINDOW.store(0, Ordering::Relaxed);
+    }
+    if IN_WINDOW.fetch_add(1, Ordering::Relaxed) >= 20 {
+        return;
+    }
+    let was = match was {
+        1 => Seat::Driver,
+        2 => Seat::AircraftPilot,
+        3 => Seat::Passenger,
+        _ => Seat::None,
+    };
+    tracing::info!(
+        ?was,
+        ?now,
+        keyboard_driving = keyboard_driving(),
+        "vehicle controls: seat changed"
+    );
 }
 
 unsafe fn director_rendering(dir: u64, dominant: u64) -> bool {
@@ -715,6 +760,25 @@ mod tests {
 
     fn write_u32(buf: &mut [u8], off: usize, val: u32) {
         buf[off..off + 4].copy_from_slice(&val.to_ne_bytes());
+    }
+
+    unsafe fn not_aircraft(_: u64) -> bool {
+        false
+    }
+
+    #[test]
+    fn the_driver_stays_driver_in_the_same_car_when_its_seat_is_misread() {
+        DRIVER_OF.store(0, Ordering::Relaxed);
+        // Got in as a passenger: passenger.
+        assert_eq!(seat_of(Some(0x1000), false, not_aircraft), Seat::Passenger);
+        // Moved to the wheel: driver; a frame where the seat manager does not say so: still driver.
+        assert_eq!(seat_of(Some(0x1000), true, not_aircraft), Seat::Driver);
+        assert_eq!(seat_of(Some(0x1000), false, not_aircraft), Seat::Driver);
+        // Another car without the wheel: passenger. Out of the car: none, and the car forgotten.
+        assert_eq!(seat_of(Some(0x2000), false, not_aircraft), Seat::Passenger);
+        assert_eq!(seat_of(None, false, not_aircraft), Seat::None);
+        assert_eq!(seat_of(Some(0x1000), false, not_aircraft), Seat::Passenger);
+        DRIVER_OF.store(0, Ordering::Relaxed);
     }
 
     #[test]
