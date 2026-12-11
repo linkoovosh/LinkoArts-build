@@ -108,6 +108,9 @@ struct Link {
     session_ok: bool,
     /// The window asks about the session log with this number.
     session_ask: Option<(u64, String)>,
+    /// Reports sent this run of the launcher, when, and whether each was a session log:
+    /// MurCHAT takes 5 an hour from one account, crashes and session logs together.
+    sent: Vec<(std::time::Instant, bool)>,
     /// Pictures as MurCHAT gives them (64x64 data URLs), by user, with the hash they are of; kept
     /// in memory only.
     avatars: BTreeMap<String, (String, String)>,
@@ -1323,16 +1326,23 @@ fn tick(link: &mut Link) -> bool {
         if let Some(report) = link.report.take() {
             link.report_ok = false;
             link.report_state = "sending".into();
+            link.sent.push((std::time::Instant::now(), false));
             send(link, "report.send", report);
             changed = true;
         }
     }
-    // A game's log the player let go (after the crash report: MurCHAT takes 5 an hour).
+    // A game's log the player let go (after the crash report: MurCHAT takes 5 an hour), unless
+    // the hour's room is wanted for a crash (`room_for_session`). A refused one is not tried again.
     if link.session_ok {
         if let Some(report) = link.session.take() {
             link.session_ok = false;
-            link.report_state = "sending".into();
-            send(link, "report.send", report);
+            if room_for_session(&link.sent, std::time::Instant::now()) {
+                link.report_state = "sending".into();
+                link.sent.push((std::time::Instant::now(), true));
+                send(link, "report.send", report);
+            } else {
+                log("a session log was not sent: this hour's reports leave room for a crash only");
+            }
             changed = true;
         }
     }
@@ -1650,8 +1660,80 @@ pub(crate) fn session_text(
 /// PC's hardware, and a short line of what it played at, kept for the player's yes (`ask`) or
 /// sent (`always`). With `never`, or without a MurCHAT link, nothing is made. MurCHAT takes it as
 /// a `problem` report named "session …" (it knows `crash` and `problem` only).
+/// A game shorter than this that the player closed sends no log: little in it, and MurCHAT's
+/// room of an hour is better kept for crashes. One ended with Stop (a start that hung) goes
+/// whatever its length.
+const SESSION_MIN_SECS: u64 = 5 * 60;
+
+/// At most this many session logs an hour, and none once this many reports of any kind went
+/// in the last hour: MurCHAT takes 5 an hour, and the rest stays for a crash.
+const SESSIONS_AN_HOUR: usize = 2;
+const REPORTS_BEFORE_NO_SESSION: usize = 3;
+
+/// Whether one more session log fits this hour beside the reports already sent.
+fn room_for_session(sent: &[(std::time::Instant, bool)], now: std::time::Instant) -> bool {
+    let hour = std::time::Duration::from_secs(3600);
+    let recent: Vec<bool> = sent
+        .iter()
+        .filter(|(at, _)| now.saturating_duration_since(*at) < hour)
+        .map(|&(_, session)| session)
+        .collect();
+    recent.len() < REPORTS_BEFORE_NO_SESSION
+        && recent.iter().filter(|&&session| session).count() < SESSIONS_AN_HOUR
+}
+
+/// The play time of "Session playtime 1h 56m · …" in seconds ("12m", "45s", "<1s" too).
+fn played_secs(text: &str) -> Option<u64> {
+    let rest = text
+        .lines()
+        .find_map(|l| l.strip_prefix("Session playtime "))?;
+    let time = rest.split(" · ").next()?.trim();
+    if time == "<1s" {
+        return Some(0);
+    }
+    let mut secs = 0;
+    for part in time.split_whitespace() {
+        let (n, unit) = part.split_at(part.len().checked_sub(1)?);
+        let n: u64 = n.parse().ok()?;
+        secs += match unit {
+            "h" => n * 3600,
+            "m" => n * 60,
+            "s" => n,
+            _ => return None,
+        };
+    }
+    Some(secs)
+}
+
+/// The summary of a session log: always "session " first (MurCHAT's server tells session logs
+/// from other problems by it), then Stop, the play time and the frame rate.
+fn session_summary(stopped: bool, played: &str, fps: Option<&str>) -> String {
+    let mut rest = Vec::new();
+    if stopped {
+        rest.push("stopped".to_owned());
+    }
+    if !played.is_empty() {
+        rest.push(played.to_owned());
+    }
+    let mut line = if rest.is_empty() {
+        "ended".to_owned()
+    } else {
+        rest.join(" ")
+    };
+    if let Some(fps) = fps {
+        line.push_str(&format!(" · {fps} fps"));
+    }
+    format!("session {line}").chars().take(200).collect()
+}
+
 pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[String]) {
-    if with(|l| !l.wanted || l.sessions == "never") {
+    if with(|l| {
+        !l.wanted || l.sessions == "never" || !room_for_session(&l.sent, std::time::Instant::now())
+    }) {
+        return;
+    }
+    let played = log.iter().find_map(|l| played_secs(l));
+    if !stopped && played.is_some_and(|s| s < SESSION_MIN_SECS) {
         return;
     }
     let (switches, head, log) = (switches.to_owned(), head.to_vec(), log.to_vec());
@@ -1671,16 +1753,7 @@ pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[Str
             .find_map(|l| l.strip_prefix("Session playtime "))
             .map(|l| l.split(" · ").next().unwrap_or("").to_owned())
             .unwrap_or_default();
-        let summary: String = format!(
-            "session {}{}{}",
-            if stopped { "stopped " } else { "" },
-            played,
-            fps.map(|f| format!(" · {f} fps")).unwrap_or_default()
-        )
-        .trim()
-        .chars()
-        .take(200)
-        .collect();
+        let summary = session_summary(stopped, &played, fps.as_deref());
         let report = report_json("problem", &summary, &info, log);
         with(|l| {
             let seq = l.session_ask.as_ref().map_or(1, |(n, _)| n + 1);
@@ -2140,6 +2213,47 @@ mod tests {
             .unwrap();
         assert!(speed.lines().filter(|l| l.contains(" fps, ")).count() <= 90);
         assert!(text.contains("== Last lines"));
+    }
+
+    #[test]
+    fn session_logs_leave_the_hours_room_for_a_crash() {
+        let now = std::time::Instant::now();
+        let ago = |m: u64| now - std::time::Duration::from_secs(m * 60);
+        assert!(room_for_session(&[], now));
+        assert!(room_for_session(&[(ago(10), true)], now));
+        // Two session logs this hour: no third.
+        assert!(!room_for_session(&[(ago(10), true), (ago(20), true)], now));
+        // Three reports of any kind this hour: none.
+        assert!(!room_for_session(
+            &[(ago(1), false), (ago(2), false), (ago(3), true)],
+            now
+        ));
+        // An hour on, they no longer count.
+        assert!(room_for_session(
+            &[(ago(61), true), (ago(62), true), (ago(70), false)],
+            now
+        ));
+    }
+
+    #[test]
+    fn a_session_summary_starts_with_session_and_its_play_time_is_read() {
+        assert_eq!(
+            played_secs("Session playtime 1h 56m · 46.6 FPS average"),
+            Some(6960)
+        );
+        assert_eq!(
+            played_secs("Session playtime 12m · FPS unavailable"),
+            Some(720)
+        );
+        assert_eq!(played_secs("Session playtime 45s · x"), Some(45));
+        assert_eq!(played_secs("Session playtime <1s · x"), Some(0));
+        assert_eq!(played_secs("nothing"), None);
+        assert_eq!(
+            session_summary(true, "1h 56m", Some("46.4")),
+            "session stopped 1h 56m · 46.4 fps"
+        );
+        assert_eq!(session_summary(false, "", None), "session ended");
+        assert!(session_summary(false, "3m", None).starts_with("session "));
     }
 
     #[test]
