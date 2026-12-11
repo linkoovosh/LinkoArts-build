@@ -101,6 +101,22 @@ fn crash_place(lines: &[String]) -> Option<String> {
     (!place.is_empty()).then(|| place.to_ascii_lowercase())
 }
 
+/// The places of the title's breakpoints before the one that ended it (`first-chance exception
+/// 0x80000003 at …dll+0x…`): after its own fatal stop the title's crash handler stops again
+/// elsewhere (`+0x22106e0`, a player's report of 11 Dec), and the place that ended the run is
+/// then that second one, not the cause.
+fn breakpoint_places(lines: &[String]) -> Vec<String> {
+    lines
+        .iter()
+        .filter(|line| line.contains("first-chance exception 0x80000003 at"))
+        .filter_map(|line| {
+            let rest = &line[line.find(".dll+0x")? + ".dll+0x".len()..];
+            let place: String = rest.chars().take_while(char::is_ascii_hexdigit).collect();
+            (!place.is_empty()).then(|| place.to_ascii_lowercase())
+        })
+        .collect()
+}
+
 /// The runner's own reason for stopping (`Error: …`, the last one), cut to a readable length.
 fn runner_error(lines: &[String]) -> Option<String> {
     let line = lines.iter().rev().find_map(|line| {
@@ -125,6 +141,10 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
             .any(|line| needles.iter().any(|needle| line.contains(needle)))
     };
     let place = crash_place(lines);
+    // A stop for streamed memory the title's own crash handler followed with one of its own.
+    let stream_place = breakpoint_places(lines)
+        .into_iter()
+        .find(|p| STREAM_PLACES.contains(&p.as_str()));
     let at = |places: &[&str]| place.as_deref().is_some_and(|p| places.contains(&p));
     let damaged_reads = lines
         .iter()
@@ -147,11 +167,17 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
         || has(&["device removed", "host GPU failure", "DXGI_ERROR_DEVICE"])
     {
         ("device_lost", None)
-    } else if at(STREAM_PLACES)
-        || (code_is(&["0x80000003"])
-            && lines.iter().rev().take(STREAM_LOOK_LINES).any(|line| {
-                line.contains("streamed memory: ") && line.contains("for the title's budget")
-            }))
+    } else if let Some(p) = stream_place
+        .as_ref()
+        .filter(|_| code_is(&["0x80000003"]))
+        .or_else(|| place.as_ref().filter(|_| at(STREAM_PLACES)))
+    {
+        ("stream_memory", Some(format!("+0x{p}")))
+    } else if code_is(&["0x80000003"])
+        && lines.iter().rev().take(STREAM_LOOK_LINES).any(|line| {
+            line.contains("streamed memory: ")
+                && (line.contains("for the title's budget") || line.contains("its pool is full at"))
+        })
     {
         ("stream_memory", place.as_ref().map(|p| format!("+0x{p}")))
     } else if at(WATCHDOG_PLACES) {
@@ -293,6 +319,20 @@ mod tests {
         assert_eq!(read_with("0x80000003", log).kind, "stream_memory");
         // The same refusals before another code are not this.
         assert_eq!(read_with("0xc0000005", log).kind, "unknown");
+    }
+
+    #[test]
+    fn a_stop_for_streamed_memory_is_found_under_the_crash_handlers_own() {
+        // A player's report of 11 Dec: the pause's loan capped by the card's room, the title's
+        // stop at +0x2279daa, then its crash handler's at +0x22106e0 ends the run.
+        let log = "2026-12-11T10:32:54Z  INFO larp_gpu::pager: streamed memory: the title holds the game for the streaming around a point and its pool is full at 2377 MB\n\
+                   larp: first-chance exception 0x80000003 at larp-image-b99f.dll+0x2279daa\n\
+                   title said: BacktraceBreakpad: Added file 'upload_file_minidump'\n\
+                   larp: first-chance exception 0x80000003 at larp-image-b99f.dll+0x22106e0\n\
+                   larp: unhandled exception 0x80000003 at larp-image-b99f.dll+0x22106e0\n";
+        let crash = read_with("0x80000003", log);
+        assert_eq!(crash.kind, "stream_memory");
+        assert_eq!(crash.detail.as_deref(), Some("+0x2279daa"));
     }
 
     #[test]
