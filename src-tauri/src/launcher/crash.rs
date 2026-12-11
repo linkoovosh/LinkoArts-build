@@ -42,9 +42,11 @@ const DAMAGED_READS: usize = 5;
 /// ("no upload buffer"), which pushed everything before the loss out of the last 400 lines (the
 /// reports of 11 Dec 2026 had nothing from before it).
 pub(crate) fn tail(log: &[String], keep: usize) -> Vec<String> {
-    let mut kept: Vec<(&str, &String, usize)> = Vec::new();
+    let mut kept: Vec<(String, &String, usize)> = Vec::new();
     for line in log.iter().rev() {
-        let key = without_time(line);
+        // The build colours its lines: the time is found after the colour codes are taken out
+        // (with them, a report of 11 Dec still held 197 lines of one warning).
+        let key = without_time(&crate::report::plain(line)).to_owned();
         match kept.last_mut() {
             Some((last, _, count)) if *last == key => *count += 1,
             _ => {
@@ -216,6 +218,19 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn coloured_lines_that_differ_only_in_time_are_folded_too() {
+        let line = |t: u32| {
+            format!(
+                "\u{1b}[2m2026-12-11T14:15:16.{t:06}Z\u{1b}[0m \u{1b}[33m WARN\u{1b}[0m larp_gpu::host: host buffers: no upload buffer"
+            )
+        };
+        let log: Vec<String> = (0..197).map(line).collect();
+        let tail = tail(&log, 400);
+        assert_eq!(tail.len(), 1, "{tail:?}");
+        assert!(tail[0].ends_with("[x197]"));
+    }
+
     #[test]
     fn a_tail_folds_lines_that_differ_only_in_time_and_keeps_what_came_before() {
         let mut log: Vec<String> = (0..10)

@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## Unreleased
+
+### Fixed
+- **Repeated lines in crash reports and game logs are folded again.** The build colours its lines, and with the colour codes in front the time at the start was not found, so the folding of 0.7.4 never happened: a report of 11 Dec (a GPU loss) held 197 lines of one warning. The time is now read with the colours taken out.
+
 ## 0.7.7
 
 ### Fixed
