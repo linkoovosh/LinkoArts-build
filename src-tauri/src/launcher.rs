@@ -426,6 +426,27 @@ fn screen_16_9(screen: Option<(u32, u32)>) -> (u32, u32) {
 
 #[cfg(test)]
 #[test]
+fn a_report_takes_the_last_start_only_even_after_the_log_dropped_lines() {
+    let mut j = Job {
+        log: (0..10).map(|i| format!("first {i}")).collect(),
+        ..Job::default()
+    };
+    j.run_start = j.omitted_log_lines + j.log.len();
+    j.log.extend((0..5).map(|i| format!("second {i}")));
+    assert_eq!(this_run(&j).first().map(String::as_str), Some("second 0"));
+    assert_eq!(this_run(&j).len(), 5);
+    // The log dropped its oldest lines meanwhile: still this start's from where it began.
+    j.log.drain(..3);
+    j.omitted_log_lines += 3;
+    assert_eq!(this_run(&j).len(), 5);
+    // Dropped past the start: what is left of it.
+    j.log.drain(..9);
+    j.omitted_log_lines += 9;
+    assert_eq!(this_run(&j).len(), 3);
+}
+
+#[cfg(test)]
+#[test]
 fn screen_output_fits_the_screen_height_at_16_9() {
     assert_eq!(screen_16_9(Some((1920, 1080))), (1920, 1080));
     assert_eq!(screen_16_9(Some((5120, 1440))), (2560, 1440));
@@ -713,6 +734,10 @@ pub(crate) struct Job {
     /// The first lines of the game's output this start (its settings, card and budget), kept
     /// when the log drops its oldest lines: the session log for the developer needs them.
     run_head: Vec<String>,
+    /// Where this start's output begins in the job's log, counted with the lines already
+    /// dropped (`omitted_log_lines`): the log holds every start since the launcher opened, and a
+    /// report of 11 Dec mixed two games (the first one's play time in the second one's report).
+    run_start: usize,
     imported_project: Option<Project>,
     removed_archive: Option<String>,
     import_error: Option<String>,
@@ -4986,7 +5011,11 @@ fn play(
     let fullscreen = l.fullscreen;
     job.lock().unwrap().stoppable = true;
     job.lock().unwrap().last_log.clear();
-    job.lock().unwrap().run_head.clear();
+    {
+        let mut j = job.lock().unwrap();
+        j.run_head.clear();
+        j.run_start = j.omitted_log_lines + j.log.len();
+    }
     job.lock().unwrap().crash = None;
     let _ = std::fs::remove_file(project_state(&p.repo).join("last-run.txt"));
     let spawned = |pid: u32| {
@@ -5034,13 +5063,13 @@ fn play(
     // yes (MurCHAT), for the recommended settings of each card and for what went wrong.
     if ours && (result.is_ok() || stopped) {
         let j = job.lock().unwrap();
-        murchat::session(stopped, &l.extra, &j.run_head, &j.log);
+        murchat::session(stopped, &l.extra, &j.run_head, this_run(&j));
     }
     // LinkoArts build: what the crash was and what to do, shown at once (crash.rs). A Stop the
     // player pressed is no crash.
     if let (Err(error), false, true) = (&result, stopped, ours) {
         let mut j = job.lock().unwrap();
-        let tail = crash::tail(&j.log, 400);
+        let tail = crash::tail(this_run(&j), 400);
         let crash = crash::read(error, &tail);
         linko::set_dred_next(crash.kind == "device_lost");
         j.log.push(format!(
@@ -5112,6 +5141,15 @@ fn run(job: &Arc<Mutex<Job>>, ctx: &Ctx, c: &mut Command) -> Result<(), String> 
 }
 
 /// [`run`], telling `spawned` the process id once it started.
+/// The job log's lines of the last start only (see [`Job::run_start`]).
+fn this_run(j: &Job) -> &[String] {
+    let from = j
+        .run_start
+        .saturating_sub(j.omitted_log_lines)
+        .min(j.log.len());
+    &j.log[from..]
+}
+
 /// How many of a start's first output lines are kept for the session log.
 const SESSION_HEAD_LINES: usize = 160;
 
