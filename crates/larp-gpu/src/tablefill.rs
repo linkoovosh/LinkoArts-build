@@ -184,6 +184,28 @@ pub fn persistent_tables(array: usize, count: usize, made: usize, layout_at: usi
     }
 }
 
+/// The device is about to write the view descriptors `[dst, dst + len)`
+/// (bytes): in a rewrite of a global table, each persistent table they meet is
+/// kept from draws until the rewrite ends (`crate::list::thin`).
+pub(crate) fn will_write(dst: u64, len: u64) {
+    if !crate::list::tables_rewriting() {
+        return;
+    }
+    let Some(p) = persistent() else {
+        return;
+    };
+    let end = dst + len;
+    if end <= p.low || dst >= p.high {
+        return;
+    }
+    let from = p.tables.partition_point(|t| t.start <= dst).saturating_sub(1);
+    for t in p.tables[from..].iter().take_while(|t| t.start < end) {
+        if t.end > dst {
+            crate::list::table_writing(t.index);
+        }
+    }
+}
+
 /// One persistent table.
 struct Table {
     start: u64,
