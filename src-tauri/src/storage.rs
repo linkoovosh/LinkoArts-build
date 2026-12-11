@@ -34,6 +34,72 @@ pub(crate) struct StorageView {
     /// Free space on the drive, when it could be read.
     pub(crate) free_bytes: Option<u64>,
     pub(crate) projects: Vec<ProjectUse>,
+    /// The graphics drivers' own shader caches ([`driver_cache_dirs`]), outside the launcher:
+    /// every shader build of the game adds to them (43 GB on the developer's PC on 12 Dec 2026),
+    /// and the launcher's Clear shader cache does not touch them.
+    pub(crate) driver_cache_bytes: u64,
+    /// Windows' page file on the system drive, when it could be read: one Windows sizes itself
+    /// grows by tens of GB while the game builds its shaders (players' reports of 12 Dec 2026).
+    pub(crate) page_file_bytes: Option<u64>,
+}
+
+/// The graphics drivers' shader caches: NVIDIA's, AMD's, and Direct3D's own.
+pub(crate) fn driver_cache_dirs() -> Vec<std::path::PathBuf> {
+    let Some(local) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from) else {
+        return Vec::new();
+    };
+    [
+        "NVIDIA\\DXCache",
+        "AMD\\DxCache",
+        "AMD\\DxcCache",
+        "D3DSCache",
+    ]
+    .iter()
+    .map(|dir| local.join(dir))
+    .collect()
+}
+
+/// Deletes what the drivers' shader caches hold, file by file; a file in use (the game or the
+/// driver has it open) is left. Returns the bytes freed.
+pub(crate) fn clear_driver_caches() -> u64 {
+    let mut freed = 0u64;
+    for root in driver_cache_dirs() {
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let Ok(kind) = entry.file_type() else {
+                    continue;
+                };
+                if kind.is_symlink() {
+                    continue;
+                }
+                if kind.is_dir() {
+                    stack.push(entry.path());
+                } else {
+                    let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    if std::fs::remove_file(entry.path()).is_ok() {
+                        freed += size;
+                    }
+                }
+            }
+        }
+    }
+    freed
+}
+
+/// The size of the page file on the system drive (`pagefile.sys`), when Windows lets it be read.
+pub(crate) fn page_file_bytes() -> Option<u64> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".to_owned());
+    std::fs::metadata(format!("{drive}\\pagefile.sys"))
+        .ok()
+        .map(|m| m.len())
+        .filter(|len| *len > 0)
 }
 
 /// Total size of the files under `path`, recursively. Symlinks are skipped and
@@ -97,6 +163,8 @@ pub(crate) fn scan(workspace: &Path, cache_root: &Path, slugs: &[String]) -> Sto
         other_bytes: total_bytes.saturating_sub(projects_total),
         free_bytes: None,
         projects,
+        driver_cache_bytes: 0,
+        page_file_bytes: None,
     }
 }
 

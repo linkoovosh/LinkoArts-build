@@ -290,5 +290,11 @@ export default {
     clearCache: "Clear shader cache",
     previousCleared: "Previous build cleared",
     cacheCleared: "Shader cache cleared",
+    driverCache: "Graphics driver's shader cache: {size}",
+    driverCacheHint: "The NVIDIA DXCache, AMD DxCache and D3DSCache folders, outside the launcher. Each shader build of the game adds 2-8 GB to them, and Clear shader cache above does not touch them. After clearing, the shaders are built again once.",
+    clearDriverCache: "Clear the driver's cache",
+    driverCacheCleared: "Freed {size}",
+    pageFile: "Page file on the system drive: {size}",
+    pageFileHint: "If Windows sizes it, it grows by tens of GB while the game builds its shaders; the space comes back after a restart. You can set a fixed size (with the RAM, at least 24 GB), best on a drive with free space.",
   },
 } as const

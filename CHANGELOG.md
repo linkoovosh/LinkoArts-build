@@ -8,6 +8,9 @@ from it is in [CHANGES.md](CHANGES.md).
 
 ## Unreleased
 
+### Added
+- **Disk space shows the graphics drivers' shader caches and the page file.** Settings, Disk space: the size of NVIDIA's DXCache, AMD's DxCache and Direct3D's D3DSCache (each shader build of the game adds 2-8 GB to them; 43 GB on one PC) with a button that empties them, and the size of the page file on the system drive, which Windows grows by tens of GB while shaders are built. Players of 12 Dec lost 100 GB and found nothing in the launcher's own folders.
+
 ### Fixed
 - **The console chosen in the game's F10 menu is used.** The build's table starts it with `--console series-s`, and a console on the command line wins over the menu's, so a player who chose Series X in F10 still got Series S (a player's question of 12 Dec). The launcher now puts the menu's choice in the table's place; with none chosen the table's stays.
 

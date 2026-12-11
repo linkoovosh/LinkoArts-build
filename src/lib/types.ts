@@ -548,6 +548,10 @@ export interface StorageView {
     /** Saves and profiles: kept, never cleared. */
     saves: number
   }[]
+  /** The graphics drivers' own shader caches (NVIDIA, AMD, Direct3D), outside the launcher. */
+  driver_cache_bytes?: number
+  /** Windows' page file on the system drive, when it could be read. */
+  page_file_bytes?: number | null
 }
 
 /** An add-on for a project, as the `addons` action lists it (src-tauri/src/launcher/actions.rs, AddonView). */
@@ -671,6 +675,7 @@ export type Action =
   | { type: "set_fsr_dll"; path: string | null }
   | { type: "set_mac_runner"; runner: MacRunnerChoice }
   | { type: "clear_previous"; repo: string }
+  | { type: "clear_driver_cache" }
   | { type: "set_language"; language: string | null }
   | { type: "set_system_languages"; languages: string[] }
   | { type: "set_linko_mode"; mode: LinkoMode }

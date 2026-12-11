@@ -134,6 +134,8 @@ pub(crate) enum Action {
     ClearPrevious {
         repo: String,
     },
+    /// Empties the graphics drivers' own shader caches (NVIDIA, AMD, Direct3D); returns the bytes freed.
+    ClearDriverCache,
     Stop,
     RemoveCustom {
         repo: String,
@@ -740,6 +742,11 @@ impl App {
                     }
                 }
                 view.free_bytes = free_bytes(&ws);
+                view.driver_cache_bytes = crate::storage::driver_cache_dirs()
+                    .iter()
+                    .map(|dir| crate::storage::dir_size(dir))
+                    .sum();
+                view.page_file_bytes = crate::storage::page_file_bytes();
                 serde_json::to_value(view).map_err(|error| error.to_string())?
             }
             Action::ClearCache { repo } => {
@@ -772,6 +779,17 @@ impl App {
                 self.saved.mac_runner = runner;
                 crate::runner::apply(&self.saved.mac_runner);
                 Value::Null
+            }
+            Action::ClearDriverCache => {
+                // The game holds the driver's cache files while it runs: not while it plays.
+                if self.job.lock().unwrap().running {
+                    return Err(msg_str!(
+                        "Close the game first: it uses the driver's shader cache."
+                    )
+                    .into());
+                }
+                serde_json::to_value(crate::storage::clear_driver_caches())
+                    .map_err(|error| error.to_string())?
             }
             Action::ClearPrevious { repo } => {
                 let p = self.project(&repo)?;

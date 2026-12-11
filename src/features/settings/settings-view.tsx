@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useState } from "react"
 import { ExternalLink, FolderOpen, RefreshCw, Search } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Segmented } from "@/components/ui/segmented"
 import { Group, Row } from "@/components/ui/group"
@@ -343,6 +344,17 @@ function DiskSpace() {
     void scan()
   }, [scan])
 
+  const clearDriver = async () => {
+    if (armed !== "driver") {
+      setArmed("driver")
+      return
+    }
+    setArmed(null)
+    const freed = await run<number>({ type: "clear_driver_cache" })
+    if (freed != null) toast.success(t("settings.disk.driverCacheCleared", { size: formatBytes(freed) }))
+    await scan()
+  }
+
   const clear = async (kind: "cache" | "previous", repo: string, key: string) => {
     if (armed !== key) {
       setArmed(key)
@@ -416,6 +428,16 @@ function DiskSpace() {
             </tbody>
           </table>
         </div>
+      )}
+      {view?.driver_cache_bytes != null && (
+        <Row label={t("settings.disk.driverCache", { size: formatBytes(view.driver_cache_bytes) })} hint={t("settings.disk.driverCacheHint")}>
+          <Button size="sm" variant="ghost" disabled={busy || scanning || view.driver_cache_bytes === 0} onClick={() => void clearDriver()}>
+            {armed === "driver" ? t("common.confirm") : t("settings.disk.clearDriverCache")}
+          </Button>
+        </Row>
+      )}
+      {view?.page_file_bytes != null && (
+        <Row label={t("settings.disk.pageFile", { size: formatBytes(view.page_file_bytes) })} hint={t("settings.disk.pageFileHint")} />
       )}
     </Group>
   )
