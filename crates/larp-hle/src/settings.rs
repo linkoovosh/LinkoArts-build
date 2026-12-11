@@ -85,6 +85,7 @@ impl Opt {
                     When::Start("the experimental HUD frame reset is unavailable")
                 }
             }
+            When::Reset if self.def.target.in_block() && !live_frame_reset() => When::Start(RESET_AT_START),
             When::Now | When::Reset if !live && self.def.target.in_block() => {
                 When::Start("no hook of the condition of the settings manager's update")
             }
@@ -197,6 +198,20 @@ static FRESH: AtomicBool = AtomicBool::new(false);
 
 pub(super) fn menu_open() -> bool {
     MENU_OPEN.load(Ordering::Relaxed)
+}
+
+/// LinkoArts: why a title setting its manager applies by a frame reset waits for the next start.
+/// Changed in play that way, it ended the run twice in players' reports of 11 Dec 2026: sun
+/// shadows and texture quality changed in F10, then no frame for 20 s and the title's watchdog;
+/// `sync_interval` changed, then an access violation within a second (`+0x5387667`). larp itself
+/// moved ray-traced local shadows to the next start for the same kind of reason (#5260).
+const RESET_AT_START: &str =
+    "changed in play by the title's frame reset it stopped the game (players' reports of 11 Dec 2026); LARP_LIVE_FRAME_RESET=1 applies it at once";
+
+/// `LARP_LIVE_FRAME_RESET=1`: title settings applied by a frame reset change in play again.
+fn live_frame_reset() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("LARP_LIVE_FRAME_RESET").is_ok_and(|v| v.trim() == "1"))
 }
 
 pub(super) fn set_menu_open(open: bool) {
