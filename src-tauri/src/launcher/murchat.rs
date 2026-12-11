@@ -2010,7 +2010,41 @@ fn session_summary(stopped: bool, played: &str, fps: Option<&str>) -> String {
     format!("session {line}").chars().take(200).collect()
 }
 
-pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[String]) {
+/// The most lines [`keep_for_session`] holds before it thins them.
+const SESSION_KEPT_MAX: usize = 6000;
+
+/// Keeps a start's speed, memory, warning and error lines for its session log, all game long:
+/// past [`SESSION_KEPT_MAX`] every second speed and memory line goes (the warnings stay), so
+/// what is kept still spans the whole game, only sparser.
+pub(crate) fn keep_for_session(kept: &mut Vec<String>, line: &str) {
+    let speed = |l: &str| {
+        l.contains(" fps, ")
+            || l.contains(" card memory, the system's count: ")
+            || l.contains("times between presents")
+    };
+    if !(speed(line) || line.contains(" WARN ") || line.contains(" ERROR ")) {
+        return;
+    }
+    kept.push(line.to_owned());
+    if kept.len() > SESSION_KEPT_MAX {
+        let mut nth = 0;
+        kept.retain(|l| {
+            if !speed(l) {
+                return true;
+            }
+            nth += 1;
+            nth % 2 == 0
+        });
+    }
+}
+
+pub(crate) fn session(
+    stopped: bool,
+    switches: &str,
+    head: &[String],
+    kept: &[String],
+    log: &[String],
+) {
     if with(|l| l.sessions == "never" || !room_for_session(&l.sent, std::time::Instant::now())) {
         return;
     }
@@ -2018,7 +2052,15 @@ pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[Str
     if !stopped && played.is_some_and(|s| s < SESSION_MIN_SECS) {
         return;
     }
-    let (switches, head, log) = (switches.to_owned(), head.to_vec(), log.to_vec());
+    // The kept lines the log no longer holds (its oldest dropped) come first, then the log.
+    let in_log: std::collections::HashSet<&String> = log.iter().collect();
+    let mut whole: Vec<String> = kept
+        .iter()
+        .filter(|l| !in_log.contains(l))
+        .cloned()
+        .collect();
+    whole.extend(log.iter().cloned());
+    let (switches, head, log) = (switches.to_owned(), head.to_vec(), whole);
     std::thread::spawn(move || {
         let info = crate::system::known_or_detect();
         let private = crate::report::private_text(&super::workspace(), Vec::<String>::new());
@@ -2538,6 +2580,41 @@ mod tests {
         assert!(start.len() <= CRASH_HEAD_MAX);
         // No head (a start that printed nothing): the last lines alone, as before.
         assert_eq!(crash_text(&[], &["a".into(), "b".into()]), "a\nb");
+    }
+
+    #[test]
+    fn kept_session_lines_span_the_whole_game_and_keep_every_warning() {
+        let mut kept = Vec::new();
+        keep_for_session(
+            &mut kept,
+            "2026-12-11T14:00:00Z  INFO larp::mods: nothing to keep",
+        );
+        keep_for_session(
+            &mut kept,
+            "2026-12-11T14:00:01Z  WARN larp_gpu::host: early warning",
+        );
+        for i in 0..20_000 {
+            keep_for_session(
+                &mut kept,
+                &format!("2026-12-11T14:00:02Z  INFO larp_gpu::host: 30.0 fps, reading {i:05}"),
+            );
+        }
+        assert!(kept.len() <= SESSION_KEPT_MAX);
+        assert_eq!(
+            kept[0],
+            "2026-12-11T14:00:01Z  WARN larp_gpu::host: early warning"
+        );
+        // Thinned, but still from the start of the game to its end.
+        assert!(
+            kept[1].ends_with("reading 00") || kept[1].contains("reading 000"),
+            "{}",
+            kept[1]
+        );
+        assert!(
+            kept.last().unwrap().contains("reading 1999"),
+            "{}",
+            kept.last().unwrap()
+        );
     }
 
     #[test]

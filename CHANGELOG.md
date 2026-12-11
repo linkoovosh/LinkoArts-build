@@ -9,6 +9,7 @@ from it is in [CHANGES.md](CHANGES.md).
 ## Unreleased
 
 ### Added
+- **A game log's speed and warnings span the whole game.** The launcher keeps a start's speed, memory, warning and error lines apart from its 4000-line log (thinned when many), so a long game's log no longer shows only its last hour. A game log of 11 Dec (4 h 28 min) said nothing of its first three hours.
 - **A new graphics driver is said at the start, like a new build.** The launcher reads the driver version of the card the game runs on; when it changed since the last start, it says the shaders will be built again (15 to 25 minutes, and a minute or two more on the same screen after the count reaches zero). A player's logs of 11 Dec: the same build, driver 621.24 then 621.47, and the second full build closed after 8 minutes.
 - **A crash in an outside program hooked into the game is named.** When the game ends inside a module that is not the build's, Windows' or a graphics driver's (ReShade, an overlay, a recorder), the crash window says so, names the file and tells how to take it out. A player's report of 11 Dec ended in ReShade64.dll and was shown as an unknown crash.
 

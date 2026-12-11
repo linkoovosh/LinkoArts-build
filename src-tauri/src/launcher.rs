@@ -734,6 +734,10 @@ pub(crate) struct Job {
     /// The first lines of the game's output this start (its settings, card and budget), kept
     /// when the log drops its oldest lines: the session log for the developer needs them.
     run_head: Vec<String>,
+    /// This start's speed, memory, warning and error lines over the whole run, thinned when
+    /// many (murchat::keep_for_session): the job's log keeps its last 4000 lines, and a game
+    /// log of 11 Dec (4 h 28 min) said nothing of its first three hours.
+    run_kept: Vec<String>,
     /// Where this start's output begins in the job's log, counted with the lines already
     /// dropped (`omitted_log_lines`): the log holds every start since the launcher opened, and a
     /// report of 11 Dec mixed two games (the first one's play time in the second one's report).
@@ -5014,6 +5018,7 @@ fn play(
     {
         let mut j = job.lock().unwrap();
         j.run_head.clear();
+        j.run_kept.clear();
         j.run_start = j.omitted_log_lines + j.log.len();
     }
     job.lock().unwrap().crash = None;
@@ -5063,7 +5068,7 @@ fn play(
     // yes (MurCHAT), for the recommended settings of each card and for what went wrong.
     if ours && (result.is_ok() || stopped) {
         let j = job.lock().unwrap();
-        murchat::session(stopped, &l.extra, &j.run_head, this_run(&j));
+        murchat::session(stopped, &l.extra, &j.run_head, &j.run_kept, this_run(&j));
     }
     // LinkoArts build: what the crash was and what to do, shown at once (crash.rs). A Stop the
     // player pressed is no crash.
@@ -5220,6 +5225,7 @@ fn run_with_output(
                 if j.run_head.len() < SESSION_HEAD_LINES {
                     j.run_head.push(line.clone());
                 }
+                murchat::keep_for_session(&mut j.run_kept, &line);
                 j.log.push(line);
                 if j.log.len() > 4000 {
                     j.log.drain(..1000);
