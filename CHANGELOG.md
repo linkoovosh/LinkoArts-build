@@ -6,7 +6,7 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
-## Unreleased
+## 0.7.6
 
 ### Added
 - **The first start of each build says it builds its shaders**: 15 to 25 minutes at the main menu with the count across the top, not a hang (game logs of 11 Dec: players closed the game after 12 and 42 minutes of it).
