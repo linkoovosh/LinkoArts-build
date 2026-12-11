@@ -6,6 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## Unreleased
+
+### Added
+- **The game's log after a start that ended without a crash, to the developer through MurCHAT** (Mods → MurCHAT → «Журнал игры разработчику»: ask, always, never; asked after the game until the player picks): the settings and card lines of the start, FPS, frame times and memory spread over the whole game, each warning once, the play time and frame-rate summary, the launch switches, the last lines, and the hardware, without the player's name, folders or keys, at most 60 KB. A start the player ended with Stop (one that hung or never showed its window) sends it too. From these logs the recommended settings for each card are to be made; MurCHAT keeps them as `problem` reports named "session …".
+
 ## 0.7.4
 
 ### Added
