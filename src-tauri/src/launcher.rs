@@ -4810,10 +4810,15 @@ fn play_with_restarts(
     choice: &saves::LaunchSave,
 ) -> Result<(), String> {
     let ours = linko::is(&p.repo);
+    // Each start takes the play statistics for its own session: a start the F1 menu asked for
+    // gets them again, or it has no play time or frame rate (its game log would say only
+    // "session ended").
+    let history = job.lock().unwrap().play_stats.clone();
     loop {
         if ours {
             linko_menu::forget_restart();
         }
+        job.lock().unwrap().play_stats = history.clone();
         play(job, ctx, p, l, choice)?;
         if !ours || job.lock().unwrap().stopped {
             return Ok(());
