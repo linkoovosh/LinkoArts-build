@@ -439,7 +439,8 @@ async function act(a: Action): Promise<unknown> {
       if (a.what === "online") Object.assign(m, { online: Boolean(a.on), wanted: Boolean(a.on) })
       if (a.what === "online_prepare") for (const x of state.mods) if (x.id === "kerosene" || x.id === "kerosene-multi") Object.assign(x, { installed: x.latest, enabled: true })
       if (a.what === "reports_ask" || a.what === "reports_always" || a.what === "reports_never") m.reports = a.what.slice(8) as typeof m.reports
-      if (a.what === "sessions_ask" || a.what === "sessions_always" || a.what === "sessions_never") Object.assign(m, { sessions: a.what.slice(9), session_ask: null })
+      if (a.what === "reports_always" || a.what === "sessions_always") Object.assign(m, { reports: "always", sessions: "always", report_ask: null, session_ask: null })
+      if (a.what === "sessions_ask" || a.what === "sessions_never") Object.assign(m, { sessions: a.what.slice(9), session_ask: null })
       if (a.what === "session_send" || a.what === "session_drop") m.session_ask = null
       return modsView()
     }

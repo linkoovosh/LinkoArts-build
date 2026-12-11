@@ -212,16 +212,72 @@ fn with<T>(f: impl FnOnce(&mut Link) -> T) -> T {
     let mut guard = LINK.lock().unwrap();
     let link = guard.get_or_insert_with(|| {
         let kept = load();
-        Link {
+        let mut link = Link {
             wanted: kept.0,
             use_nick: kept.1,
             reports: kept.2,
             sessions: kept.3,
             state: "off",
             ..Link::default()
-        }
+        };
+        // Reports the player let go that MurCHAT had not taken when the launcher closed.
+        let (report, session) = load_pending();
+        link.report_ok = report.is_some() && link.reports != "never";
+        link.report = report.filter(|_| link.report_ok);
+        link.session_ok = session.is_some() && link.sessions != "never";
+        link.session = session.filter(|_| link.session_ok);
+        link
     });
     f(link)
+}
+
+/// Reports the player let go and MurCHAT has not taken yet, kept beside `link.json`: MurCHAT may
+/// be closed when the game stops, and the launcher may close before it opens.
+fn pending_file() -> PathBuf {
+    folder().join("pending-reports.json")
+}
+
+fn load_pending() -> (Option<Value>, Option<Value>) {
+    let v: Value = std::fs::read_to_string(pending_file())
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null);
+    let take = |k: &str| Some(v[k].clone()).filter(|r| r.is_object());
+    (take("report"), take("session"))
+}
+
+/// The player's one yes: crash reports and session logs both go from now on, the ones waiting
+/// too, and nothing is asked again.
+fn always(l: &mut Link) {
+    l.reports = "always".into();
+    l.report_ok = l.report.is_some();
+    l.report_ask = None;
+    l.sessions = "always".into();
+    l.session_ok = l.session.is_some();
+    l.session_ask = None;
+}
+
+/// What waits to be sent with the player's yes, or none.
+fn pending_json(link: &Link) -> Option<Value> {
+    let report = link.report.as_ref().filter(|_| link.report_ok);
+    let session = link.session.as_ref().filter(|_| link.session_ok);
+    (report.is_some() || session.is_some()).then(|| json!({ "report": report, "session": session }))
+}
+
+/// Writes the reports let go and not yet sent, or takes the file away when none waits.
+fn keep_pending(link: &Link) {
+    if dry() {
+        return;
+    }
+    match pending_json(link) {
+        None => {
+            let _ = std::fs::remove_file(pending_file());
+        }
+        Some(v) => {
+            let _ = std::fs::create_dir_all(folder());
+            let _ = std::fs::write(pending_file(), v.to_string());
+        }
+    }
 }
 
 /// One line in `murchat.log` beside the link (what MurCHAT refused, what was sent, why an
@@ -1346,6 +1402,9 @@ fn tick(link: &mut Link) -> bool {
             changed = true;
         }
     }
+    if changed {
+        keep_pending(link);
+    }
     let game = super::mods::multi_lobby();
     // The status.
     let presence = match &game {
@@ -1561,6 +1620,7 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
                 l.report_ok = false;
                 l.report_ask = Some((seq, summary));
             }
+            keep_pending(l);
         });
     });
 }
@@ -1765,6 +1825,7 @@ pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[Str
                 l.session_ok = false;
                 l.session_ask = Some((seq, summary));
             }
+            keep_pending(l);
         });
     });
 }
@@ -1945,11 +2006,9 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                     return Err("MurCHAT is not connected.".into());
                 }
             }
-            "reports_always" => {
-                l.reports = "always".into();
-                l.report_ok = l.report.is_some();
-                l.report_ask = None;
-            }
+            // One yes is for both: a player who gives their logs is not asked again (the
+            // owner, 11 Dec 2026); each can still be turned off on its own on the Mods page.
+            "reports_always" | "sessions_always" => always(l),
             "reports_never" => {
                 l.reports = "never".into();
                 l.report = None;
@@ -1965,11 +2024,6 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                 l.session_ask = None;
             }
             "sessions_ask" => l.sessions = "ask".into(),
-            "sessions_always" => {
-                l.sessions = "always".into();
-                l.session_ok = l.session.is_some();
-                l.session_ask = None;
-            }
             "sessions_never" => {
                 l.sessions = "never".into();
                 l.session = None;
@@ -1978,6 +2032,7 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
             _ => return Err(format!("murchat: unknown action {what}")),
         }
         save(l);
+        keep_pending(l);
         Ok(())
     })
 }
@@ -2254,6 +2309,28 @@ mod tests {
         );
         assert_eq!(session_summary(false, "", None), "session ended");
         assert!(session_summary(false, "3m", None).starts_with("session "));
+    }
+
+    #[test]
+    fn one_yes_sends_both_kinds_and_what_waits_is_kept_until_sent() {
+        let mut l = Link {
+            reports: "ask".into(),
+            sessions: "ask".into(),
+            report: Some(json!({ "kind": "crash" })),
+            report_ask: Some((1, "x".into())),
+            ..Link::default()
+        };
+        // Asked, not yet let go: nothing kept.
+        assert!(pending_json(&l).is_none());
+        always(&mut l);
+        assert_eq!(
+            (l.reports.as_str(), l.sessions.as_str()),
+            ("always", "always")
+        );
+        assert!(l.report_ok && l.report_ask.is_none() && !l.session_ok);
+        let kept = pending_json(&l).unwrap();
+        assert_eq!(kept["report"]["kind"], "crash");
+        assert!(kept["session"].is_null());
     }
 
     #[test]

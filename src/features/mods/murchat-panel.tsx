@@ -412,8 +412,9 @@ function FriendRow({
   );
 }
 
-/** Over every page: after a crash, the question whether the report goes to the developer (it
- * goes only on "Send"; "Always" and "Never" are on the Mods page). */
+/** Over every page: after a crash, or a game that ended, the question whether its log goes to the
+ * developer. One "Always send" is for both kinds, and nothing is asked again; each can be turned
+ * off on the Mods page. "Not now" asks again next time. */
 export function MurchatReportAsk() {
   const t = useT();
   const ask = useStore((s) => s.snap?.murchat?.report_ask ?? null);
@@ -426,7 +427,7 @@ export function MurchatReportAsk() {
       duration: Infinity,
       action: {
         label: t("mods.murchat.reports.send"),
-        onClick: () => void run({ type: "murchat", what: "report_send" }),
+        onClick: () => void run({ type: "murchat", what: "reports_always" }),
       },
       cancel: {
         label: t("mods.murchat.reports.skip"),
