@@ -1226,6 +1226,167 @@ pub(crate) fn start(changed: impl Fn() + Send + 'static) {
         register_scheme();
         run_on(PIPE, changed, &|| false);
     });
+    // Reports the player let go go straight to the server when MurCHAT is not there to take
+    // them: at once, and again every half minute for one that met a network error.
+    std::thread::spawn(|| loop {
+        flush_direct();
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reports straight to the LinkoArts server, without MurCHAT.
+
+/// The MurCHAT server's own intake for the launcher (`docs/launcher-integration.md` there).
+const DIRECT_URL: &str = "https://linkoarst-murchat.ru/linkoarts/report";
+const DIRECT_DELETE_URL: &str = "https://linkoarst-murchat.ru/linkoarts/report/delete";
+
+/// This install's own random mark, made once and kept beside `link.json`: the server counts and
+/// deletes the reports sent without MurCHAT by it. Never shown to anyone.
+fn install_id() -> String {
+    let file = folder().join("install-id.txt");
+    if let Ok(id) = std::fs::read_to_string(&file) {
+        let id = id.trim();
+        if valid_install_id(id) {
+            return id.to_owned();
+        }
+    }
+    let id = new_install_id();
+    if !dry() {
+        let _ = std::fs::create_dir_all(folder());
+        let _ = std::fs::write(&file, &id);
+    }
+    id
+}
+
+/// 16 to 64 of A-Z, a-z, 0-9, `_` and `-`, as the server takes.
+fn valid_install_id(id: &str) -> bool {
+    (16..=64).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// 32 hex digits from the system's randomness (each `RandomState` is keyed from it).
+fn new_install_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut out = String::new();
+    for _ in 0..2 {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos()),
+        );
+        h.write_u32(std::process::id());
+        out.push_str(&format!("{:016x}", h.finish()));
+    }
+    out
+}
+
+/// How a report sent straight to the server went.
+#[derive(Debug, PartialEq)]
+enum Direct {
+    Sent,
+    /// Refused for itself (bad, too large, too many): not tried again.
+    Refused(String),
+    /// The network or the server failed: tried again later.
+    Later(String),
+}
+
+fn post_direct(url: &str, body: &Value) -> Direct {
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(15))
+        .timeout(std::time::Duration::from_secs(60))
+        .user_agent(crate::brand::USER_AGENT)
+        .build();
+    match agent.post(url).send_json(body.clone()) {
+        Ok(_) => Direct::Sent,
+        Err(ureq::Error::Status(code, response)) => {
+            let why = response
+                .into_json::<Value>()
+                .ok()
+                .and_then(|v| v["error"].as_str().map(str::to_owned))
+                .unwrap_or_else(|| format!("HTTP {code}"));
+            if code >= 500 {
+                Direct::Later(why)
+            } else {
+                Direct::Refused(why)
+            }
+        }
+        Err(e) => Direct::Later(e.to_string()),
+    }
+}
+
+/// The reports the player let go, sent straight to the server while MurCHAT does not take them
+/// (not wanted, not running or not signed in). A crash first; a session log only when the hour
+/// leaves room for a crash. One that meets a network error waits for the next try.
+fn flush_direct() {
+    // (Tests never reach the server.)
+    if dry() || cfg!(test) {
+        return;
+    }
+    for session in [false, true] {
+        let taken = with(|l| {
+            if l.wanted && l.state == "on" {
+                return None;
+            }
+            if session {
+                if !l.session_ok || !room_for_session(&l.sent, std::time::Instant::now()) {
+                    return None;
+                }
+                l.session_ok = false;
+                l.session.take()
+            } else {
+                if !l.report_ok {
+                    return None;
+                }
+                l.report_ok = false;
+                l.report.take()
+            }
+        });
+        let Some(report) = taken else { continue };
+        let body = json!({ "app": "linkoarts", "install": install_id(), "report": report });
+        let outcome = post_direct(DIRECT_URL, &body);
+        with(|l| {
+            match &outcome {
+                Direct::Sent => {
+                    l.sent.push((std::time::Instant::now(), session));
+                    l.report_state = "sent".into();
+                }
+                Direct::Refused(why) => {
+                    log(&format!("a report sent without MurCHAT was refused: {why}"));
+                    l.report_state = format!("failed:{why}");
+                }
+                Direct::Later(why) => {
+                    log(&format!("a report sent without MurCHAT waits: {why}"));
+                    // Back in its place, unless a newer one of its kind came meanwhile.
+                    if session && l.session.is_none() {
+                        l.session = Some(report);
+                        l.session_ok = true;
+                    } else if !session && l.report.is_none() {
+                        l.report = Some(report);
+                        l.report_ok = true;
+                    }
+                }
+            }
+            keep_pending(l);
+        });
+    }
+}
+
+/// Every report this install sent without MurCHAT, deleted on the server with its copies.
+fn delete_direct() -> Result<(), String> {
+    if cfg!(test) {
+        return Ok(());
+    }
+    match post_direct(
+        DIRECT_DELETE_URL,
+        &json!({ "app": "linkoarts", "install": install_id() }),
+    ) {
+        Direct::Sent => Ok(()),
+        Direct::Refused(why) | Direct::Later(why) => Err(why),
+    }
 }
 
 /// The thread's loop on the channel `pipe_name`, until `stop` says so.
@@ -1583,7 +1744,7 @@ fn without_colours(text: &str) -> String {
 }
 
 pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: &[String]) {
-    if with(|l| !l.wanted || l.reports == "never") {
+    if with(|l| l.reports == "never") {
         return;
     }
     let (kind, code, detail) = (
@@ -1622,6 +1783,7 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
             }
             keep_pending(l);
         });
+        flush_direct();
     });
 }
 
@@ -1787,9 +1949,7 @@ fn session_summary(stopped: bool, played: &str, fps: Option<&str>) -> String {
 }
 
 pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[String]) {
-    if with(|l| {
-        !l.wanted || l.sessions == "never" || !room_for_session(&l.sent, std::time::Instant::now())
-    }) {
+    if with(|l| l.sessions == "never" || !room_for_session(&l.sent, std::time::Instant::now())) {
         return;
     }
     let played = log.iter().find_map(|l| played_secs(l));
@@ -1827,6 +1987,7 @@ pub(crate) fn session(stopped: bool, switches: &str, head: &[String], log: &[Str
             }
             keep_pending(l);
         });
+        flush_direct();
     });
 }
 
@@ -1998,13 +2159,22 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                 });
             }
             // Every report this player sent, deleted in MurCHAT.
+            // Through MurCHAT the ones it took, and straight on the server the ones this
+            // install sent without it.
             "reports_delete" => {
                 if l.state == "on" {
                     send(l, "report.deleteMine", json!({}));
-                    l.report_state = "deleted".into();
-                } else {
-                    return Err("MurCHAT is not connected.".into());
                 }
+                l.report = None;
+                l.session = None;
+                l.report_state = "deleted".into();
+                std::thread::spawn(|| {
+                    if let Err(why) = delete_direct() {
+                        log(&format!(
+                            "direct delete of this install's reports failed: {why}"
+                        ));
+                    }
+                });
             }
             // One yes is for both: a player who gives their logs is not asked again (the
             // owner, 11 Dec 2026); each can still be turned off on its own on the Mods page.
@@ -2033,6 +2203,11 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
         }
         save(l);
         keep_pending(l);
+        // A yes just given goes at once when MurCHAT will not take it (on a thread: this holds
+        // the lock `flush_direct` takes).
+        if (l.report_ok || l.session_ok) && !(l.wanted && l.state == "on") {
+            std::thread::spawn(flush_direct);
+        }
         Ok(())
     })
 }
@@ -2331,6 +2506,16 @@ mod tests {
         let kept = pending_json(&l).unwrap();
         assert_eq!(kept["report"]["kind"], "crash");
         assert!(kept["session"].is_null());
+    }
+
+    #[test]
+    fn an_install_mark_is_what_the_server_takes() {
+        let id = new_install_id();
+        assert_eq!(id.len(), 32);
+        assert!(valid_install_id(&id));
+        assert_ne!(id, new_install_id());
+        assert!(!valid_install_id("short"));
+        assert!(!valid_install_id("has space in it 123456"));
     }
 
     #[test]

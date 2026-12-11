@@ -11,7 +11,7 @@ import { openUrl } from "@/lib/api"
 import { run } from "@/lib/store"
 import type { ModsView as Mods, ModView } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { MurchatPanel } from "./murchat-panel"
+import { MurchatPanel, ReportsPanel } from "./murchat-panel"
 import { OnlineSetup } from "./online-setup"
 
 /** What PortWatch's testers say of each mod on LarpCity (larp), 9 Dec 2026: yes of n. */
@@ -68,6 +68,7 @@ export function ModsView() {
         ) : (
           <>
             {mods.murchat && <OnlinePanel mods={mods} onChange={setMods} />}
+            {mods.murchat && <ReportsPanel mods={mods} onChange={setMods} />}
             <div className="space-y-3">
               {mods.mods.map((m) => (
                 <ModCard key={m.id} mod={m} names={(ids) => ids.map((id) => byId(id)?.name ?? id).join(", ")} act={act} />

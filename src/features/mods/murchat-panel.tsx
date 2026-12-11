@@ -219,71 +219,6 @@ export function MurchatPanel({
           </Row>
         </>
       )}
-      <Row
-        stacked
-        label={t("mods.murchat.reports.title")}
-        hint={t("mods.murchat.reports.hint")}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {(["ask", "always", "never"] as const).map((r) => (
-            <Button
-              key={r}
-              size="sm"
-              variant={m.reports === r ? "primary" : "secondary"}
-              onClick={() => void act(`reports_${r}`)}
-            >
-              {t(`mods.murchat.reports.${r}`)}
-            </Button>
-          ))}
-          {m.state === "on" && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void act("reports_delete")}
-            >
-              {t("mods.murchat.reports.deleteMine")}
-            </Button>
-          )}
-          {m.test && m.state === "on" && (
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => void act("simulate_crash")}
-            >
-              {t("mods.murchat.reports.simulate")}
-            </Button>
-          )}
-          {m.report_state && (
-            <span className="text-secondary text-fg-3">
-              {m.report_state.startsWith("failed:")
-                ? t("mods.murchat.reports.state.failed", {
-                    why: m.report_state.slice(7),
-                  })
-                : (t(
-                    `mods.murchat.reports.state.${m.report_state}` as never,
-                  ) as string)}
-            </span>
-          )}
-        </div>
-      </Row>
-      <Row
-        stacked
-        label={t("mods.murchat.sessions.title")}
-        hint={t("mods.murchat.sessions.hint")}
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          {(["ask", "always", "never"] as const).map((r) => (
-            <Button
-              key={r}
-              size="sm"
-              variant={(m.sessions ?? "ask") === r ? "primary" : "secondary"}
-              onClick={() => void act(`sessions_${r}`)}
-            >
-              {t(`mods.murchat.reports.${r}`)}
-            </Button>
-          ))}
-        </div>
-      </Row>
       {m.waiting && (
         <div className="px-4 py-2 text-secondary text-warn">
           {t("mods.murchat.waiting", { why: m.waiting })}
@@ -293,6 +228,94 @@ export function MurchatPanel({
         <div className="px-4 py-2 text-secondary text-fg-3">{m.error}</div>
       )}
     </Wrap>
+  );
+}
+
+/** The developer's crash reports and game logs: through MurCHAT when it is connected, straight to
+ * the LinkoArts server otherwise. On the Mods page whether online is on or not, so a player
+ * without MurCHAT can turn them off too. */
+export function ReportsPanel({
+  mods,
+  onChange,
+}: {
+  mods: ModsView;
+  onChange: (view: ModsView) => void;
+}) {
+  const t = useT();
+  const m = mods.murchat;
+  const act = async (what: Extract<Action, { type: "murchat" }>["what"]) => {
+    const view = await run<ModsView>({ type: "murchat", what });
+    if (view) onChange(view);
+  };
+  return (
+    <Group
+      title={t("mods.murchat.reportsGroup.title")}
+      description={t("mods.murchat.reportsGroup.description")}
+    >
+        <Row
+          stacked
+          label={t("mods.murchat.reports.title")}
+          hint={t("mods.murchat.reports.hint")}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {(["ask", "always", "never"] as const).map((r) => (
+              <Button
+                key={r}
+                size="sm"
+                variant={m.reports === r ? "primary" : "secondary"}
+                onClick={() => void act(`reports_${r}`)}
+              >
+                {t(`mods.murchat.reports.${r}`)}
+              </Button>
+            ))}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void act("reports_delete")}
+            >
+              {t("mods.murchat.reports.deleteMine")}
+            </Button>
+            {m.test && (
+              <Button
+                size="sm"
+                variant="danger"
+                onClick={() => void act("simulate_crash")}
+              >
+                {t("mods.murchat.reports.simulate")}
+              </Button>
+            )}
+            {m.report_state && (
+              <span className="text-secondary text-fg-3">
+                {m.report_state.startsWith("failed:")
+                  ? t("mods.murchat.reports.state.failed", {
+                      why: m.report_state.slice(7),
+                    })
+                  : (t(
+                      `mods.murchat.reports.state.${m.report_state}` as never,
+                    ) as string)}
+              </span>
+            )}
+          </div>
+        </Row>
+        <Row
+          stacked
+          label={t("mods.murchat.sessions.title")}
+          hint={t("mods.murchat.sessions.hint")}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {(["ask", "always", "never"] as const).map((r) => (
+              <Button
+                key={r}
+                size="sm"
+                variant={(m.sessions ?? "ask") === r ? "primary" : "secondary"}
+                onClick={() => void act(`sessions_${r}`)}
+              >
+                {t(`mods.murchat.reports.${r}`)}
+              </Button>
+            ))}
+          </div>
+        </Row>
+    </Group>
   );
 }
 
