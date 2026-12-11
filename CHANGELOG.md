@@ -9,6 +9,7 @@ from it is in [CHANGES.md](CHANGES.md).
 ## Unreleased
 
 ### Fixed
+- **A crash report starts with what the game was started with.** The start's settings, card and mod lines come first (at most 12 KB), the last lines take the rest. A report of 11 Dec (a GPU loss a minute in) held only the loss's own 200 lines, and nothing said which settings or mods were on.
 - **A game log and a crash report hold the last start only.** The job's log keeps every start since the launcher opened, and a report of 11 Dec mixed two games (the first one's play time and frame rate in the second one's report). The crash reading also sees only that start now, so a start-time watchdog is told from one in play.
 - **Repeated lines in crash reports and game logs are folded again.** The build colours its lines, and with the colour codes in front the time at the start was not found, so the folding of 0.7.4 never happened: a report of 11 Dec (a GPU loss) held 197 lines of one warning. The time is now read with the colours taken out.
 

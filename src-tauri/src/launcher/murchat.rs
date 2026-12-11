@@ -1743,7 +1743,13 @@ fn without_colours(text: &str) -> String {
     out
 }
 
-pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: &[String]) {
+pub(crate) fn crash(
+    kind: &str,
+    code: Option<&str>,
+    detail: Option<&str>,
+    head: &[String],
+    tail: &[String],
+) {
     if with(|l| l.reports == "never") {
         return;
     }
@@ -1752,21 +1758,14 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
         code.unwrap_or("").to_owned(),
         detail.unwrap_or("").to_owned(),
     );
-    let tail = tail.to_vec();
+    let (head, tail) = (head.to_vec(), tail.to_vec());
     std::thread::spawn(move || {
         let info = crate::system::known_or_detect();
         let private = crate::report::private_text(&super::workspace(), Vec::<String>::new());
         // A line is cut at CRASH_LINE_MAX: one list of pipelines thousands of names long took
         // all of a report of 11 Dec, and nothing of the GPU's loss was left in it.
-        let tail: Vec<String> = tail.iter().map(|l| short_line(l, CRASH_LINE_MAX)).collect();
-        let mut log = crate::report::scrub(&without_colours(&tail.join("\n")), &private);
-        if log.len() > 60 * 1024 {
-            let mut cut = log.len() - 60 * 1024;
-            while !log.is_char_boundary(cut) {
-                cut += 1;
-            }
-            log = log[cut..].to_owned();
-        }
+        let log = crash_text(&head, &tail);
+        let log = crate::report::scrub(&log, &private);
         let summary: String = format!("{kind} {code} {detail}")
             .trim()
             .chars()
@@ -1789,6 +1788,38 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
         flush_direct();
     });
 }
+
+/// A crash report's log: the start's settings, card and mod lines first (at most
+/// [`CRASH_HEAD_MAX`], their beginning kept), then the last lines in the room left (their end
+/// kept). A report of 11 Dec (a GPU loss a minute in) held only the loss's own 200 lines, and
+/// nothing said what the game was started with.
+pub(crate) fn crash_text(head: &[String], tail: &[String]) -> String {
+    let clean = |l: &String| short_line(&without_colours(l), CRASH_LINE_MAX);
+    let mut start = String::from("== Start (settings, card, mods)\n");
+    for line in head.iter().map(clean) {
+        if start.len() + line.len() + 1 > CRASH_HEAD_MAX {
+            break;
+        }
+        start.push_str(&line);
+        start.push('\n');
+    }
+    let room = (60 * 1024usize).saturating_sub(start.len() + 32);
+    let mut last: Vec<String> = tail.iter().map(clean).collect();
+    let mut size: usize = last.iter().map(|l| l.len() + 1).sum();
+    let mut skip = 0;
+    while size > room && skip < last.len() {
+        size -= last[skip].len() + 1;
+        skip += 1;
+    }
+    last.drain(..skip);
+    if head.is_empty() {
+        return last.join("\n");
+    }
+    format!("{start}== Last lines\n{}", last.join("\n"))
+}
+
+/// The most of a crash report the start's lines may take.
+const CRASH_HEAD_MAX: usize = 12 << 10;
 
 /// The longest line a crash report keeps whole.
 const CRASH_LINE_MAX: usize = 2000;
@@ -2185,6 +2216,7 @@ pub(crate) fn act(what: &str, on: bool, ids: &[String]) -> Result<(), String> {
                         "device_removed",
                         Some("0x887a0005"),
                         Some("тест: сымитированный вылет"),
+                        &[],
                         &tail,
                     )
                 });
@@ -2484,6 +2516,28 @@ mod tests {
         assert!(text.len() <= SESSION_LOG_MAX, "{}", text.len());
         assert!(text.contains("the very last line"));
         assert!(text.contains("== Speed and memory over the game\n2026"));
+    }
+
+    #[test]
+    fn a_crash_report_starts_with_the_start_and_keeps_the_end() {
+        let head: Vec<String> = (0..2000).map(|i| format!("start line {i:05}")).collect();
+        let tail: Vec<String> = (0..9000)
+            .map(|i| format!("\u{1b}[31mlast line {i:05}\u{1b}[0m"))
+            .collect();
+        let text = crash_text(&head, &tail);
+        assert!(text.len() <= 60 * 1024, "{}", text.len());
+        assert!(text.starts_with("== Start (settings, card, mods)\nstart line 00000\n"));
+        assert!(text.contains("\n== Last lines\n"));
+        assert!(
+            text.ends_with("last line 08999"),
+            "{}",
+            &text[text.len() - 40..]
+        );
+        assert!(!text.contains('\u{1b}'));
+        let start = text.split("== Last lines").next().unwrap();
+        assert!(start.len() <= CRASH_HEAD_MAX);
+        // No head (a start that printed nothing): the last lines alone, as before.
+        assert_eq!(crash_text(&[], &["a".into(), "b".into()]), "a\nb");
     }
 
     #[test]

@@ -5082,6 +5082,7 @@ fn play(
             crash.kind,
             crash.code.as_deref(),
             crash.detail.as_deref(),
+            &j.run_head,
             &tail,
         );
         j.crash = Some(crash);
