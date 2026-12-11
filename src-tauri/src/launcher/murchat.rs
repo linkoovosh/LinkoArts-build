@@ -1756,6 +1756,9 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
     std::thread::spawn(move || {
         let info = crate::system::known_or_detect();
         let private = crate::report::private_text(&super::workspace(), Vec::<String>::new());
+        // A line is cut at CRASH_LINE_MAX: one list of pipelines thousands of names long took
+        // all of a report of 11 Dec, and nothing of the GPU's loss was left in it.
+        let tail: Vec<String> = tail.iter().map(|l| short_line(l, CRASH_LINE_MAX)).collect();
         let mut log = crate::report::scrub(&without_colours(&tail.join("\n")), &private);
         if log.len() > 60 * 1024 {
             let mut cut = log.len() - 60 * 1024;
@@ -1785,6 +1788,21 @@ pub(crate) fn crash(kind: &str, code: Option<&str>, detail: Option<&str>, tail: 
         });
         flush_direct();
     });
+}
+
+/// The longest line a crash report keeps whole.
+const CRASH_LINE_MAX: usize = 2000;
+
+/// `line` cut to `max` bytes (at a character's edge), saying how much was left out.
+fn short_line(line: &str, max: usize) -> String {
+    if line.len() <= max {
+        return line.to_owned();
+    }
+    let mut cut = max;
+    while !line.is_char_boundary(cut) {
+        cut -= 1;
+    }
+    format!("{} … ({} more characters)", &line[..cut], line.len() - cut)
 }
 
 /// The most a session log may be: MurCHAT takes 64 KB, and the hardware and the rest go beside.
@@ -2539,6 +2557,18 @@ mod tests {
         assert_ne!(id, new_install_id());
         assert!(!valid_install_id("short"));
         assert!(!valid_install_id("has space in it 123456"));
+    }
+
+    #[test]
+    fn a_line_too_long_is_cut_and_says_so() {
+        assert_eq!(short_line("short", 10), "short");
+        let long = "я".repeat(3000);
+        let cut = short_line(&long, 2001);
+        assert!(
+            cut.len() < 2100 && cut.ends_with("more characters)"),
+            "{}",
+            cut.len()
+        );
     }
 
     #[test]
