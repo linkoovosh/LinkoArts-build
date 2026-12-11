@@ -400,6 +400,11 @@ export default {
         what: "This happens while shaders are compiled or the disk reads slowly. What was compiled is kept.",
         steps: "1. Just start the game again: it carries on where it was.\n2. If it happens again at the same place, add VICTORY_TITLE_WATCHDOG=0 (button below). The watchdog then leaves the game open, but a real hang no longer ends by itself.\n3. A game on a hard disk reads slowly: move it to an SSD if you can.",
       },
+      watchdog_start: {
+        title: "The game stood still at the start, before its window, and its own watchdog closed it",
+        what: "The start stood 30 seconds before the first frame. Shaders have nothing to do with it. In players' logs this comes with something hooked into the game: mods (Kerosene, ViceHook), MFG Unlocker, or DLSS frame generation on an RTX 20/30 card, which has none of its own.",
+        steps: "1. Turn the mods off on the Mods page and start again.\n2. If MFG Unlocker is chosen in Settings, take it out, and in F10, Frames, choose the MVFG generator.\n3. If it happens again, add VICTORY_TITLE_WATCHDOG=0 (button below): the watchdog then leaves the game open, so it shows whether it reaches its window. Send the log.",
+      },
       resolution: {
         title: "A crash after a change of resolution",
         what: "The game could not switch to the chosen resolution.",

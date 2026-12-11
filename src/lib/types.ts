@@ -715,6 +715,7 @@ export type CrashKind =
   | "game_files"
   | "game_version"
   | "watchdog"
+  | "watchdog_start"
   | "resolution"
   | "dlaa"
   | "water"

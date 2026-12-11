@@ -202,7 +202,16 @@ export const LARP_8GB: Record<string, string> = {
 
 export const LARP_BIG: Record<string, string> = { ...LARP_6X, texture_detail: "full" }
 
-/** The F10 settings recommended for an RTX card on a build on larp, or null (no RTX card found). */
+/**
+ * The F10 settings recommended for an RTX card on a build on larp, or null (no RTX card found).
+ *
+ * Players' game logs of 11 Dec 2026 (about 30, sent by launcher 0.7.5) bear these out: nobody on
+ * these sets crashed. The crashes and freezes came from settings players chose against them: DLSS
+ * frame generation on 8 GB cards (an RTX 5060 Laptop stopped twice for streamed memory, then
+ * played an hour on MVFG), DLSS native with ultra trees on an 8 GB RTX 3070 (16 fps, 10% under 5).
+ * The frame rate follows the processor far more than the card (RTX 4090 with i9-13900KF: 45; RTX
+ * 5070 Ti: 36 with i5-14600KF, 23 with a Xeon E5 v4; RTX 4060 with Ryzen 5 5600: 20).
+ */
 export function larpRecommended(system: SystemInfo | null): Record<string, string> | null {
   const card = cardOf(system)
   if (!card?.rtx) return null

@@ -6,9 +6,11 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
-## Unreleased
+## 0.7.7
 
 ### Fixed
+- **A watchdog stop before the game's first frame has its own advice.** It is not the shaders: in players' logs of 11 Dec the start stood 30 s with mods hooked in (Kerosene, ViceHook) or MFG Unlocker with DLSS frame generation on an RTX 30. The window says to turn those off, and offers VICTORY_TITLE_WATCHDOG=0 to see whether the game reaches its window.
+- The first start's notice says the game *may* build its shaders (a count across the top of the menu), as a build that changes none starts at once.
 - **Crossed keys from earlier builds are put back.** At the first start of each new LinkoArts build, a key layout of the player's own in `controls.ini` goes back to Classic PC (the mouse and the other options stay); the old file is kept beside it as `controls.<build>.bak.ini`, and the window says so. `controls.ini` names pad buttons, not actions (`jump` is X, the game's melee; `sprint` is A, its jump): files made by hand or carried over crossed them, and lived on through every update (a player of 11 Dec: the punch key jumps).
 
 ## 0.7.6

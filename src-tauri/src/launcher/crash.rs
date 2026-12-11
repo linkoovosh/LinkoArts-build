@@ -184,7 +184,13 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
     {
         ("stream_memory", place.as_ref().map(|p| format!("+0x{p}")))
     } else if at(WATCHDOG_PLACES) {
-        ("watchdog", None)
+        // At the start, before the game's window and its first frame: a stall there is not the
+        // shaders' (players' logs of 11 Dec: 30 s with mods hooked in, or MFG Unlocker on an RTX 30).
+        if has(&[" fps, "]) || has(&["Raw Input registered"]) {
+            ("watchdog", None)
+        } else {
+            ("watchdog_start", None)
+        }
     } else if at(RESOLUTION_PLACES) {
         ("resolution", None)
     } else if at(DLAA_PLACES) {
@@ -308,7 +314,8 @@ mod tests {
             .kind
         };
         assert_eq!(at("3e42541"), "game_files");
-        assert_eq!(at("2215c35"), "watchdog");
+        // (No frame in this log: the start's watchdog; one in play is told by its fps lines.)
+        assert_eq!(at("2215c35"), "watchdog_start");
         assert_eq!(at("247af2d"), "resolution");
         assert_eq!(at("2219650"), "dlaa");
         assert_eq!(at("2279daa"), "stream_memory");
@@ -347,6 +354,14 @@ mod tests {
         );
         assert_eq!(crash.kind, "old_cpu");
         assert!(crash.detail.unwrap().contains("AVX2"));
+    }
+
+    #[test]
+    fn a_watchdog_before_the_first_frame_is_told_from_one_in_play() {
+        let start = "host pads: from XInput\nlarp: unhandled exception 0xc0000005 at larp-image-b99f.dll+0x2215c35 (write 0x0)\n";
+        assert_eq!(read_with("0xc0000005", start).kind, "watchdog_start");
+        let play = "INFO larp_gpu::host: 30.0 fps, 33.3 ms/frame\nlarp: unhandled exception 0xc0000005 at larp-image-b99f.dll+0x2215c35 (write 0x0)\n";
+        assert_eq!(read_with("0xc0000005", play).kind, "watchdog");
     }
 
     #[test]

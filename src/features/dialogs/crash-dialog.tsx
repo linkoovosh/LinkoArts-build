@@ -12,6 +12,7 @@ import type { CrashKind } from "@/lib/types"
 const SWITCH: Partial<Record<CrashKind, string>> = {
   device_lost: "VICTORY_D3D12_DRED=1",
   watchdog: "VICTORY_TITLE_WATCHDOG=0",
+  watchdog_start: "VICTORY_TITLE_WATCHDOG=0",
 }
 
 /** The project tab each advice opens, if one holds its first step. */
