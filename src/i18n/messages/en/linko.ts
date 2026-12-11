@@ -430,6 +430,11 @@ export default {
         what: "There was not enough RAM or video memory.",
         steps: "1. Set the page file: system managed or at least 40 GB on an SSD.\n2. Close the browser, Discord and anything heavy.\n3. On the Mode tab press Apply recommended.\nThe game needs 17-22 GB of memory.",
       },
+      old_cpu: {
+        title: "The processor is too old for the build",
+        what: "The processor lacks instructions the game's code uses (AVX2, FMA, BMI, LZCNT): the game hangs or crashes on it at the start. So do Intel processors before the 4th-generation Core (Haswell, 2013), such as an i7-2600 or a Xeon E5 v1/v2.",
+        steps: "There is no way around it: it needs a 4th-generation Intel Core (Haswell) or newer, or an AMD Ryzen. The line LARP_ALLOW_OLD_CPU=1 in the launch options starts the game anyway, but it will most likely hang.",
+      },
       stream_memory: {
         title: "The game ran out of memory for streaming",
         what: "The game stopped by itself: the memory the build sets aside for streaming textures and models was full. It happens on 8 GB cards in busy places, by clothes shops, on the map and in the pause menu. The same shortage can also leave the map and the menu hanging.",

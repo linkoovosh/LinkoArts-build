@@ -718,6 +718,7 @@ export type CrashKind =
   | "dlaa"
   | "water"
   | "no_rt"
+  | "old_cpu"
   | "amd_shaders"
   | "memory"
   | "stream_memory"

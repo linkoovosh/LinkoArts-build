@@ -157,6 +157,9 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
     let error_line = runner_error(lines);
     let (kind, detail) = if code_is(&["78"]) || has(&["unsupported GPU"]) {
         ("no_rt", None)
+    } else if has(&["this processor lacks "]) {
+        // The build's own refusal (0.45 on): the processor has not the console's instructions.
+        ("old_cpu", error_line)
     } else if (has(&["bytes at 0x"]) && has(&["expected"])) || has(&["not a call to"]) {
         ("game_version", error_line)
     } else if has(&["do not start as RPF", "malformed image"]) {
@@ -333,6 +336,17 @@ mod tests {
         let crash = read_with("0x80000003", log);
         assert_eq!(crash.kind, "stream_memory");
         assert_eq!(crash.detail.as_deref(), Some("+0x2279daa"));
+    }
+
+    #[test]
+    fn an_old_processor_refused_by_the_build_is_named() {
+        let crash = read_with(
+            "1",
+            "cpu            missing instructions of the console's processor: AVX2, FMA, BMI1, BMI2, LZCNT\n\
+             Error: this processor lacks AVX2, FMA, BMI1, BMI2, LZCNT, which the game's code uses\n",
+        );
+        assert_eq!(crash.kind, "old_cpu");
+        assert!(crash.detail.unwrap().contains("AVX2"));
     }
 
     #[test]
