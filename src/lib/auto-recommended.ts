@@ -12,6 +12,8 @@ const DONE = "linko.autoRecommended.v2"
 const HEAP_ASKED = "linko.nvHeapAsked.v1"
 /** Set once the launcher wrote its own language into F10 (only where F10 had none chosen). */
 const LANGUAGE_SET = "linko.menuLanguage.v1"
+/** The build whose first start last checked the key layout (`refresh_linko_controls`). */
+const CONTROLS_CHECKED = "linko.controlsCheckedBuild.v1"
 
 /**
  * Before LinkoArts build starts, what players' logs showed to matter, chosen for this PC:
@@ -34,6 +36,7 @@ export async function recommendOnFirstPlay(repo: string): Promise<void> {
     const project = allProjects(snap).find((p) => p.repo === repo)
     if (!project || project.kind !== "release") return
     const system = withSpec(snap.system, snap.settings)
+    await refreshControls(repo)
     await raiseShaderHeap(system)
     const language = getLocale().startsWith("ru") ? "ru" : "en"
     const menu = await act<LinkoMenuView>({ type: "linko_menu", language })
@@ -96,5 +99,25 @@ async function raiseShaderHeap(system: SystemInfo | null) {
     await new Promise((resolve) => window.setTimeout(resolve, 500))
     const now = await act<LinkoNvView>({ type: "linko_nv_status", again: false })
     if (now.state !== "busy") break
+  }
+}
+
+/**
+ * The first start of each new LinkoArts build: a key layout of the player's own goes back to
+ * Classic PC, the file kept beside it (launcher/linko_menu.rs `refresh_controls_for_build`).
+ * `controls.ini` names pad buttons, not actions, and layouts made by hand or carried over from
+ * older builds crossed them through every update ("the punch key jumps", 11 Dec 2026).
+ */
+async function refreshControls(repo: string): Promise<void> {
+  if (!repo.endsWith("/LinkoArts-build")) return
+  const build = useStore.getState().snap?.linko?.installed
+  if (!build || localStorage.getItem(CONTROLS_CHECKED) === build) return
+  const done = await act<{ reset: boolean; backup: string | null }>({ type: "refresh_linko_controls", build })
+  localStorage.setItem(CONTROLS_CHECKED, build)
+  if (done.reset) {
+    toast.info(t("library.action.controlsReset.title"), {
+      description: t("library.action.controlsReset.text", { backup: done.backup ?? "" }),
+      duration: 30_000,
+    })
   }
 }

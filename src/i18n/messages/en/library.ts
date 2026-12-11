@@ -59,6 +59,10 @@ export default {
     needsTools: "Installing needs {tools}.",
     needsFiles: "Playing needs your own game files.",
     starting: "Starting…",
+    controlsReset: {
+      title: "Keys put back to the Classic PC layout",
+      text: "Your layout from earlier builds crossed actions (the punch key jumped, for one). The mouse and the other settings stay. Set your own again in F10, Controls; the old file is kept: {backup}",
+    },
     firstStart: {
       title: "First start of {build}: the game builds its shaders",
       text: "That is 15 to 25 minutes at the main menu, with the count across the top of the screen. Do not close the game: it is not hung. From the second start on it is quick.",

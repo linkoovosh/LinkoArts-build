@@ -365,6 +365,10 @@ pub(crate) enum Action {
     SetLinkoProfile {
         profile: String,
     },
+    /// The first start of a new build: keys of the player's own back to Classic PC, kept aside.
+    RefreshLinkoControls {
+        build: String,
+    },
     /// NVIDIA's shader heap for the build (`again`: read it again).
     LinkoNvStatus {
         again: bool,
@@ -1290,6 +1294,10 @@ impl App {
             Action::SetLinkoProfile { profile } => {
                 super::linko_menu::set_larp_profile(&profile)?;
                 json!({ "profile": super::linko_menu::larp_profile() })
+            }
+            Action::RefreshLinkoControls { build } => {
+                let backup = super::linko_menu::refresh_controls_for_build(&build)?;
+                json!({ "reset": backup.is_some(), "backup": backup })
             }
             Action::ResetLinkoMenu => {
                 super::linko_menu::reset()?;

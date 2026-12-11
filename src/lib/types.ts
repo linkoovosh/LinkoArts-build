@@ -681,6 +681,7 @@ export type Action =
   | { type: "linko_mfg_status" }
   | { type: "linko_profile" }
   | { type: "set_linko_profile"; profile: "classic" | "modern" }
+  | { type: "refresh_linko_controls"; build: string }
   | { type: "set_linko_input"; controls: "auto" | "mnk" | "pad"; prompts: "auto" | "xbox" | "playstation" | "keys" | "live" }
   | { type: "set_linko_key"; control: string; key: number | null }
   | { type: "set_linko_keys"; keys: Record<string, number> }
