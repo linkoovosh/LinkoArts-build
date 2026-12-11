@@ -6,7 +6,7 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
-## Unreleased
+## 0.7.5
 
 ### Added
 - **One yes sends every log from then on.** After a crash (or a game that ended) the launcher asks once, with «Always send» first; that one answer turns on both crash reports and game logs, and nothing is asked again. Each can be turned off on its own on the Mods page. Reports let go while MurCHAT is closed wait in `murchat\pending-reports.json` and go when it is back, also after the launcher was closed.
