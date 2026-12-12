@@ -187,6 +187,19 @@ fn loop_report_enabled(value: Option<&std::ffi::OsStr>) -> bool {
     value.is_some_and(|v| v.to_str().is_none_or(|s| s.trim() != "0"))
 }
 
+/// `LARP_FAST_MATH`: LLVM's `fast` flags on f32 arithmetic outside the exact
+/// cones ([`bitcode::Module::strict_fp_insts`]); on unless `0` / `off`. A
+/// translator switch (`crate::SWITCHES`).
+pub fn fast_math() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        !matches!(
+            std::env::var("LARP_FAST_MATH").ok().map(|v| v.trim().to_ascii_lowercase()).as_deref(),
+            Some("0" | "off" | "false" | "no")
+        )
+    })
+}
+
 /// The clean-up passes that run over a translated program before it is
 /// written (`bitcode::opt`): a set of that module's pass bits. Every pass
 /// is exact, so the switch is for telling a translator fault from a

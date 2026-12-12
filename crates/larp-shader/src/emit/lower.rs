@@ -4640,6 +4640,31 @@ fn lane_constant_masks(st: &Structured) -> bool {
     false
 }
 
+/// How the console's 16-bit float results are narrowed from f32 (`LARP_F16_NATIVE`, a
+/// translator switch, `crate::SWITCHES`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum F16Form {
+    /// `0` / `off`: the first emulation (43 operations).
+    Emulated,
+    /// Unset, `1` / `on`: the same bits by a shorter sequence ([`Lower::f16_short`]).
+    Short,
+    /// `host`: the host's own conversion, one operation (not the console's bits).
+    Host,
+}
+
+pub(crate) fn f16_form_of(value: Option<&str>) -> F16Form {
+    match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("0" | "off" | "false" | "no") => F16Form::Emulated,
+        Some("host" | "fast") => F16Form::Host,
+        _ => F16Form::Short,
+    }
+}
+
+pub(crate) fn f16_form() -> F16Form {
+    static FORM: std::sync::OnceLock<F16Form> = std::sync::OnceLock::new();
+    *FORM.get_or_init(|| f16_form_of(std::env::var("LARP_F16_NATIVE").ok().as_deref()))
+}
+
 /// The widest wave the host GPU runs (0: not known – no host-specific forms); see
 /// [`set_host_max_wave`].
 static HOST_MAX_WAVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
@@ -7825,6 +7850,79 @@ impl<'a> Lower<'a> {
     /// to a zero either way); an overflow is infinity to nearest, the largest half toward
     /// zero; a NaN keeps the top of its payload, quieted (as RDNA2 converts).
     fn f16_bits(&mut self, f: V, rtz: bool) -> V {
+        match f16_form() {
+            F16Form::Emulated => self.f16_emulated(f, rtz),
+            F16Form::Short => self.f16_short(f, rtz),
+            // The host's own conversion (one operation): rounds as the host likes
+            // (toward zero on NVIDIA), an overflow and a NaN as it likes.
+            F16Form::Host => self.s.op(self.cur, "legacyF32ToF16", Attr::ReadNone, self.s.t.i32, 130, &[f]),
+        }
+    }
+
+    /// [`Self::f16_emulated`]'s bits by a shorter sequence (about 24 operations for 43;
+    /// from VODKA, skuza-oss/vodka, GPL-3.0, `f16native.rs`): the normal halves as
+    /// there; below the smallest normal half `fptoui(round(|x| * 2^24))`, the product
+    /// made exactly by adding 24 to the exponent field (an f32 denormal gives 0, its
+    /// product being below 2^-100); the NaN as there. Integer arithmetic, bit casts and
+    /// a rounding to an integer under 2^11, which D3D fixes exactly.
+    fn f16_short(&mut self, f: V, rtz: bool) -> V {
+        let c = self.cur;
+        let x = self.as_int(f);
+        let k = |l: &mut Self, v: u32| l.s.m.i32(v);
+        let (k13, k16) = (k(self, 13), k(self, 16));
+        let t = self.s.m.bin(c, Bin::LShr, x, k16);
+        let m = k(self, 0x8000);
+        let sign = self.s.m.bin(c, Bin::And, t, m);
+        let m = k(self, 0x7FFF_FFFF);
+        let a = self.s.m.bin(c, Bin::And, x, m);
+        // Normal halves: the exponent rebased, the mantissa rounded.
+        let bias = k(self, 0x3800_0000);
+        let rebased = self.s.m.bin(c, Bin::Sub, a, bias);
+        let normal = if rtz {
+            self.s.m.bin(c, Bin::LShr, rebased, k13)
+        } else {
+            let one = k(self, 1);
+            let lsb = self.s.m.bin(c, Bin::LShr, rebased, k13);
+            let lsb = self.s.m.bin(c, Bin::And, lsb, one);
+            let half = k(self, 0xFFF);
+            let up = self.s.m.bin(c, Bin::Add, rebased, half);
+            let up = self.s.m.bin(c, Bin::Add, up, lsb);
+            self.s.m.bin(c, Bin::LShr, up, k13)
+        };
+        let inf = k(self, 0x7C00);
+        let over = self.s.m.cmp(c, pred::IUGE, normal, inf);
+        let infinity = k(self, 0x7F80_0000);
+        let normal = if rtz {
+            // An overflow is the largest half toward zero; an infinity stays one.
+            let big = k(self, 0x7BFF);
+            let normal = self.s.m.select(c, over, big, normal);
+            let is_inf = self.s.m.cmp(c, pred::EQ, a, infinity);
+            self.s.m.select(c, is_inf, inf, normal)
+        } else {
+            // (to nearest an infinity is past the largest half too)
+            self.s.m.select(c, over, inf, normal)
+        };
+        // Below the smallest normal half: |x| * 2^24, rounded to an integer.
+        let scale = k(self, 0x0C00_0000);
+        let scaled = self.s.m.bin(c, Bin::Add, a, scale);
+        let scaled = self.as_float(scaled);
+        let scaled = self.unary(if rtz { 29 } else { 26 }, scaled);
+        let den = self.s.m.cast(c, Cast::FpToUi, scaled, self.s.t.i32);
+        let min_normal = k(self, 0x3880_0000);
+        let small = self.s.m.cmp(c, pred::IULT, a, min_normal);
+        let r = self.s.m.select(c, small, den, normal);
+        // NaN: the top of its payload, quieted.
+        let is_nan = self.s.m.cmp(c, pred::IUGT, a, infinity);
+        let payload = self.s.m.bin(c, Bin::LShr, a, k13);
+        let (low10, quiet) = (k(self, 0x3FF), k(self, 0x7E00));
+        let payload = self.s.m.bin(c, Bin::And, payload, low10);
+        let nan = self.s.m.bin(c, Bin::Or, payload, quiet);
+        let r = self.s.m.select(c, is_nan, nan, r);
+        self.s.m.bin(c, Bin::Or, r, sign)
+    }
+
+    /// The narrowing as it was made first (43 operations; `LARP_F16_NATIVE=0`).
+    fn f16_emulated(&mut self, f: V, rtz: bool) -> V {
         let c = self.cur;
         let x = self.as_int(f);
         let k = |l: &mut Self, v: u32| l.s.m.i32(v);
@@ -20703,7 +20801,8 @@ mod int_image_load_tests {
         // `dx.op.unary.f32` saturate call); omod scales it first (one `fmul` more).
         let plain = emit_interp_f16_ps(0, false, 0);
         let clamped = emit_interp_f16_ps(0, true, 0);
-        assert!(!dxil_names(&plain).iter().any(|n| n == "dx.op.unary.f32"));
+        // (The narrowing itself rounds with a `dx.op.unary.f32` too, `Lower::f16_short`:
+        // the saturate is the one call more.)
         assert!(dxil_names(&clamped).iter().any(|n| n == "dx.op.unary.f32"));
         assert_eq!(dxil_calls(&clamped), dxil_calls(&plain) + 1);
         // FMul is LLVM binop 2 on floats (the same code as `mul`).

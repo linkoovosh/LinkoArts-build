@@ -3438,6 +3438,7 @@ pub(super) mod tests {
             see: 20,
             text: 1.0,
             words: words.clone(),
+            playtime: None,
         };
         let camera_lines = vec![
                 Line::Heading("Мышь".into()),

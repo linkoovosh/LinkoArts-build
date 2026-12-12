@@ -859,6 +859,12 @@ impl Shader {
         // The clean-up, before anything is declared about the code: a
         // feature whose last use it removed must not be declared (the
         // validator compares the flags with what the code uses).
+        if super::fast_math() {
+            self.m.set_fast_fp(true);
+            // Position, clip and cull distances, depth: exact, so passes agree.
+            let strict = self.outputs.iter().enumerate().filter(|(_, el)| matches!(el.kind, 3 | 4 | 5 | 17 | 18 | 19));
+            self.m.set_strict_outputs(strict.map(|(id, _)| id as u32).collect());
+        }
         let passes = super::shader_opt() & super::bitcode::opt::MODULE;
         if passes != 0 {
             self.m.optimise(passes);
