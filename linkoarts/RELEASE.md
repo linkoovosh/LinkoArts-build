@@ -1,5 +1,12 @@
 **English** · [Русский ниже](#русский)
 
+> **0.48: the base is larp main 8a86de912 of 12 Dec 2026 (419 changes), with fixes from players' logs of 0.47.** larp:
+> the frame generation pacer no longer ends a wait early (an RTX 5060 Ti's driver crashed there three times on 0.47),
+> a safe mode after crashes at the start, about 7 % faster shader translation, ray tracing, texture memory and
+> streaming fixes. The frame rates of 0.47 stay (players' same-settings logs: +12-30 % where the card is the limit).
+> The shader cache is built again at the first start; with launcher **0.7.10** the game's own watchdog stays off until
+> the build has reached the world, so a long first build no longer ends in `watchdog_start`. Checked on NVIDIA only.
+
 > **0.47: about 10 % more frames, from VODKA and a newer larp.** Measured on an RTX 4060 + Ryzen 5 7500F, one save, no
 > frame generation, the same scenes: 0.46 35.3 fps, 0.47 about 38.9. From VODKA (github.com/skuza-oss/vodka, GPL-3.0):
 > 16-bit float results in shaders made by one card operation instead of 43 (`LARP_F16_NATIVE=1` for the exact short
@@ -299,6 +306,13 @@
 ---
 
 ## Русский
+
+> **0.48: основа — larp main 8a86de912 от 12.12.2026 (419 правок) и исправления по журналам игроков 0.47.** larp: вывод
+> кадров генерации больше не завершает ожидание раньше времени (на одной RTX 5060 Ti драйвер падал там трижды на 0.47),
+> безопасный режим после вылетов при запуске, перевод шейдеров примерно на 7 % быстрее, правки трассировки лучей, памяти
+> текстур и подгрузки. Прирост кадров 0.47 сохраняется (по журналам игроков +12–30 % там, где упор в видеокарту). Кэш
+> шейдеров собирается заново при первом запуске; с лаунчером **0.7.10** сторож игры выключен, пока билд впервые не дошёл
+> до мира, — вылета `watchdog_start` на долгой сборке больше нет. Проверено только на NVIDIA.
 
 > **0.47: примерно на 10 % больше кадров — из VODKA и свежего larp.** Замер на RTX 4060 + Ryzen 5 7500F, одно сохранение,
 > без генерации кадров, одинаковые сцены: 0.46 — 35,3 кадра/с, 0.47 — около 38,9. Из VODKA (github.com/skuza-oss/vodka,
