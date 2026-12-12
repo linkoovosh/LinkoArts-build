@@ -8,7 +8,9 @@
 > (`LARP_DLSS_PRESET=M` for M); its deferred command lists are in, off (`LARP_DEFER_LISTS=1`: no frames gained here,
 > and with MVFG 2x they halved the title's frames). The base is larp main c2f2cc121 (evening of 11 Dec, 99 changes). The shader cache is
 > made anew: the first start waits about 25 minutes. Any of these lines goes into the launcher's launch options.
-> Checked on NVIDIA only (also with DLSS frame generation and MVFG 2x). Everything else is 0.46, below.
+> Checked on NVIDIA only (also with DLSS frame generation and MVFG 2x). **Frame generation: pick DLSS-FG.** With this
+> build and preset MVFG 2x runs worse; DLSS-FG (in F10, the frame generator DLSS) is the better choice on RTX 40/50.
+> Everything else is 0.46, below.
 
 > **0.46: settings the game applies by a frame reset change at the next start.** Sun shadows, sync interval,
 > reflections and the like, changed in F10 during play, stopped the game twice in players' logs of 11 Dec (20 s with
@@ -305,7 +307,8 @@
 > DLSS пресет K по умолчанию (`LARP_DLSS_PRESET=M` — прежний M); отложенные списки команд есть, но выключены
 > (`LARP_DEFER_LISTS=1`: здесь кадров не прибавили, а с MVFG 2x вдвое роняли кадры игры). Основа — larp main c2f2cc121 (вечер 11.12, 99 правок). Кэш шейдеров собирается заново: первый запуск
 > ждёт около 25 минут. Любую из этих строк можно вписать в параметры запуска лаунчера. Проверено только на NVIDIA
-> (в том числе с генерацией кадров DLSS и MVFG 2x). Всё остальное — как в 0.46, ниже.
+> (в том числе с генерацией кадров DLSS и MVFG 2x). **Генерация кадров: выбирайте DLSS-FG.** С этим билдом и пресетом
+> MVFG 2x работает хуже; DLSS-FG (в F10 — генератор кадров DLSS) — лучший выбор на RTX 40/50. Всё остальное — как в 0.46, ниже.
 
 > **0.46: настройки, которые игра применяет «сбросом кадра», меняются со следующего запуска.** Тени от солнца,
 > синхронизация, отражения и подобное, изменённые в F10 прямо в игре, дважды останавливали её по журналам игроков
