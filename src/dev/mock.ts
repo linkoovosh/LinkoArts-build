@@ -79,7 +79,7 @@ const state = {
   nvidia: mode !== "nonvidia" && mode !== "fresh",
   // `?crash=device_lost` (any kind) shows the advice after a crash, as the launcher sends it.
   crash: (params.get("crash")
-    ? { code: params.get("code") ?? "0x887a0005", kind: params.get("crash"), detail: params.get("detail"), small_heap: params.has("heap") }
+    ? { code: params.get("code") ?? "0x887a0005", kind: params.get("crash"), detail: params.get("detail"), small_heap: params.has("heap"), short_tdr: params.has("tdr") }
     : null) as Snapshot["job"]["crash"],
   nvidiaBusy: false,
   // `?mods=1`: Kerosene with its multiplayer and VISE installed, the multiplayer on and connected.

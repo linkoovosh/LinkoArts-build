@@ -1141,6 +1141,59 @@ pub(crate) fn nv_change(mb: Option<u32>) -> Result<(), String> {
     Ok(())
 }
 
+/// Windows' GPU timeout: `None` until the player asked to raise it, then what the runner said.
+static TDR: Mutex<Option<&'static str>> = Mutex::new(None);
+
+/// Where raising Windows' GPU timeout stands: `{"state": null}` before it was asked, "busy"
+/// while the administrator prompt is open, then "done", "cancelled", "old_build" or "failed".
+pub(crate) fn tdr_status() -> Value {
+    json!({ "state": *TDR.lock().unwrap() })
+}
+
+/// Raises Windows' GPU timeout (`TdrDelay`) to 10 s with the runner's own `tdr --delay 10`,
+/// run as administrator (Windows asks the player). It only raises, never lowers; Windows reads
+/// it at boot, so it works after a restart. For the crashes the build names a short timeout in.
+pub(crate) fn tdr_raise() -> Result<(), String> {
+    let exe = linko::runner_exe();
+    if !exe.is_file() {
+        return Err("LinkoArts build is not installed.".into());
+    }
+    {
+        let mut kept = TDR.lock().unwrap();
+        if *kept == Some("busy") {
+            return Ok(());
+        }
+        *kept = Some("busy");
+    }
+    std::thread::spawn(move || {
+        // Builds before 0.47 have no `tdr`: they say so on its status.
+        let old = matches!(run_runner(&exe, &["tdr"], &[]), Err(error) if error.contains("unrecognized subcommand"));
+        let note = if old {
+            "old_build"
+        } else {
+            let script = "$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath $env:LINKO_RUNNER -ArgumentList 'tdr','--delay','10' -Verb RunAs -WindowStyle Hidden -Wait -PassThru; exit $p.ExitCode } catch { exit 1223 }";
+            let mut command = std::process::Command::new("powershell.exe");
+            command
+                .args([
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-Command",
+                    script,
+                ])
+                .env("LINKO_RUNNER", &exe);
+            hide_window(&mut command);
+            match command.status() {
+                Ok(status) if status.success() => "done",
+                Ok(status) if status.code() == Some(1223) => "cancelled",
+                _ => "failed",
+            }
+        };
+        *TDR.lock().unwrap() = Some(note);
+    });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -683,6 +683,8 @@ export type Action =
   | { type: "set_linko_menu"; var: string; value: string | null }
   | { type: "reset_linko_menu" }
   | { type: "linko_nv_status"; again: boolean }
+  | { type: "raise_linko_tdr" }
+  | { type: "linko_tdr_status" }
   | { type: "set_linko_nv_heap"; mb: number | null }
   | { type: "set_linko_mfg_unlocker"; path: string | null }
   | { type: "linko_mfg_status" }
@@ -715,6 +717,8 @@ export interface Crash {
   detail: string | null
   /** The NVIDIA driver's shader heap at its 512 MiB, as the build said at the start. */
   small_heap: boolean
+  /** Windows reset the GPU at its short timeout (TdrDelay), as the build said after the removal. */
+  short_tdr: boolean
 }
 
 export type CrashKind =

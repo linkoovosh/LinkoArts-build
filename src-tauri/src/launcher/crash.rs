@@ -17,6 +17,9 @@ pub(crate) struct Crash {
     pub detail: Option<String>,
     /// The NVIDIA driver's shader heap at its 512 MiB, as the build said at the start.
     pub small_heap: bool,
+    /// The GPU was reset by Windows' short timeout (`TdrDelay`, 2 s by default), as the build
+    /// said after the removal: a frame or a pipeline build slower than that.
+    pub short_tdr: bool,
 }
 
 /// Places in the game's image (`+0x…` in the runner's crash lines) the list of error codes names.
@@ -217,6 +220,7 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
         .filter(|line| line.contains("dstorage: request failed") && line.contains("0x800701b1"))
         .count();
     let small_heap = has(&["shader heap: 512 MiB", "Shader heap NVIDIA стоит на 512"]);
+    let short_tdr = has(&["with a short GPU timeout (TdrDelay)"]);
     let error_line = runner_error(lines);
     let (kind, detail) = if code_is(&["78"]) || has(&["unsupported GPU"]) {
         ("no_rt", None)
@@ -278,6 +282,7 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
         kind,
         detail,
         small_heap,
+        short_tdr,
     }
 }
 
@@ -398,6 +403,19 @@ mod tests {
         );
         assert_eq!(crash.kind, "device_lost");
         assert!(!crash.small_heap);
+        assert!(!crash.short_tdr);
+    }
+
+    #[test]
+    fn a_lost_device_says_when_windows_timeout_was_short() {
+        // A player's 0.48.1 report of 12 Dec (RTX 5070): reset in a cutscene after 1.5 s.
+        let crash = read_with(
+            "0x887a0005",
+            "ERROR larp_gpu::host: device removal: the submitting thread was between submissions\n\
+             ERROR larp_gpu::tdr: device removal with a short GPU timeout (TdrDelay): a frame slower than that is reset by Windows",
+        );
+        assert_eq!(crash.kind, "device_lost");
+        assert!(crash.short_tdr);
     }
 
     #[test]

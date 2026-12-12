@@ -380,6 +380,10 @@ pub(crate) enum Action {
     SetLinkoNvHeap {
         mb: Option<u32>,
     },
+    /// Raises Windows' GPU timeout to 10 s (Windows asks for administrator rights).
+    RaiseLinkoTdr,
+    /// Where raising Windows' GPU timeout stands.
+    LinkoTdrStatus,
     /// Gives a control of LinkoArts build another key (`key` None: its own again); a control
     /// that had the key takes the old one.
     SetLinkoKey {
@@ -1327,6 +1331,11 @@ impl App {
                 super::linko_menu::nv_change(mb)?;
                 Value::Null
             }
+            Action::RaiseLinkoTdr => {
+                super::linko_menu::tdr_raise()?;
+                Value::Null
+            }
+            Action::LinkoTdrStatus => super::linko_menu::tdr_status(),
             Action::SetLinkoKey { control, key } => {
                 let mut keys = self.saved.linko_keys.clone();
                 crate::controller_keys::set_linko_key(&mut keys, &control, key)?;

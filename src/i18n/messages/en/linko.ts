@@ -374,6 +374,15 @@ export default {
     detail: "What the log says",
     more: "If this does not help: Activity tab, Copy diagnostic summary, and send it with the log file. Never send the game's files or links to them.",
     smallHeap: "At the start the build said the NVIDIA driver's shader cache is at 512 MB. That is the likely cause: begin with step 1.",
+    shortTdr: "The build said Windows reset the GPU at its short timeout (2 seconds): a heavy frame, in a cutscene or while shaders were being built, took longer. Raise the timeout to 10 seconds. Windows asks for administrator rights; it works after a PC restart.",
+    tdr: {
+      raise: "Raise the GPU timeout to 10 s",
+      busy: "Waiting for the administrator prompt…",
+      done: "Done. Restart the PC and the timeout is 10 seconds.",
+      cancelled: "No administrator rights given; the timeout is unchanged.",
+      old_build: "This build version cannot change the timeout. Update the build to 0.47 or newer.",
+      failed: "The timeout could not be changed. Send the log from the Activity tab.",
+    },
     open: {
       graphics: "Open Mode",
       launch: "Open Launch options",

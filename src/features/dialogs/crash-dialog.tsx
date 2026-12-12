@@ -1,5 +1,5 @@
 import { AlertTriangle } from "lucide-react"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/ui/dialog"
@@ -39,6 +39,36 @@ async function raiseWindow() {
  * After LinkoArts build stopped with an error: what it was and what to do, read by the launcher from
  * the exit code and the end of the game's log (launcher/crash.rs). Shown at once, over everything.
  */
+/** Raising Windows' GPU timeout: the button, then where it stands (the runner asks for administrator rights). */
+function TdrRaise() {
+  const t = useT()
+  const [state, setState] = useState<string | null>(null)
+  useEffect(() => {
+    if (state !== "busy") return
+    const id = window.setInterval(async () => {
+      const now = (await run({ type: "linko_tdr_status" })) as { state: string | null } | undefined
+      if (now?.state && now.state !== "busy") setState(now.state)
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [state])
+  const raise = async () => {
+    setState("busy")
+    await run({ type: "raise_linko_tdr" })
+  }
+  const known = ["busy", "done", "cancelled", "old_build", "failed"]
+  return (
+    <div className="space-y-2 rounded-lg border border-line bg-fill-1 px-3 py-2">
+      <p className="text-secondary text-fg">{t("linko.crash.shortTdr")}</p>
+      {state && known.includes(state) ? (
+        <p className="text-caption text-fg-2">{t(`linko.crash.tdr.${state as "busy"}`)}</p>
+      ) : null}
+      {state !== "busy" && state !== "done" && (
+        <Button variant="primary" onClick={() => void raise()}>{t("linko.crash.tdr.raise")}</Button>
+      )}
+    </div>
+  )
+}
+
 export function CrashDialog() {
   const t = useT()
   const crash = useStore((s) => s.snap!.job.crash)
@@ -96,6 +126,7 @@ export function CrashDialog() {
         {crash.small_heap && crash.kind === "device_lost" && (
           <p className="rounded-lg border border-line bg-fill-1 px-3 py-2 text-secondary text-fg">{t("linko.crash.smallHeap")}</p>
         )}
+        {crash.short_tdr && crash.kind === "device_lost" && <TdrRaise />}
         <p className="whitespace-pre-line text-body text-fg-2" data-selectable>{t(`${k}.steps`)}</p>
         {crash.detail && (
           <div className="space-y-1">
