@@ -353,8 +353,10 @@ const DLSS_MV_LOW_RES: i32 = 1 << 1;
 const DLSS_MV_JITTERED: i32 = 1 << 2;
 const DLSS_DEPTH_INVERTED: i32 = 1 << 3;
 const DLSS_AUTO_EXPOSURE: i32 = 1 << 6;
-/// `NVSDK_NGX_DLSS_Hint_Render_Preset_M`: the preset requested by default.
-const PRESET_M: u32 = 13;
+/// `NVSDK_NGX_DLSS_Hint_Render_Preset_K`: the preset requested by default (the
+/// transformer model of DLSS 4: on an RTX 4060 about 3 % more frames than M at
+/// performance mode, as VODKA has it; `LARP_DLSS_PRESET=M` for M).
+const PRESET_DEFAULT: u32 = 11;
 
 /// `NVSDK_NGX_SUCCEED`.
 pub(crate) fn succeeded(result: u32) -> bool {
@@ -902,25 +904,25 @@ fn probe(allocate: GetParams, destroy: DestroyParams) -> Option<Layout> {
     None
 }
 
-/// The preset asked (`LARP_DLSS_PRESET`: a letter or the number), else M.
+/// The preset asked (`LARP_DLSS_PRESET`: a letter or the number), else K.
 /// Read once, at NGX's start: a value it does not know is said once.
 fn preset() -> u32 {
     let value = std::env::var("LARP_DLSS_PRESET").ok();
     parse_preset(value.as_deref()).unwrap_or_else(|v| {
         tracing::warn!(
-            "LARP_DLSS_PRESET=\"{v}\" is no preset NGX has (A to O, or 0 to 15): preset M is asked"
+            "LARP_DLSS_PRESET=\"{v}\" is no preset NGX has (A to O, or 0 to 15): preset K is asked"
         );
-        PRESET_M
+        PRESET_DEFAULT
     })
 }
 
 /// `LARP_DLSS_PRESET`'s value as NGX's preset number: `A`..`O` are 1..15,
 /// and a number is taken as it is if NGX has it (0, its default, to 15).
-/// Unset or blank is M; anything else is the trimmed value, refused.
+/// Unset or blank is K; anything else is the trimmed value, refused.
 fn parse_preset(value: Option<&str>) -> Result<u32, &str> {
     let v = value.unwrap_or("").trim();
     if v.is_empty() {
-        return Ok(PRESET_M);
+        return Ok(PRESET_DEFAULT);
     }
     match v.parse::<u32>() {
         Ok(n @ 0..=15) => Ok(n),
@@ -1874,16 +1876,16 @@ mod tests {
 
     #[test]
     fn the_dlss_preset_is_a_letter_or_a_number_ngx_knows_else_refused() {
-        // Unset or blank: M, nothing to say.
+        // Unset or blank: K, nothing to say.
         for value in [None, Some(""), Some("  "), Some("\t")] {
-            assert_eq!(parse_preset(value), Ok(13), "{value:?}");
+            assert_eq!(parse_preset(value), Ok(11), "{value:?}");
         }
         assert_eq!(parse_preset(Some("L")), Ok(12));
         assert_eq!(parse_preset(Some(" k ")), Ok(11));
         assert_eq!(parse_preset(Some("13")), Ok(13));
         assert_eq!(parse_preset(Some("0")), Ok(0));
         assert_eq!(parse_preset(Some("15")), Ok(15));
-        // Refused, with the trimmed value for the warning: the caller asks M.
+        // Refused, with the trimmed value for the warning: the caller asks K.
         assert_eq!(parse_preset(Some("Z")), Err("Z"));
         assert_eq!(parse_preset(Some(" z ")), Err("z"));
         assert_eq!(parse_preset(Some("KL")), Err("KL"));

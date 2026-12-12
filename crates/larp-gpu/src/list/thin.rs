@@ -74,11 +74,10 @@ pub(crate) fn on() -> bool {
     *ON.get_or_init(|| {
         let asked = std::env::var("LARP_DEFER_LISTS").ok().map(|v| v.trim().to_ascii_lowercase());
         let auto = asked.as_deref() == Some("auto");
-        // Default ON in VODKA (benchmarked +6.8% city FPS, 100% GPU util); opt out via `LARP_DEFER_LISTS=0`/`off`.
-        let enabled = match asked.as_deref() {
-            Some("0" | "off" | "false" | "no") => false,
-            _ => true,
-        };
+        // On in VODKA by default; off in LinkoArts unless asked (`1`, `on`, `auto`): on an
+        // RTX 4060 it gave no frames over a CI build of 0.46, and with MVFG 2x the title's
+        // frames fell from 34 to 18 (12 Dec 2026).
+        let enabled = matches!(asked.as_deref(), Some("1" | "on" | "true" | "yes" | "auto"));
         if !enabled {
             return false;
         }

@@ -2280,6 +2280,9 @@ mod gpu {
     /// choice there.
     #[test]
     fn a5_f32_to_f16_rtne_and_rtz_keep_the_console_bits_on_gpu() {
+        // The exact form (`LARP_F16_NATIVE=1`): the default, the host's own conversion, rounds and
+        // overflows as the host likes (65504 for an infinity, its own NaN), on purpose.
+        let before = crate::emit::lower::set_test_f16_form(Some(crate::emit::lower::F16Form::Short));
         // Cases covering zeros, subnormals, normals, ties, 65504, 65519,
         // 65520, 65536, 1e10, +/-Inf, qNaN.
         let edge_f32: &[u32] = &[
@@ -2331,6 +2334,7 @@ mod gpu {
                 mismatches.push(format!("{backend} RTZ pk f16({x:#010x}): got {got:#010x}, want {want:#010x}"));
             }
         });
+        crate::emit::lower::set_test_f16_form(before);
         assert!(mismatches.is_empty(), "f16 mismatches:\n{}", mismatches.join("\n"));
     }
 

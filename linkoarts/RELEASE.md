@@ -1,5 +1,15 @@
 **English** · [Русский ниже](#русский)
 
+> **0.47: about 10 % more frames, from VODKA and a newer larp.** Measured on an RTX 4060 + Ryzen 5 7500F, one save, no
+> frame generation, the same scenes: 0.46 35.3 fps, 0.47 about 38.9. From VODKA (github.com/skuza-oss/vodka, GPL-3.0):
+> 16-bit float results in shaders made by one card operation instead of 43 (`LARP_F16_NATIVE=1` for the exact short
+> form, `=0` for the old one), fast math on float arithmetic outside position, depth and NaN tests (`LARP_FAST_MATH=0`
+> turns it off), DLSS preset K by default
+> (`LARP_DLSS_PRESET=M` for M); its deferred command lists are in, off (`LARP_DEFER_LISTS=1`: no frames gained here,
+> and with MVFG 2x they halved the title's frames). The base is larp main c2f2cc121 (evening of 11 Dec, 99 changes). The shader cache is
+> made anew: the first start waits about 25 minutes. Any of these lines goes into the launcher's launch options.
+> Checked on NVIDIA only (also with DLSS frame generation and MVFG 2x). Everything else is 0.46, below.
+
 > **0.46: settings the game applies by a frame reset change at the next start.** Sun shadows, sync interval,
 > reflections and the like, changed in F10 during play, stopped the game twice in players' logs of 11 Dec (20 s with
 > no frame and the game's watchdog; an access violation within a second). They now take effect at the next start;
@@ -287,6 +297,15 @@
 ---
 
 ## Русский
+
+> **0.47: примерно на 10 % больше кадров — из VODKA и свежего larp.** Замер на RTX 4060 + Ryzen 5 7500F, одно сохранение,
+> без генерации кадров, одинаковые сцены: 0.46 — 35,3 кадра/с, 0.47 — около 38,9. Из VODKA (github.com/skuza-oss/vodka,
+> GPL-3.0): 16-битные числа в шейдерах — одной операцией видеокарты вместо 43 (`LARP_F16_NATIVE=1` — точная короткая
+> форма, `=0` — прежняя), быстрая математика вне позиции, глубины и проверок NaN (`LARP_FAST_MATH=0` выключает),
+> DLSS пресет K по умолчанию (`LARP_DLSS_PRESET=M` — прежний M); отложенные списки команд есть, но выключены
+> (`LARP_DEFER_LISTS=1`: здесь кадров не прибавили, а с MVFG 2x вдвое роняли кадры игры). Основа — larp main c2f2cc121 (вечер 11.12, 99 правок). Кэш шейдеров собирается заново: первый запуск
+> ждёт около 25 минут. Любую из этих строк можно вписать в параметры запуска лаунчера. Проверено только на NVIDIA
+> (в том числе с генерацией кадров DLSS и MVFG 2x). Всё остальное — как в 0.46, ниже.
 
 > **0.46: настройки, которые игра применяет «сбросом кадра», меняются со следующего запуска.** Тени от солнца,
 > синхронизация, отражения и подобное, изменённые в F10 прямо в игре, дважды останавливали её по журналам игроков

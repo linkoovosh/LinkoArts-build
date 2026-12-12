@@ -4646,21 +4646,38 @@ fn lane_constant_masks(st: &Structured) -> bool {
 pub(crate) enum F16Form {
     /// `0` / `off`: the first emulation (43 operations).
     Emulated,
-    /// Unset, `1` / `on`: the same bits by a shorter sequence ([`Lower::f16_short`]).
+    /// `1` / `on` / `exact`: the same bits by a shorter sequence ([`Lower::f16_short`]).
     Short,
-    /// `host`: the host's own conversion, one operation (not the console's bits).
+    /// Unset, `host`: the host's own conversion, one operation, as VODKA has it by
+    /// default (rounds toward zero on NVIDIA; the same picture in our captures, and
+    /// about 3 % more frames on an RTX 4060 than [`Self::Short`]).
     Host,
 }
 
 pub(crate) fn f16_form_of(value: Option<&str>) -> F16Form {
     match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
         Some("0" | "off" | "false" | "no") => F16Form::Emulated,
-        Some("host" | "fast") => F16Form::Host,
-        _ => F16Form::Short,
+        Some("1" | "on" | "true" | "yes" | "exact") => F16Form::Short,
+        _ => F16Form::Host,
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// For tests on this thread: [`f16_form`] as given, whatever the switch says.
+    static TEST_F16_FORM: std::cell::Cell<Option<F16Form>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn set_test_f16_form(form: Option<F16Form>) -> Option<F16Form> {
+    TEST_F16_FORM.replace(form)
+}
+
 pub(crate) fn f16_form() -> F16Form {
+    #[cfg(test)]
+    if let Some(form) = TEST_F16_FORM.get() {
+        return form;
+    }
     static FORM: std::sync::OnceLock<F16Form> = std::sync::OnceLock::new();
     *FORM.get_or_init(|| f16_form_of(std::env::var("LARP_F16_NATIVE").ok().as_deref()))
 }
