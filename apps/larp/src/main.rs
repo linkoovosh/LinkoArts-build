@@ -378,7 +378,13 @@ fn main() -> Result<()> {
             // this exact executable. A marker from another build, or a
             // truncated/corrupt one, is cleared and does not.
             let cache_dir = larp_core::Config::load()?.cache_dir;
-            let marker = execute
+            // LinkoArts: the automatic Safe Mode after an unclean run is opt-in
+            // (`LARP_SAFE_AUTO=1`). The launcher's Stop ends the game the same way
+            // a crash does, and Safe Mode then took the mods, the online play and
+            // frame generation away and built the whole shader cache again in a
+            // folder of its own (build 0.48, 12 Dec 2026). `--safe` and
+            // `LARP_SAFE_MODE=1` still ask for it.
+            let marker = (execute && larp_core::switch::on("LARP_SAFE_AUTO"))
                 .then(|| safe_mode::CrashMarker::new(&cache_dir, &exe))
                 .flatten();
             let previous_crash = marker

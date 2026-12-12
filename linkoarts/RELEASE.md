@@ -1,5 +1,10 @@
 **English** · [Русский ниже](#русский)
 
+> **0.48.1: larp's automatic safe mode is off.** In 0.48, after a crash or the launcher's Stop, the next start ran in larp's
+> safe mode: no mods or online play, no frame generation, windowed, and a pipeline cache of its own (the shaders built
+> again). It now runs only when asked (`--safe`, `LARP_SAFE_MODE=1`; `LARP_SAFE_AUTO=1` brings the automatic one back).
+> The shader cache is the same as 0.48's. Everything else is 0.48, below.
+
 > **0.48: the base is larp main 8a86de912 of 12 Dec 2026 (419 changes), with fixes from players' logs of 0.47.** larp:
 > the frame generation pacer no longer ends a wait early (an RTX 5060 Ti's driver crashed there three times on 0.47),
 > a safe mode after crashes at the start, about 7 % faster shader translation, ray tracing, texture memory and
@@ -306,6 +311,11 @@
 ---
 
 ## Русский
+
+> **0.48.1: автоматический «безопасный режим» larp выключен.** В 0.48 после вылета или кнопки «Стоп» в лаунчере
+> следующий запуск шёл в безопасном режиме: без модов и онлайна, без генерации кадров, в окне и со своим кэшем шейдеров
+> (сборка заново). Теперь он включается только по просьбе (`--safe`, `LARP_SAFE_MODE=1`; `LARP_SAFE_AUTO=1` возвращает
+> автоматический). Кэш шейдеров тот же, что у 0.48. Всё остальное — как в 0.48, ниже.
 
 > **0.48: основа — larp main 8a86de912 от 12.12.2026 (419 правок) и исправления по журналам игроков 0.47.** larp: вывод
 > кадров генерации больше не завершает ожидание раньше времени (на одной RTX 5060 Ti драйвер падал там трижды на 0.47),
