@@ -247,10 +247,20 @@ fn loop_report_enabled(value: Option<&std::ffi::OsStr>) -> bool {
     value.is_some_and(|v| v.to_str().is_none_or(|s| s.trim() != "0"))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// For tests on this thread: [`fast_math`] as given, whatever the switch says.
+    pub(crate) static TEST_FAST_MATH: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+}
+
 /// `LARP_FAST_MATH`: LLVM's `fast` flags on f32 arithmetic outside the exact
 /// cones ([`bitcode::Module::strict_fp_insts`]); on unless `0` / `off`. A
 /// translator switch (`crate::SWITCHES`).
 pub fn fast_math() -> bool {
+    #[cfg(test)]
+    if let Some(on) = TEST_FAST_MATH.get() {
+        return on;
+    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| {
         !matches!(

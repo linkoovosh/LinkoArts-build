@@ -294,6 +294,14 @@ fn fixtures() -> Vec<(&'static str, u32, NativeProgram, Vec<u8>)> {
 
 #[test]
 fn wave32_and_wave64_dxil_parity() {
+    // The hashes are upstream larp's: its exact f16 narrowing and no fast-math flags. LinkoArts
+    // defaults to the host's one-op f16 and fast math (both read once, before any translation
+    // in this test binary, which runs only this test unignored).
+    // SAFETY: set before any other thread of this test binary reads the environment.
+    unsafe {
+        std::env::set_var("LARP_F16_NATIVE", "1");
+        std::env::set_var("LARP_FAST_MATH", "0");
+    }
     const EXPECTED: &[(&str, usize, &str)] = &[
         ("cs_w32_loop", 2448, "1079d43d3af897b349176d0246edad4408e5841ea4878320296aeb87580c8278"),
         ("cs_w32_skip_join", 2692, "3153dc37ecbe9654c653e5d25a47db3f0ade69a043192881ffa637e7663df36b"),

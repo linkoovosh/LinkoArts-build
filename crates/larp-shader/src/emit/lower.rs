@@ -4752,6 +4752,26 @@ pub(crate) fn set_test_f16_form(form: Option<F16Form>) -> Option<F16Form> {
     TEST_F16_FORM.replace(form)
 }
 
+/// For tests that compare the console's bits: the exact short f16 form and no fast-math
+/// flags on this thread while the guard lives (both trade exact bits for speed by default).
+#[cfg(test)]
+pub(crate) struct ExactF16(Option<F16Form>, Option<bool>);
+
+#[cfg(test)]
+impl ExactF16 {
+    pub(crate) fn pin() -> Self {
+        Self(set_test_f16_form(Some(F16Form::Short)), super::TEST_FAST_MATH.replace(Some(false)))
+    }
+}
+
+#[cfg(test)]
+impl Drop for ExactF16 {
+    fn drop(&mut self) {
+        set_test_f16_form(self.0);
+        super::TEST_FAST_MATH.set(self.1);
+    }
+}
+
 pub(crate) fn f16_form() -> F16Form {
     #[cfg(test)]
     if let Some(form) = TEST_F16_FORM.get() {

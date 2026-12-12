@@ -405,6 +405,8 @@ fn console_sum(c: [u32; 4]) -> u16 {
 #[cfg(windows)]
 #[test]
 fn a_16_bit_wave_sum_where_not_every_lane_runs_is_the_console_tree_on_a_64_lane_gpu() {
+    // The exact form (`LARP_F16_NATIVE=1`): the default host conversion rounds as the host likes.
+    let _exact = crate::emit::lower::ExactF16::pin();
     use windows::Win32::Graphics::Direct3D12::{
         D3D12_FEATURE_D3D12_OPTIONS1, D3D12_FEATURE_DATA_D3D12_OPTIONS1,
     };

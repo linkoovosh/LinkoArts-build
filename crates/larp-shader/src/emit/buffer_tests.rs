@@ -2476,6 +2476,8 @@ pub(super) mod gpu {
     /// edges, infinity and NaN payloads.
     #[test]
     fn f16_narrowing_to_nearest_even_matches_its_model_on_the_gpu() {
+        // The exact form (`LARP_F16_NATIVE=1`): the default host conversion rounds as the host likes.
+        let _exact = crate::emit::lower::ExactF16::pin();
         let mut inputs = vec![
             0x0000_0000, 0x0000_0001, 0x007F_FFFF, 0x0080_0000, 0x3300_0000, 0x3300_0001,
             0x3380_0000, 0x387F_E000, 0x387F_F000, 0x3880_0000, 0x3F80_0000, 0x477F_E000,

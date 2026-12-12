@@ -835,8 +835,8 @@ mod block_tests {
             larp_d3d12ma_create(device.as_raw(), adapter.as_raw(), BLOCK, &mut raw).ok().expect("the allocator");
             let allocator = Allocator(raw);
             let heaps = || {
-                let (mut count, mut bytes) = (0u64, 0u64);
-                larp_d3d12ma_blocks(raw, &mut count, &mut bytes);
+                let (mut count, mut bytes, mut spare) = (0u64, 0u64, 0u64);
+                larp_d3d12ma_blocks(raw, &mut count, &mut bytes, &mut spare);
                 count
             };
             let taken = || {
