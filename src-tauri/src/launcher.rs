@@ -5068,6 +5068,12 @@ fn play(
     if ours && (result.is_ok() || stopped) {
         linko::set_dred_next(false);
     }
+    // A start that reached the world: this build's shaders are built here, and the next starts
+    // keep the game's start watchdog (linko.rs).
+    if ours {
+        let j = job.lock().unwrap();
+        linko::note_warm(this_run(&j));
+    }
     // LinkoArts build that ended without a crash (closed, or stopped by the player, as after a
     // start that never showed its window): its log for the developer, only with the player's
     // yes (MurCHAT), for the recommended settings of each card and for what went wrong.
@@ -5081,6 +5087,9 @@ fn play(
         let mut j = job.lock().unwrap();
         let tail = crash::tail(this_run(&j), 400);
         let crash = crash::read(error, &tail);
+        // The report also takes the game's own crash log (its state at the crash), if it wrote one.
+        let mut tail = tail;
+        tail.extend(linko::game_crash_log());
         linko::set_dred_next(crash.kind == "device_lost");
         j.log.push(format!(
             "The game stopped: {} (exit code {}); the window says what to do.",

@@ -1084,6 +1084,16 @@ pub(crate) fn environment(
     // After a start that lost the GPU (0x887a0005), the next one records device-removed data:
     // a new loss then names the command each list stopped at and the faulting address, in the
     // log and in the crash report (a small CPU cost, for this start only).
+    // Until a start of this build has reached the world, its shaders are still being built
+    // (25 minutes to more than an hour): the title's 30-second watchdog then takes a long
+    // pipeline build for a hang and ends the run (`watchdog_start`, players of 12 Dec on 0.47).
+    if !manifest.build.is_empty() && !warm_for(&manifest.build) {
+        command.env("VICTORY_TITLE_WATCHDOG", "0");
+        notes.push(format!(
+            "Build {} has not reached the world on this PC yet: its shaders are still being built, so the game's own 30-second watchdog is off for this start (LARP_TITLE_WATCHDOG=0).",
+            manifest.build
+        ));
+    }
     if dred_next() {
         command.env("VICTORY_D3D12_DRED", "1");
         notes.push(
@@ -1096,6 +1106,116 @@ pub(crate) fn environment(
         command.env(name, value);
     }
     Ok(notes)
+}
+
+/// The file naming the last build that reached the world on this PC ([`note_warm`]).
+fn warm_file() -> PathBuf {
+    project_state(REPO).join("warm-build.txt")
+}
+
+/// Whether a start of `build` has reached the world here, its shaders built.
+fn warm_for(build: &str) -> bool {
+    std::fs::read_to_string(warm_file()).is_ok_and(|s| s.trim() == build)
+}
+
+/// Whether a run's lines show the world with no pipeline still being made: a renderer
+/// line of a thousand draws or more and `(0 being made)`.
+pub(crate) fn reached_world(lines: &[String]) -> bool {
+    lines.iter().any(|line| {
+        line.contains("larp_gpu::host")
+            && line.contains("(0 being made)")
+            && line
+                .split_once(" draws/frame")
+                .and_then(|(before, _)| {
+                    before
+                        .rsplit(|c: char| !c.is_ascii_digit())
+                        .next()?
+                        .parse::<u64>()
+                        .ok()
+                })
+                .is_some_and(|draws| draws >= 1000)
+    })
+}
+
+/// After a start of the build: when it reached the world, its build is kept as warm, and the
+/// next starts keep the game's own watchdog.
+pub(crate) fn note_warm(lines: &[String]) {
+    if !reached_world(lines) {
+        return;
+    }
+    if let Ok(m) = manifest() {
+        if !m.build.is_empty() {
+            let _ = std::fs::create_dir_all(project_state(REPO));
+            let _ = std::fs::write(warm_file(), format!("{}\n", m.build));
+        }
+    }
+}
+
+/// The game's own crash log (`<game>-<date>-<pid>.crash.log`, written to its temp folder in
+/// the data folder by its crash handler) of a crash in the last ten minutes, as lines for the
+/// crash report: the game state, its memory pools and streaming at the crash, which the
+/// runner's log does not have. Identifiers of the console and the session are left out.
+pub(crate) fn game_crash_log() -> Vec<String> {
+    let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
+    let mut look = vec![(project_data(REPO), 0u32)];
+    while let Some((dir, depth)) = look.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                if depth < 4 && !path.ends_with("saves") && !path.ends_with("storage") {
+                    look.push((path, depth + 1));
+                }
+                continue;
+            }
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if !name.ends_with(".crash.log") {
+                continue;
+            }
+            let Ok(when) = meta.modified() else { continue };
+            if when
+                .elapsed()
+                .map_or(true, |age| age > std::time::Duration::from_secs(600))
+            {
+                continue;
+            }
+            if newest.as_ref().is_none_or(|(t, _)| when > *t) {
+                newest = Some((when, path));
+            }
+        }
+    }
+    let Some((_, path)) = newest else {
+        return Vec::new();
+    };
+    let Ok(text) = std::fs::read(&path) else {
+        return Vec::new();
+    };
+    let text = String::from_utf8_lossy(&text);
+    let mut lines = vec!["== The game's own crash log".to_owned()];
+    let mut size = 0;
+    for line in text.lines() {
+        let l = line.trim_end();
+        if l.is_empty()
+            || ["SharedId", "PlSesId", "Telemetry", "xbox.id", "ConsoleId"]
+                .iter()
+                .any(|k| l.contains(k))
+        {
+            continue;
+        }
+        size += l.len() + 1;
+        if size > 6 * 1024 {
+            lines.push("(cut at 6 KB)".into());
+            break;
+        }
+        lines.push(l.to_owned());
+    }
+    lines
 }
 
 /// The file that says the next start records device-removed data ([`set_dred_next`]).
@@ -1846,6 +1966,20 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_world_is_reached_once_a_big_frame_has_no_pipeline_waiting() {
+        let line = |draws: u32, made: u32| {
+            format!(
+                "2026-12-12T03:09:38Z \u{1b}[32m INFO\u{1b}[0m \u{1b}[2mlarp_gpu::host\u{1b}[0m: 30.2 fps, 33.1 ms/frame (0.3 ms preparing: copies 0.0 ms 0.0 MB), {draws} draws/frame; dropped per frame: 0 without a host pipeline ({made} being made), 0 indirect executions"
+            )
+        };
+        // The menu while shaders are built, then the menu with none left: not the world.
+        assert!(!super::reached_world(&[line(14, 92843), line(14, 0)]));
+        // The world while pipelines are still made: not yet.
+        assert!(!super::reached_world(&[line(5200, 310)]));
+        assert!(super::reached_world(&[line(14, 92843), line(5200, 0)]));
+    }
 
     #[test]
     fn the_players_lines_take_the_names_the_log_advises() {

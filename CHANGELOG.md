@@ -6,6 +6,15 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
+## Unreleased
+
+### Fixed
+- **A new build's first start no longer ends at the game's own watchdog.** Until a start of the build has reached the world on this PC, its shaders are still being built (25 minutes to more than an hour), and the game's 30-second watchdog took a long pipeline build for a hang (`watchdog_start`, a player's RTX 5080 of 12 Dec on 0.47). The launcher now turns that watchdog off (`LARP_TITLE_WATCHDOG=0`) until a start of the build has shown the world with no pipeline left to make.
+- **Damaged game files are named after fewer bad reads.** Three reads of the game's packed files rejected as damaged before a crash now name the game files (it was five): a player's two crashes of 12 Dec each had four and were shown as unknown.
+
+### Added
+- **A crash report carries the game's own crash log.** When the game's crash handler wrote its log (the game's state, memory pools and streaming at the crash), the report to the developer takes it, without the console and session identifiers. Crashes such as `0xcfffffff` and the start crash `+0x1dac734` leave nothing else to go on.
+
 ## 0.7.9
 
 ### Added

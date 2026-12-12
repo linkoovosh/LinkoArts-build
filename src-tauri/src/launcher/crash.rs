@@ -33,8 +33,12 @@ const STREAM_PLACES: &[&str] = &["2279daa"];
 /// known place.
 const STREAM_LOOK_LINES: usize = 60;
 
-/// Damaged reads of the game's packed files before a crash: more than a stray one.
+/// Reads that failed for a gone disk before a crash: more than a stray one.
 const DAMAGED_READS: usize = 5;
+
+/// Reads of the game's packed files rejected as damaged (zlib: invalid data) before a crash.
+/// A player's two crashes of 12 Dec each had exactly 4 such reads and were shown as unknown.
+const CORRUPT_READS: usize = 3;
 
 /// The last `keep` lines of a start's log, for reading a crash and for its report, with each
 /// run of lines that differ only in their time folded into one, marked with how many there were.
@@ -225,7 +229,7 @@ pub(crate) fn read(error: &str, lines: &[String]) -> Crash {
         ("game_files", error_line)
     } else if disk_gone >= DAMAGED_READS {
         ("disk_lost", None)
-    } else if at(FILE_PLACES) || damaged_reads >= DAMAGED_READS {
+    } else if at(FILE_PLACES) || damaged_reads >= CORRUPT_READS {
         ("game_files", place.as_ref().map(|p| format!("+0x{p}")))
     } else if code_is(&["0x887a0005", "0x887a0006", "0x887a0007"])
         || has(&["device removed", "host GPU failure", "DXGI_ERROR_DEVICE"])
@@ -406,6 +410,12 @@ mod tests {
         let crash = read_with("0x80000003", &log);
         assert_eq!(crash.kind, "game_files");
         assert_eq!(crash.detail.as_deref(), Some("+0x4da6315"));
+        // Four, as a player's two crashes of 12 Dec had, are enough too.
+        let log = format!(
+            "{}larp: unhandled exception 0xc0000005 at larp-image-b99f876b74d4a77f.dll+0x4f28e0f\n",
+            read_failed.repeat(4)
+        );
+        assert_eq!(read_with("0xc0000005", &log).kind, "game_files");
         // One stray failed read is not enough.
         let log = format!(
             "{read_failed}larp: unhandled exception 0x80000003 at larp-image-b99f876b74d4a77f.dll+0x4da6315\n"
