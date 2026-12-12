@@ -6,7 +6,7 @@ LinkoArts Launcher starts from VILauncher 1.2.2. VILauncher's own history is in
 [its changelog](https://github.com/dazacode/vilauncher/blob/main/CHANGELOG.md); what was changed
 from it is in [CHANGES.md](CHANGES.md).
 
-## Unreleased
+## 0.7.9
 
 ### Added
 - **Disk space shows the graphics drivers' shader caches and the page file.** Settings, Disk space: the size of NVIDIA's DXCache, AMD's DxCache and Direct3D's D3DSCache (each shader build of the game adds 2-8 GB to them; 43 GB on one PC) with a button that empties them, and the size of the page file on the system drive, which Windows grows by tens of GB while shaders are built. Players of 12 Dec lost 100 GB and found nothing in the launcher's own folders.
