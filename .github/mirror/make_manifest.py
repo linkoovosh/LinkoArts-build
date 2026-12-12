@@ -51,6 +51,9 @@ def sha256_of(url):
 
 def newest(repo, tag_prefix, prefix, suffix):
     releases = json.loads(get(f"https://api.github.com/repos/{repo}/releases?per_page=30"))
+    # GitHub lists releases by tag name, not by date: launcher-v0.7.9 came before launcher-v0.7.10
+    # (12 Dec 2026) and the mirror kept the older launcher. The newest published comes first.
+    releases.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
     for r in releases:
         if r.get("draft") or not r["tag_name"].startswith(tag_prefix):
             continue
