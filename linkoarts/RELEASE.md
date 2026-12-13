@@ -1,5 +1,33 @@
 **English** · [Русский ниже](#русский)
 
+> **0.48.9: no more `+0x2279daa` stop while a place streams in.** That crash is the game's own deadlock check: while it
+> holds itself to stream in the place around you it decides the streaming is stuck and stops (an `int3` followed only by a
+> return). 0.48.8 let the pool grow then, but a 6 GB card still stopped there with the pool growing. Now that one check is
+> stepped over and the game goes on waiting for the place to load; the log says how often. `LARP_STREAM_BREAK=1` keeps
+> the old stop.
+
+> **0.48.8: the `+0x2279daa` crash on 6-8 GB cards.** While the game holds itself to stream in the place around you,
+> the pool of streamed memory was held to what the card had free; with the card full nothing could come in and the
+> game broke off (`0x80000003 +0x2279daa`): all 14 such crashes in players' logs on 0.48.x were that. Now in that pause
+> the pool may always grow to the lowered budget and 256 MB past its use, into the PC's memory when the card is full:
+> a moment slower while the place loads, and no crash. `LARP_PAUSE_SPILL=0` brings back the old rule.
+
+> **0.48.7: no more 30 frames a second by default.** The game's own frame-rate cap is 30. In players' logs, 30 of 64
+> sessions where the cap was left unset (37 players) sat at exactly 30 frames a second, cards that make far more among
+> them; none of 107 sessions with the cap at 60 did. An unset cap is now 60 (F10 shows "default (60)"); a cap chosen
+> in F10 or `LARP_FRAME_RATE` still wins. Measured on an RTX 4060 with the cap unset: 30.0 → 34.0 frames a second.
+
+> **0.48.6: three of larp's fixes against GPU resets.** GPU memory is let go only after the locks that guard it (#6276),
+> the present's wait drains only the queue that presents, not ones whose work is not published yet (#6286), and copies
+> of a texture rectangle wait for the piece of memory they come from to stay (#6285). Device losses (`0x887A0005`/`6`)
+> were the most frequent crash on 0.48.3, mostly while shaders are built at the start. Measured on an RTX 4060: the
+> same frame rate as 0.48.4.
+
+> **0.48.5: a crash in one part of the map.** With the Series S profile the game keeps a small pool of 48-byte graphics
+> records; in a dense part of the map it can run out, and the game then wrote the new record at address 0 and closed
+> (`0xc0000005 +0x4f3fc13`, larp#6419: one player's RTX 4080 ten times, 2-17 minutes in, always the same streets). Now
+> such a record waits for one to be freed and the game goes on (the log says how often).
+
 > **0.48.4: frame generation follows the game.** 0.48.3 held frame generation to what a display shows with the game at
 > 30 real frames a second, but most players' games make 15-25: on 59-75 Hz displays it went from 3x to 2x for nothing (the
 > game made the same 16-21 frames either way, and a third fewer pictures were shown), which read as the update losing fps.
@@ -336,6 +364,34 @@
 ---
 
 ## Русский
+
+> **0.48.9: больше нет остановки `+0x2279daa` во время подгрузки места.** Этот вылет — собственная проверка игры:
+> пока она подгружает место вокруг игрока, она решает, что подгрузка зависла, и останавливается. 0.48.8 разрешила пулу
+> расти, но карта на 6 ГБ всё равно останавливалась. Теперь эта одна проверка пропускается, и игра продолжает ждать,
+> пока место загрузится; в журнале видно, сколько раз. `LARP_STREAM_BREAK=1` возвращает прежнюю остановку.
+
+> **0.48.8: вылет `+0x2279daa` на картах 6-8 ГБ.** Пока игра останавливается, чтобы подгрузить место вокруг игрока,
+> пул подгрузки держался в пределах свободной памяти видеокарты; когда она была занята целиком, ничего не могло
+> подгрузиться, и игра падала (`0x80000003 +0x2279daa`) — так было во всех 14 таких вылетах в журналах игроков на 0.48.x.
+> Теперь в этой паузе пул всегда может вырасти до сниженного бюджета и на 256 МБ сверх занятого, при полной видеокарте —
+> в память ПК: место грузится чуть медленнее, но без вылета. `LARP_PAUSE_SPILL=0` возвращает старое правило.
+
+> **0.48.7: больше никаких 30 кадров по умолчанию.** У самой игры ограничение 30 кадров. По журналам игроков в 30 из
+> 64 сессий, где ограничение не было выбрано (37 игроков), игра стояла ровно на 30 кадрах, в том числе на видеокартах,
+> которые могут намного больше; при ограничении 60 — ни в одной из 107. Теперь невыбранное ограничение равно 60 (F10
+> показывает «default (60)»); выбранное в F10 или `LARP_FRAME_RATE` по-прежнему главнее. Замер на RTX 4060 без
+> выбранного ограничения: 30,0 → 34,0 кадра.
+
+> **0.48.6: три исправления larp против сброса видеокарты.** Память видеокарты освобождается только после снятия
+> охраняющих её блокировок (#6276), ожидание при выводе кадра касается только своей очереди, а не тех, чья работа ещё не
+> готова (#6286), копии участков текстур ждут, пока их память не отпущена (#6285). Сброс видеокарты (`0x887A0005`/`6`)
+> был самым частым вылетом 0.48.3, чаще всего во время сборки шейдеров на старте. Замер на RTX 4060: кадров столько же,
+> сколько в 0.48.4.
+
+> **0.48.5: вылет в одной части карты.** В профиле Series S у игры маленький пул графических записей; в плотной части
+> карты он может кончиться, и игра писала новую запись по адресу 0 и закрывалась (`0xc0000005 +0x4f3fc13`, larp#6419:
+> у одного игрока с RTX 4080 десять раз, через 2-17 минут, всегда на одних и тех же улицах). Теперь такая запись ждёт,
+> пока освободится место, и игра продолжается (в журнале видно, сколько раз).
 
 > **0.48.4: генерация кадров подстраивается под игру.** В 0.48.3 генерация ограничивалась так, будто игра даёт 30
 > настоящих кадров, а у большинства 15-25: на мониторах 59-75 Гц она без пользы снижалась с 3x до 2x (настоящих кадров
