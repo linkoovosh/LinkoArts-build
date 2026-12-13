@@ -14,6 +14,8 @@ pub mod linko;
 pub mod logging;
 pub mod out;
 pub mod pad;
+#[cfg(test)]
+mod placeholders;
 pub mod policy;
 pub mod runinfo;
 pub mod switch;

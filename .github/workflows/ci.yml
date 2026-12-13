@@ -165,6 +165,7 @@ jobs:
   wine-tests:
     name: Wine Tests (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
@@ -440,4 +441,3 @@ jobs:
             echo "Failed under Wine: ${bad[*]}"
             exit 1
           fi
-
