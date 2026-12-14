@@ -1,0 +1,68 @@
+name: Sign an RP pack
+
+# Signs an RP pack of LinkoArts Online without its content: only the text
+# "linkoarts-pack\n<id>\n<version>\n<sha256>\n<size>\n" that LinkoArts Launcher checks
+# (rp_pack.rs signed_text) and the MurCHAT mirror serves the pack by. The ZIP itself never comes
+# here: it is made and kept on the owner's PC and put in the MurCHAT mirror's folder by hand.
+# The signature (base64, ed25519 with MIRROR_SIGNING_KEY) is in the run's summary and log: the
+# game server's pack.json takes it as "sig".
+
+on:
+  workflow_dispatch:
+    inputs:
+      id:
+        description: "The pack's id (a-z, 0-9 and -)"
+        default: linkoarts-rp
+        required: true
+      version:
+        description: "The pack's version (a number from 1)"
+        required: true
+      sha256:
+        description: "The ZIP's SHA-256 (64 hex digits)"
+        required: true
+      size:
+        description: "The ZIP's size in bytes"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # The public half of MIRROR_SIGNING_KEY, as LinkoArts Launcher carries it (mirror.rs PUBLIC_KEY).
+  MIRROR_PUBLIC_KEY: Ey4XA/GoaVrfe//hjEB/xT63UwJ8qh2hKiu9B2JDbR4=
+
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sign
+        env:
+          KEY: ${{ secrets.MIRROR_SIGNING_KEY }}
+          ID: ${{ github.event.inputs.id }}
+          VERSION: ${{ github.event.inputs.version }}
+          SHA: ${{ github.event.inputs.sha256 }}
+          SIZE: ${{ github.event.inputs.size }}
+        run: |
+          set -euo pipefail
+          [[ "$ID" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "the id is not a-z, 0-9 and -"; exit 1; }
+          [[ "$VERSION" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "the version is not a number from 1"; exit 1; }
+          SHA=$(printf '%s' "$SHA" | tr 'A-F' 'a-f')
+          [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || { echo "the sha256 is not 64 hex digits"; exit 1; }
+          [[ "$SIZE" =~ ^[1-9][0-9]{0,8}$ ]] && [ "$SIZE" -le 104857600 ] || { echo "the size is not 1 byte to 100 MB"; exit 1; }
+          umask 077
+          printf '%s\n' "$KEY" > key.pem
+          test "$(openssl pkey -in key.pem -pubout -outform DER | tail -c 32 | base64 -w0)" = "$MIRROR_PUBLIC_KEY"
+          printf 'linkoarts-pack\n%s\n%s\n%s\n%s\n' "$ID" "$VERSION" "$SHA" "$SIZE" > signed
+          openssl pkeyutl -sign -inkey key.pem -rawin -in signed > pack.sig
+          openssl pkey -in key.pem -pubout -out pub.pem
+          rm -f key.pem
+          openssl pkeyutl -verify -pubin -inkey pub.pem -rawin -in signed -sigfile pack.sig
+          sig=$(base64 -w0 < pack.sig)
+          echo "sig: $sig"
+          {
+            echo "### RP pack $ID v$VERSION"
+            echo
+            echo '```json'
+            printf '{"id": "%s", "version": %s, "sha256": "%s", "size": %s, "sig": "%s"}\n' "$ID" "$VERSION" "$SHA" "$SIZE" "$sig"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
