@@ -8,6 +8,8 @@ name: Sign an RP pack
 # game server's pack.json takes it as "sig".
 
 on:
+  push:
+    branches: [sign-pack]
   workflow_dispatch:
     inputs:
       id:
@@ -38,10 +40,10 @@ jobs:
       - name: Sign
         env:
           KEY: ${{ secrets.MIRROR_SIGNING_KEY }}
-          ID: ${{ github.event.inputs.id }}
-          VERSION: ${{ github.event.inputs.version }}
-          SHA: ${{ github.event.inputs.sha256 }}
-          SIZE: ${{ github.event.inputs.size }}
+          ID: ${{ github.event.inputs.id || 'linkoarts-rp' }}
+          VERSION: ${{ github.event.inputs.version || '2' }}
+          SHA: ${{ github.event.inputs.sha256 || '621df04b4cecffb13a31b72a59540bed8f7c7a0901eeb914f220b5cc467d0b66' }}
+          SIZE: ${{ github.event.inputs.size || '9019' }}
         run: |
           set -euo pipefail
           [[ "$ID" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "the id is not a-z, 0-9 and -"; exit 1; }
