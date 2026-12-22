@@ -187,19 +187,19 @@ fn checked(json: &[u8], sig: &[u8], seen: Option<&str>) -> Result<(String, Vec<I
     let sig = std::str::from_utf8(sig).map_err(|_| "the mirror's signature is not text")?;
     let sig = base64(sig.trim()).ok_or("the mirror's signature is not base64")?;
     if !signed_by_one_of(json, &sig, &public_keys()) {
-        return Err("the MurCHAT mirror's list is not signed by LinkoArts".into());
+        return Err(msg_str!("the MurCHAT mirror's list is not signed by LinkoArts").into());
     }
     let value: Value =
         serde_json::from_slice(json).map_err(|error| format!("the mirror's list: {error}"))?;
     if value["version"].as_u64() != Some(1) {
-        return Err("the mirror's list is of another version".into());
+        return Err(msg_str!("the mirror's list is of another version").into());
     }
     let generated = value["generated"].as_str().unwrap_or_default().to_owned();
     if generated.len() != 20 || !generated.ends_with('Z') {
-        return Err("the mirror's list has no date".into());
+        return Err(msg_str!("the mirror's list has no date").into());
     }
     if seen.is_some_and(|seen| generated.as_str() < seen) {
-        return Err("the MurCHAT mirror's list is older than one already seen".into());
+        return Err(msg_str!("the MurCHAT mirror's list is older than one already seen").into());
     }
     let mut items = Vec::new();
     for v in value["items"]
@@ -234,7 +234,7 @@ fn checked(json: &[u8], sig: &[u8], seen: Option<&str>) -> Result<(String, Vec<I
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
         if !id_ok || !file_ok || !sha_ok || item.size == 0 || item.size > 1 << 30 {
-            return Err(format!("the mirror's list has a bad item: {}", item.id));
+            return Err(msg!("the mirror's list has a bad item: {id}", id = item.id));
         }
         items.push(item);
     }
@@ -261,11 +261,36 @@ fn remember_seen(generated: &str) {
     }
 }
 
+/// Whether downloads ask the mirror first and GitHub only when it cannot give the file at once:
+/// the online launcher (the owner, 22 Dec 2026: a new player gets everything from the mirror).
+/// The single-player launcher keeps GitHub first, the mirror when GitHub fails.
+pub(crate) fn first() -> bool {
+    !crate::brand::SP
+}
+
+/// How a download from the mirror takes a busy or slow mirror: `Wait` its turn (the fallback
+/// after GitHub failed), or give up `Quick`ly so GitHub is asked instead (mirror first): a busy
+/// mirror (503) at once, one slower than [`QUICK_SLOWEST`] after [`QUICK_JUDGED_AFTER`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Patience {
+    Wait,
+    Quick,
+}
+
+/// A mirror-first download slower than this (bytes a second, on average) goes to GitHub.
+const QUICK_SLOWEST: f64 = 300.0 * 1024.0;
+const QUICK_JUDGED_AFTER: Duration = Duration::from_secs(30);
+
 /// Fetches `item` from the mirror into memory: one download at a time, waiting a busy
 /// mirror's turn, going on from where a broken one stopped; its size and SHA-256 checked.
 pub(crate) fn fetch(item: &Item) -> Result<Vec<u8>, String> {
+    fetch_patient(item, Patience::Wait)
+}
+
+/// [`fetch`] with its [`Patience`].
+pub(crate) fn fetch_patient(item: &Item, patience: Patience) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::with_capacity(item.size as usize);
-    fetch_with(item, &|| false, &mut |chunk, _| {
+    fetch_with(item, patience, &|| false, &mut |chunk, _| {
         bytes.extend_from_slice(chunk);
         Ok(())
     })?;
@@ -276,21 +301,22 @@ pub(crate) fn fetch(item: &Item) -> Result<Vec<u8>, String> {
 pub(crate) fn fetch_to(
     item: &Item,
     to: &Path,
+    patience: Patience,
     stopped: &dyn Fn() -> bool,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), String> {
     use std::io::Write;
     let mut file = std::fs::File::create(to)
-        .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
+        .map_err(|error| crate::launcher::cleanup::cannot_write(to, &error))?;
     let size = item.size;
-    fetch_with(item, stopped, &mut |chunk, got| {
+    fetch_with(item, patience, stopped, &mut |chunk, got| {
         file.write_all(chunk)
-            .map_err(|error| format!("cannot write {}: {error}", to.display()))?;
+            .map_err(|error| crate::launcher::cleanup::cannot_write(to, &error))?;
         progress(got, size);
         Ok(())
     })?;
     file.sync_all()
-        .map_err(|error| format!("cannot write {}: {error}", to.display()))
+        .map_err(|error| crate::launcher::cleanup::cannot_write(to, &error))
 }
 
 /// What takes each piece of a download, and how much has come in all.
@@ -299,7 +325,12 @@ type Take<'a> = dyn FnMut(&[u8], u64) -> Result<(), String> + 'a;
 /// One download at a time across the launcher: the mirror counts one per address.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
-fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> Result<(), String> {
+fn fetch_with(
+    item: &Item,
+    patience: Patience,
+    stopped: &dyn Fn() -> bool,
+    take: &mut Take<'_>,
+) -> Result<(), String> {
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let started = Instant::now();
     let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
@@ -321,6 +352,10 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
         }
         let response = match request.call() {
             Ok(response) => response,
+            // Busy, mirror first: GitHub at once instead of a wait.
+            Err(ureq::Error::Status(503, _)) if patience == Patience::Quick => {
+                return Err(msg_str!("the MurCHAT mirror is busy").into());
+            }
             Err(ureq::Error::Status(503, response)) => {
                 // Two are downloading: wait the turn the mirror says.
                 let wait = response
@@ -329,7 +364,7 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
                     .unwrap_or(15)
                     .clamp(5, 60);
                 if started.elapsed() + Duration::from_secs(wait) > MOST_WAIT {
-                    return Err("the MurCHAT mirror stayed busy".into());
+                    return Err(msg_str!("the MurCHAT mirror stayed busy").into());
                 }
                 for _ in 0..wait {
                     if stopped() {
@@ -339,11 +374,11 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
                 }
                 continue;
             }
-            Err(error) => return Err(format!("the MurCHAT mirror could not be reached: {error}")),
+            Err(error) => return Err(msg!("the MurCHAT mirror could not be reached: {error}")),
         };
         if got > 0 && response.status() != 206 {
             // It did not go on from where it stopped (the file changed): the next try starts over.
-            return Err("the MurCHAT mirror did not resume the download".into());
+            return Err(msg_str!("the MurCHAT mirror did not resume the download").into());
         }
         if etag.is_none() {
             etag = response.header("ETag").map(str::to_owned);
@@ -359,11 +394,24 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
                     if stopped() {
                         return Err("stopped".into());
                     }
+                    let elapsed = started.elapsed();
+                    if patience == Patience::Quick
+                        && elapsed >= QUICK_JUDGED_AFTER
+                        && (got as f64) < QUICK_SLOWEST * elapsed.as_secs_f64()
+                    {
+                        return Err(msg!(
+                            "the MurCHAT mirror is too slow here ({speed} KB/s)",
+                            speed = format!("{:.0}", got as f64 / 1024.0 / elapsed.as_secs_f64())
+                        ));
+                    }
                 }
                 Err(_) => {
                     breaks += 1;
                     if breaks > 5 {
-                        return Err("the download from the MurCHAT mirror kept breaking off".into());
+                        return Err(msg_str!(
+                            "the download from the MurCHAT mirror kept breaking off"
+                        )
+                        .into());
                     }
                     break;
                 }
@@ -374,7 +422,9 @@ fn fetch_with(item: &Item, stopped: &dyn Fn() -> bool, take: &mut Take<'_>) -> R
     if got != item.size || sha != item.sha256 {
         // The mirror may have just moved to a newer list: read it again next time.
         LIST.lock().unwrap().take();
-        return Err("the file from the MurCHAT mirror did not match the signed list".into());
+        return Err(
+            msg_str!("the file from the MurCHAT mirror did not match the signed list").into(),
+        );
     }
     Ok(())
 }

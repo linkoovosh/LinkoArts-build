@@ -33,7 +33,7 @@ function mockAccount(address: string): OnlineAccountView {
     murchat: { used: official, connected: true, problem: null },
   }
 }
-import type { Action, CleanupPart, KeyBinding, KeyEdit, Keymap, CleanupView, Graphics, LinkoMode, LogView, MacRunner, ModsView, ModView, OnlineAccountView, OnlinePageView, Project, ResponsibilityId, SaveBackup, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
+import type { Action, CleanupPart, KeyBinding, KeyEdit, Keymap, CleanupView, Graphics, LinkoMode, LogView, MacRunner, ModsView, ModView, MurchatView, OnlineAccountView, OnlinePageView, Project, ResponsibilityId, SaveBackup, Snapshot, StageKind, StorageView, UpdateNotes } from "@/lib/types"
 
 const REPO = "linkoovosh/LinkoArts-build"
 // A picture for the preview's MurCHAT people (a violet paw, as MurCHAT's).
@@ -106,6 +106,7 @@ const mockKeys: Keymap = {
     fixedKey("mod.kerosene.clean", "kerosene", 0x23, ["solo"], "any", true, true),
     fixedKey("mod.multi.hud", "kerosene-multi", 0x72, ["online", "rp"], "any", true, true),
     fixedKey("mod.multi.players", "kerosene-multi", 0x12, ["online", "rp"], "any", true, true),
+    fixedKey("mod.multi.aid", "kerosene-multi", 0x59, ["rp"], "any", true, true),
     fixedKey("build.f5", "build", 0x74, ALL_MODES, "any", false),
     fixedKey("build.f6", "build", 0x75, ALL_MODES, "any"),
     fixedKey("build.f7", "build", 0x76, ALL_MODES, "any"),
@@ -283,6 +284,9 @@ const state = {
   // MurCHAT (?murchat=1: connected, with friends).
   murchat: {
     state: params.has("murchat") ? "on" : "off",
+    signed_in: params.has("murchat"),
+    // The browser's sign-in (?nomurchat: no MurCHAT app here, so «Sign in» opens it).
+    web: { stage: "off", error: "", user_code: null, verify_url: null, me: null } as NonNullable<MurchatView["web"]>,
     wanted: params.has("murchat"),
     use_nick: true,
     error: "",
@@ -526,7 +530,7 @@ function snapshot(): Snapshot {
       trusted: state.trusted,
       language: state.language,
     },
-    files: { chosen: !!state.gameDir, ok: !!state.gameDir, empty: false, unplugged: false, missing: [], searching: false, find_error: null },
+    files: { chosen: !!state.gameDir, ok: !!state.gameDir, empty: false, unplugged: false, missing: [], searching: false, find_error: null, version: state.gameDir ? (params.get("gameVersion") ?? "1.0.2.1") : null, version_ok: !params.has("gameVersion") || params.get("gameVersion") === "1.0.2.1", tested: "1.0.2.1" },
     tools: { ready: true, missing: [] },
     active_builds: 0,
     job: {
@@ -736,6 +740,8 @@ async function act(a: Action): Promise<unknown> {
         },
       } satisfies OnlinePageView
     }
+    case "open_murchat":
+      return { opened: !params.has("nomurchat") }
     case "online_top_up":
       return { opened: params.has("nomurchat") ? "site" : "murchat" }
     case "portwatch_mods":
@@ -766,13 +772,36 @@ async function act(a: Action): Promise<unknown> {
       changed()
       return modsView()
     }
+    case "murchat_web": {
+      const m = state.murchat
+      const w = m.web!
+      if (a.what === "browser") {
+        Object.assign(w, { stage: "browser", error: "" })
+        // The player allows the launcher in the browser a moment later.
+        setTimeout(() => {
+          if (w.stage !== "browser") return
+          Object.assign(w, { stage: "on", me: { name: "Linko", tag: "0001", handle: "Linko" } })
+          m.signed_in = true
+          changed()
+        }, 3000)
+      }
+      if (a.what === "code") Object.assign(w, { stage: "code", error: "", user_code: "BCDF-2345", verify_url: "https://app.linkoarst-murchat.ru/#launcher-code" })
+      if (a.what === "cancel" && w.stage !== "on") Object.assign(w, { stage: "off", user_code: null })
+      if (a.what === "sign_out") {
+        Object.assign(w, { stage: "off", me: null })
+        m.signed_in = m.state === "on" && !!m.me
+      }
+      return modsView()
+    }
     case "murchat": {
       const m = state.murchat
-      if (a.what === "connect") {
+      if (a.what === "connect" && params.has("nomurchat")) {
+        Object.assign(m, { wanted: true, state: "waiting" })
+      } else if (a.what === "connect") {
         Object.assign(m, { wanted: true, state: "asking" })
         // The player allows the launcher in MurCHAT a moment later.
         setTimeout(() => {
-          Object.assign(m, { state: "on", me: { name: "Linko", tag: "0001", handle: "Linko", avatar: PAW } })
+          Object.assign(m, { state: "on", signed_in: true, me: { name: "Linko", tag: "0001", handle: "Linko", avatar: PAW } })
           changed()
         }, 1500)
       }

@@ -35,6 +35,7 @@ mod mgv;
 pub(crate) mod mod_log;
 pub(crate) mod mods;
 pub(crate) mod murchat;
+pub(crate) mod murchat_web;
 pub(crate) mod online;
 #[cfg(all(test, windows))]
 mod parallel_install_tests;
@@ -63,6 +64,24 @@ const REQUIRED: &[&str] = &[
     "shaders.rpf",
     "textures.rpf",
 ];
+
+/// The game's versions LinkoArts build was made and checked on (its `MicrosoftGame.Config`
+/// `Identity Version`; larp knows Series X 1.0.2.1 by its exe). Another one is said before Play:
+/// it stops at the start with "bytes at 0x… expected" (crash kind `game_version`).
+pub(crate) const GAME_VERSIONS: &[&str] = &["1.0.2.1"];
+
+/// The game's version as its `MicrosoftGame.Config` names it (`<Identity … Version="1.0.2.1"/>`).
+fn game_version(dir: &Path) -> Option<String> {
+    version_in_config(&std::fs::read_to_string(dir.join("MicrosoftGame.Config")).ok()?)
+}
+
+fn version_in_config(text: &str) -> Option<String> {
+    let identity = &text[text.find("<Identity")?..];
+    let identity = &identity[..identity.find('>')?];
+    let rest = &identity[identity.find("Version=\"")? + "Version=\"".len()..];
+    let version = &rest[..rest.find('"')?];
+    (!version.is_empty() && version.len() <= 32).then(|| version.to_owned())
+}
 
 /// What VIPortLive's list says about a project beyond the play data: its id (its page is
 /// viportlive.com/projects/<id>), whether it was taken down (and why), its tier and activity.
@@ -869,6 +888,42 @@ mod tests {
     use super::split_args;
 
     #[test]
+    fn the_search_passes_over_a_folder_with_the_exe_alone() {
+        let root = std::env::temp_dir().join(format!("linko-find-{}", std::process::id()));
+        let lone = root.join("a-copy");
+        let game = root.join("b-games").join("Game");
+        std::fs::create_dir_all(&lone).unwrap();
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(lone.join(super::EXE_NAME), "x").unwrap();
+        assert_eq!(super::find_game_in(&root, 3), None);
+        // Every name there, every file empty: no game either.
+        let empty = root.join("a-empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        for name in super::REQUIRED {
+            std::fs::write(empty.join(name), "").unwrap();
+        }
+        assert_eq!(super::find_game_in(&root, 3), None);
+        for name in super::REQUIRED {
+            std::fs::write(game.join(name), "x").unwrap();
+        }
+        assert_eq!(super::find_game_in(&root, 3), Some(game.clone()));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_games_version_is_its_configs_identity() {
+        let config = "<?xml version=\"1.0\"?>\n<Game configVersion=\"1\">\n  <Identity Name=\"RockstarGamesInc.28872443D20A7\" Publisher=\"CN=3164F9C2\" Version=\"1.0.2.1\" />\n</Game>";
+        assert_eq!(super::version_in_config(config).as_deref(), Some("1.0.2.1"));
+        assert!(super::GAME_VERSIONS.contains(&"1.0.2.1"));
+        // The XML header's version is not the game's; no Identity, no version.
+        assert_eq!(
+            super::version_in_config("<?xml version=\"1.0\"?><Game/>"),
+            None
+        );
+        assert_eq!(super::version_in_config("<Identity Name=\"x\" />"), None);
+    }
+
+    #[test]
     fn f1_menu_lines_are_the_switches_that_apply_at_the_next_play() {
         let text = "VICTORY_DLSS=1\nVICTORY_DLSS_MODE=quality\nnot a switch\nvictory_lower=1\nVICTORY_FRAMEGEN_X=2\n";
         assert_eq!(
@@ -1047,6 +1102,8 @@ pub(crate) struct App {
     pub(crate) pending_move: Option<(PathBuf, PathBuf)>,
     /// The folder the files were checked in was empty.
     empty: bool,
+    /// The chosen game's version (its `MicrosoftGame.Config`), when it names one.
+    game_version: Option<String>,
     /// The game's drive is not connected (an external SSD that is unplugged).
     unplugged: bool,
     /// When the game files were last looked at.
@@ -1489,13 +1546,14 @@ fn normalize_dir(s: &str) -> PathBuf {
     }
 }
 
-/// The folder holding the game's exe: `dir` itself or a folder under it, at
-/// most `depth` levels down.
+/// The folder holding the whole game (every [`REQUIRED`] file): `dir` itself or a folder under
+/// it, at most `depth` levels down. A folder with the exe alone (a copy of the program kept
+/// apart, as a player of 22 Dec 2026 had on the desktop) is passed over and the walk goes on.
 fn find_game_in(dir: &Path, depth: u32) -> Option<PathBuf> {
-    if dir.join(EXE_NAME).is_file() {
+    if game_files_ok(dir) {
         return Some(dir.to_path_buf());
     }
-    if depth == 0 {
+    if depth == 0 || find_stopped() {
         return None;
     }
     let entries = std::fs::read_dir(dir).ok()?;
@@ -1550,12 +1608,58 @@ fn drive_connected(dir: &Path) -> bool {
     crate::platform::drive_connected(dir)
 }
 
-/// Every drive's or volume's folders, three levels down, for the game's exe.
+/// The drives' search ([`search_drives`]) stopped by the player (Cancel).
+static FIND_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// When the drives' search gives up: at most a minute (the owner, 22 Dec 2026).
+static FIND_DEADLINE: Mutex<Option<Instant>> = Mutex::new(None);
+const FIND_AT_MOST: std::time::Duration = std::time::Duration::from_secs(60);
+
+fn find_stopped() -> bool {
+    FIND_CANCEL.load(std::sync::atomic::Ordering::Relaxed)
+        || FIND_DEADLINE
+            .lock()
+            .unwrap()
+            .is_some_and(|deadline| Instant::now() >= deadline)
+}
+
+/// Stops the drives' search under way (the window's Cancel).
+pub(crate) fn cancel_find() {
+    FIND_CANCEL.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The player's own folder first (a copy on the desktop, in Downloads or OneDrive's desktop is
+/// three or four levels under it: `Desktop\GTA\Game`), then every drive's or volume's folders,
+/// four levels down, for the game's exe (a new player of 22 Dec 2026: three levels from a drive
+/// never reached a copy on the desktop).
 fn search_drives() -> Result<String, String> {
-    for root in crate::platform::game_search_roots() {
-        if let Some(found) = find_game_in(&root, 3) {
-            return Ok(found.display().to_string());
-        }
+    let home = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+        .filter(|h| h.is_dir());
+    FIND_CANCEL.store(false, std::sync::atomic::Ordering::Relaxed);
+    *FIND_DEADLINE.lock().unwrap() = Some(Instant::now() + FIND_AT_MOST);
+    let found = home
+        .into_iter()
+        .chain(crate::platform::game_search_roots())
+        .find_map(|root| find_game_in(&root, 4));
+    let timed_out = FIND_DEADLINE
+        .lock()
+        .unwrap()
+        .take()
+        .is_some_and(|deadline| Instant::now() >= deadline);
+    if let Some(found) = found {
+        return Ok(found.display().to_string());
+    }
+    if FIND_CANCEL.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        return Err(
+            msg_str!("The search was stopped. Choose the game's folder with Browse.").into(),
+        );
+    }
+    if timed_out {
+        return Err(msg_str!(
+            "The search took a minute and was stopped. Choose the game's folder with Browse."
+        )
+        .into());
     }
     Err(msg_str!("The game was not found on any drive. Choose its folder with Browse.").into())
 }
@@ -1965,6 +2069,7 @@ impl App {
             files_for: String::new(),
             pending_move: None,
             empty: false,
+            game_version: None,
             unplugged: false,
             files_checked: None,
             kept_synced: false,
@@ -2079,8 +2184,18 @@ impl App {
                 .unwrap_or(true);
         self.files = REQUIRED
             .iter()
-            .map(|f| (*f, chosen && !self.unplugged && dir.join(f).is_file()))
+            .map(|f| {
+                (
+                    *f,
+                    chosen && !self.unplugged && game_file_here(&dir.join(f)),
+                )
+            })
             .collect();
+        if walk {
+            self.game_version = (chosen && !self.unplugged)
+                .then(|| game_version(&dir))
+                .flatten();
+        }
         self.files_for = self.saved.game_dir.clone();
     }
 
@@ -4028,16 +4143,22 @@ fn game_program_problem(dir: &Path) -> Option<String> {
         .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut magic));
     match read {
         Ok(()) if &magic == b"MZ" => None,
-        Ok(()) => Some(format!(
-            "The game's program {} is not a Windows program, so the game cannot load it. Copy the game files again from your own copy, then press Play.",
-            path.display()
+        Ok(()) => Some(msg!(
+            "The game's program {path} is not a Windows program, so the game cannot load it. Copy the game files again from your own copy, then press Play.",
+            path = path.display()
         )),
         Err(_) => None,
     }
 }
 
 fn game_files_ok(dir: &Path) -> bool {
-    REQUIRED.iter().all(|name| dir.join(name).is_file())
+    REQUIRED.iter().all(|name| game_file_here(&dir.join(name)))
+}
+
+/// A file of the game that is there and not empty: a folder of empty files with the game's
+/// names (found on the desktop by the search, 23 Dec 2026, before the real copy) is no game.
+fn game_file_here(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() > 0)
 }
 
 /// Finds the game folder again: in the chosen folder, under it, on another drive under
@@ -4069,7 +4190,10 @@ fn fix_game_files(l: &mut Launch, log: &dyn Fn(String)) -> Result<String, String
             ));
         }
     }
-    Err("No folder with every required game file was found. Choose it with Browse.".into())
+    Err(
+        msg_str!("No folder with every required game file was found. Choose it with Browse.")
+            .into(),
+    )
 }
 
 /// Installs the missing build tools with the system's own installer and looks again.
@@ -5160,6 +5284,20 @@ fn play(
         let (profile, note) = accounts::saves_profile();
         command.env("VICTORY_SAVES_PROFILE", profile.unwrap_or(""));
         job.lock().unwrap().log.extend(note);
+        // The RP's texts and icons over the game's files: on the RP server only, never left over
+        // from the launcher's own environment.
+        match accounts::rp_files(profile, &linko::package_dir()) {
+            Some(file) => {
+                job.lock().unwrap().log.push(format!(
+                    "RP files of this start: LARP_RP_FILES={}",
+                    file.display()
+                ));
+                command.env("LARP_RP_FILES", file);
+            }
+            None => {
+                command.env_remove("LARP_RP_FILES");
+            }
+        }
         // A mod that opens its menu on F5 gets the key: the build's F5 would also turn keyboard
         // driving and flight off (build 0.38 and newer read this; older ones ignore it).
         if mods::frees_f5() {

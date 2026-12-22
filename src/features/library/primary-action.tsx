@@ -1,4 +1,5 @@
 import { Download, ExternalLink, Hourglass, MessageCircle, Play, RefreshCw, Square, Wrench } from "lucide-react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
@@ -14,6 +15,7 @@ import { loadInputPrefs } from "@/lib/pad-check"
 import { recommendOnFirstPlay } from "@/lib/auto-recommended"
 import { oldRtx50Driver } from "@/lib/nv-driver"
 import { UpdateButton } from "./update-button"
+import { LAST_SERVER_NAME } from "@/features/dialogs/servers-dialog"
 
 export type ActionState =
   | { kind: "busy"; label: string }
@@ -50,20 +52,36 @@ export function actionState(p: Project, snap: Snapshot, name: (p: Project) => st
   if (!p.runnable) return { kind: "nothing" }
   if (needsFiles) return { kind: "setup", reason: t("library.action.needsFiles") }
   // The online launcher (edition `mp`) plays with a MurCHAT account only (the owner's word of 19 Dec 2026).
-  if (p.kind === "release" && snap.brand.edition === "mp" && !(snap.murchat?.state === "on" && snap.murchat.me)) {
+  if (p.kind === "release" && snap.brand.edition === "mp" && !snap.murchat?.signed_in) {
     return { kind: "signin", state: snap.murchat?.state ?? "off" }
   }
   return { kind: "play" }
 }
 
-/** "Sign in with MurCHAT": the link is asked for (MurCHAT then asks the player once to allow the launcher). */
+/**
+ * "Sign in with MurCHAT": the link is asked for (MurCHAT then asks the player once to allow the
+ * launcher). With no MurCHAT app running here, the window to sign in through the browser opens.
+ */
 export async function signIn() {
   await run({ type: "murchat", what: "connect" })
   await useStore.getState().refresh()
+  // The MurCHAT app answers within a moment when it runs; `waiting` is a PC without it running.
+  for (let i = 0; i < 6; i++) {
+    const state = useStore.getState().snap?.murchat?.state
+    if (state && state !== "waiting" && state !== "off") return
+    await new Promise((r) => setTimeout(r, 250))
+    await useStore.getState().refresh()
+  }
+  // Opened from the first-run window, it goes back there when closed (the live walk of 22 Dec
+  // 2026: the new player was left on the main page instead).
+  const back = useStore.getState().dialog?.kind === "first_run"
+  if (!useStore.getState().snap?.murchat?.signed_in) useStore.getState().open({ kind: "murchat_sign_in", back })
 }
 
 /** Whether this run of the launcher said already that the RTX 50's driver is too old. */
 let oldDriverSaid = false
+/** Whether this run of the launcher said already that the game's version is not the build's. */
+let versionSaid = false
 
 /** The build whose long first start the player was told of before Play, in this run of the launcher. */
 let coldSaid = ""
@@ -77,6 +95,14 @@ export async function startPlay(repo: string, driverSaid = false, coldOk = false
   if (!driverSaid && !oldDriverSaid && oldRtx50Driver(useStore.getState().snap?.system)) {
     oldDriverSaid = true
     useStore.getState().open({ kind: "old_driver", repo })
+    return
+  }
+  // A game of another version than the build was checked on: said once a run, before Play, with
+  // the version found and the one needed (the owner, 22 Dec 2026).
+  const files = useStore.getState().snap?.files
+  if (!versionSaid && files?.version && !files.version_ok) {
+    versionSaid = true
+    useStore.getState().open({ kind: "game_version", repo })
     return
   }
   // A build's first start on this PC prepares its shaders for minutes, the picture standing: said
@@ -348,4 +374,35 @@ export function ActionNote({ project: p }: { project: Project }) {
       {restore}
     </>
   )
+}
+
+/** Under Play in the online launcher with online on: the server Play goes to (the one picked last,
+ * never picked the RP), and the way to change it: Play does not ask (the owner, 22 Dec 2026). */
+export function ServerNote({ project: p }: { project: Project }) {
+  const t = useT()
+  const shown = useStore((s) => s.snap?.brand.edition === "mp" && !!s.snap?.linko.online)
+  const open = useStore((s) => s.open)
+  // Never picked in this window: the online mod's own server (0.8.45's last pick), else the RP.
+  const [modServer, setModServer] = useState<string | null>(null)
+  useEffect(() => {
+    if (shown && !localStorage.getItem(LAST_SERVER_NAME)) void run<ModsView>({ type: "mods" }).then((m) => setModServer(m?.multi.server ?? ""))
+  }, [shown])
+  if (!shown || p.kind !== "release") return null
+  const name = localStorage.getItem(LAST_SERVER_NAME) ?? serverName(modServer)
+  return (
+    <p className="text-secondary text-fg-3">
+      {t("library.note.server", { name })}
+      {" · "}
+      <button type="button" onClick={() => open({ kind: "servers", repo: p.repo, pick: true })} className="cursor-pointer font-medium text-fg-2 underline-offset-2 hover:text-fg hover:underline">
+        {t("library.note.changeServer")}
+      </button>
+    </p>
+  )
+}
+
+/** A server's name from its address, for the line under Play: ours by name, another as it is. */
+function serverName(address: string | null): string {
+  if (!address || address.includes("/linkoarts/rp")) return "LinkoArts RP"
+  if (address.includes("/linkoarts/online")) return t("library.note.officialServer")
+  return address
 }

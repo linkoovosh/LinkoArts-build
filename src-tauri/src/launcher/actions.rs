@@ -9,6 +9,13 @@ use crate::save_zip;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+/// The build's program went missing (an antivirus, as a rule) and the player was told which file:
+/// said once, until Retry.
+static DAMAGE_SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The player pressed Retry after that: the pass installs the build again (the owner, 22 Dec
+/// 2026: the launcher says which file is gone and offers Retry; it turns no protection off).
+static REPAIR_ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum Action {
@@ -188,6 +195,11 @@ pub(crate) enum Action {
         #[serde(default)]
         ids: Vec<String>,
     },
+    /// Signing in to MurCHAT through the browser (murchat_web.rs): `browser`, `code` (a short
+    /// code to type on MurCHAT's page), `cancel`, `sign_out`.
+    MurchatWeb {
+        what: String,
+    },
     /// Kerosene Multi: its switch, the lobby code and the player's name.
     SetMulti {
         enabled: bool,
@@ -266,11 +278,13 @@ pub(crate) enum Action {
     },
     /// «Top up»: MurCHAT's window (its shop sells the tokens), or its site without it.
     OnlineTopUp,
+    OpenMurchat,
     InstallTools,
     SetGameDir {
         path: String,
     },
     FindGameFiles,
+    CancelFindGameFiles,
     SetSettings {
         patch: SettingsPatch,
     },
@@ -1060,6 +1074,7 @@ impl App {
             Action::PreparePack { server } => super::rp_pack::prepare(&server)?,
             Action::PackStatus { server } => super::rp_pack::status(&server),
             Action::RetryReady => {
+                REPAIR_ASKED.store(true, std::sync::atomic::Ordering::Relaxed);
                 super::ready::retry();
                 Value::Null
             }
@@ -1087,8 +1102,21 @@ impl App {
             Action::OnlineSignOut { address } => super::accounts::sign_out(&address)?,
             Action::OnlinePage { refresh } => super::online::view(refresh),
             Action::OnlineTopUp => super::online::top_up()?,
+            Action::OpenMurchat => super::online::open_murchat()?,
             Action::Murchat { what, on, ids } => {
                 super::murchat::act(&what, on, &ids)?;
+                super::mods::view()
+            }
+            Action::MurchatWeb { what } => {
+                let ctx = self.ctx.clone();
+                let changed = move || ctx.request_repaint();
+                match what.as_str() {
+                    "browser" => super::murchat_web::begin_browser(changed)?,
+                    "code" => super::murchat_web::begin_code(changed)?,
+                    "cancel" => super::murchat_web::cancel(),
+                    "sign_out" => super::murchat_web::sign_out(),
+                    _ => return Err(format!("{what} is not a step of the browser's sign-in")),
+                }
                 super::mods::view()
             }
             Action::Cleanup => super::cleanup::view(),
@@ -1109,14 +1137,11 @@ impl App {
                 Value::Null
             }
             Action::FindGameFiles => {
-                self.find_error = None;
-                *self.finding.lock().unwrap() = Some(None);
-                let (slot, notify) = (self.finding.clone(), ctx.clone());
-                std::thread::spawn(move || {
-                    let r = search_drives();
-                    *slot.lock().unwrap() = Some(Some(r));
-                    notify.request_repaint();
-                });
+                self.start_find(&ctx);
+                Value::Null
+            }
+            Action::CancelFindGameFiles => {
+                super::cancel_find();
                 Value::Null
             }
             Action::SetSettings { patch } => {
@@ -1868,6 +1893,18 @@ impl App {
         ));
     }
 
+    /// Looks for the game's folder on another thread (Find, and once by itself at a new start).
+    pub(crate) fn start_find(&mut self, ctx: &crate::notify::Ctx) {
+        self.find_error = None;
+        *self.finding.lock().unwrap() = Some(None);
+        let (slot, notify) = (self.finding.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let r = search_drives();
+            *slot.lock().unwrap() = Some(Some(r));
+            notify.request_repaint();
+        });
+    }
+
     /// Deletes `p`'s folder under the workspace's `part` folder (`cache` or `previous`).
     /// Saves (`data`) and sources are never touched.
     /// Before LinkoArts build starts: what it needs and the launcher can fetch is fetched, and
@@ -1879,9 +1916,38 @@ impl App {
         let Some(p) = self.all_projects().into_iter().find(|p| linko::is(&p.repo)) else {
             return;
         };
+        // Nothing is fetched before the notice was agreed to: it says the launcher downloads the
+        // build at the player's request (a new player's first window showed the downloads under
+        // the notice, 22 Dec 2026).
+        if self.saved.notice_accepted < NOTICE_VERSION {
+            return;
+        }
         let installed = project_installed(&p.repo);
-        // A new player's profile (first_run.rs): the build is installed by the pass too.
-        let fresh = super::first_run::fresh(installed);
+        // A new player's profile (first_run.rs): the build is installed by the pass too. A build
+        // whose folder is there with its list but without its program (an antivirus took it;
+        // Uninstall takes the whole folder) is said with the file's name, and installed again
+        // by the pass when the player presses Retry.
+        let damaged = !installed && linko::package_dir().join("linkoarts.json").is_file();
+        let new_player = super::first_run::fresh(installed);
+        // Installed again (or never gone): a program gone later is said again.
+        if installed {
+            REPAIR_ASKED.store(false, std::sync::atomic::Ordering::Relaxed);
+            DAMAGE_SAID.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+        if damaged && !new_player && !REPAIR_ASKED.load(std::sync::atomic::Ordering::Relaxed) {
+            if !DAMAGE_SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                super::ready::fail(
+                    "build",
+                    "",
+                    msg!(
+                        "The build's program {file} is gone: an antivirus takes it, as a rule. Press Retry: the launcher installs the build again.",
+                        file = linko::runner_exe().display()
+                    ),
+                );
+            }
+            return;
+        }
+        let fresh = new_player || damaged;
         if (!installed && !fresh) || super::ready::running() {
             return;
         }
@@ -1930,7 +1996,8 @@ impl App {
             if !super::ready::begin(since_open) {
                 return;
             }
-            // A new player's first build: the newest release, as Install does.
+            // A new player's first build (or a damaged one again): the newest release, as Install
+            // does.
             if !installed {
                 super::ready::building("");
                 self.start(ctx, p, Kind::Install);
@@ -1960,7 +2027,7 @@ impl App {
         let fsr = (other && upscaler) || linko::wants_fsr(&hardware.gpus);
         super::ready::spawn(super::ready::Plan {
             ctx: ctx.clone(),
-            fresh,
+            fresh: new_player,
             nvidia: (nvidia && upscaler).then(|| (self.streamline.clone(), linko::nvidia_dir())),
             amd: fsr.then(|| (self.fidelityfx.clone(), linko::amd_dir())),
         });

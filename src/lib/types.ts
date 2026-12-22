@@ -375,6 +375,11 @@ export interface Snapshot {
     missing: string[]
     searching: boolean
     find_error: string | null
+    /** The game's version (its MicrosoftGame.Config), and whether the build was checked on it. */
+    version: string | null
+    version_ok: boolean
+    /** The versions the build was checked on ("1.0.2.1"). */
+    tested: string
   }
   tools: { ready: boolean; missing: string[] } | null
   job: {
@@ -565,6 +570,21 @@ export interface MurchatView {
   /** The one online switch (LinkoArts Online): on, and its work (installing, failed:<why>). */
   online?: boolean
   online_job?: string
+  /** Signed in at all: through the MurCHAT app (`state` on) or the browser (`web`). */
+  signed_in?: boolean
+  /** Signing in through the browser, without the MurCHAT app (murchat_web.rs). */
+  web?: MurchatWeb
+}
+
+/** The browser's sign-in: where it is, the short code and its page, who signed in. */
+export interface MurchatWeb {
+  /** off, browser (waiting for the browser), code (the short code shown), checking, on, failed. */
+  stage: "off" | "browser" | "code" | "checking" | "on" | "failed"
+  /** Why it failed: denied, expired, revoked, or the server's word. */
+  error: string
+  user_code?: string | null
+  verify_url?: string | null
+  me?: { name: string; tag: string; handle: string } | null
 }
 
 /** A mod of PortWatch's list (src-tauri/src/launcher/portwatch.rs). */
@@ -870,15 +890,19 @@ export type Action =
   | { type: "online_sign_out"; address: string }
   | { type: "online_page"; refresh?: boolean }
   | { type: "online_top_up" }
+  | { type: "open_murchat" }
   | {
       type: "murchat"
       what: "connect" | "disconnect" | "nick" | "invite" | "clear_party" | "report_send" | "report_drop" | "reports_ask" | "reports_always" | "reports_never" | "session_send" | "session_drop" | "sessions_ask" | "sessions_always" | "sessions_never" | "reports_delete" | "simulate_crash" | "join_yes" | "join_no" | "online" | "online_prepare" | "join_friend"
       on?: boolean
       ids?: string[]
     }
+  /** Signing in through the browser (murchat_web.rs). */
+  | { type: "murchat_web"; what: "browser" | "code" | "cancel" | "sign_out" }
   | { type: "install_tools" }
   | { type: "set_game_dir"; path: string }
   | { type: "find_game_files" }
+  | { type: "cancel_find_game_files" }
   | {
       type: "set_settings"
       patch: Partial<{ warm_before_play: boolean; warm_pipelines: boolean; launch_args: string; extra_env: string; proxy_url: string }>
@@ -1018,6 +1042,8 @@ export type CrashKind =
   | "foreign"
   | "overlay_loop"
   | "disk_lost"
+  | "heap_corruption"
+  | "heap_corruption_driver"
   | "unknown"
 
 /** The last change of F10's files (`settings.ini`, `menu_style.ini`, `controls.ini`) the launcher saw. */

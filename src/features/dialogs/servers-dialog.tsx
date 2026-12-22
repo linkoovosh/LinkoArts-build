@@ -10,12 +10,16 @@ import type { ModsView, OnlineServer, PackStatus } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { AccountPanel } from "@/features/mods/account-panel"
 
+/** The server the player last went to from this window (its address and name), kept for the next Play. */
+export const LAST_SERVER = "linko.servers.last"
+export const LAST_SERVER_NAME = "linko.servers.lastName"
+
 /**
  * At Play with online on: where to play. The LinkoArts servers (this PC's own while it runs, then
  * the player's list) with who is on each, the shared ROCKNITE servers, or single player.
  * Picking one writes the server and its code into the online mod's settings, then plays.
  */
-export function ServersDialog({ onClose, onPlay }: { onClose(): void; onPlay(): void }) {
+export function ServersDialog({ pick = false, onClose, onPlay }: { pick?: boolean; onClose(): void; onPlay(): void }) {
   const t = useT()
   const [list, setList] = useState<OnlineServer[] | null>(null)
   const [mods, setMods] = useState<ModsView | null>(null)
@@ -29,6 +33,10 @@ export function ServersDialog({ onClose, onPlay }: { onClose(): void; onPlay(): 
   // The RP pack of the server picked: made ready before the game starts there (rp_pack.rs).
   const [pack, setPack] = useState<(PackStatus & { pick: { server: string; code: string; online: boolean; ours?: boolean } }) | null>(null)
   // The list again without the spinner (a sign-in or out changed a row's account).
+  // At Play the server is not asked for (the owner, 22 Dec 2026): the one picked last, never
+  // picked the RP, is joined at once, the window showing only that and its pack; one that does
+  // not answer or is full is said at once. `pick`: opened to change the server, nothing joined.
+  const [auto, setAuto] = useState<{ row: OnlineServer; going: true } | { row: OnlineServer; why: "offline" | "full" } | "off" | null>(pick ? "off" : null)
   const reload = useCallback(async () => {
     const servers = await run<{ servers: OnlineServer[] }>({ type: "online_servers" })
     if (servers) setList(servers.servers)
@@ -55,7 +63,8 @@ export function ServersDialog({ onClose, onPlay }: { onClose(): void; onPlay(): 
       status = await run<PackStatus>({ type: "pack_status", server: pick.server })
     }
   }
-  const go = async (pick: { server: string; code: string; online: boolean; ours?: boolean }) => {
+  const go = async (pick: { server: string; code: string; online: boolean; ours?: boolean }, kept = false) => {
+    if (!kept) setAuto("off")
     setBusy(true)
     setForeign(null)
     setPack(null)
@@ -64,11 +73,13 @@ export function ServersDialog({ onClose, onPlay }: { onClose(): void; onPlay(): 
       const found = await run<{ files: string[] }>({ type: "foreign_mods", server: pick.server })
       if (found && found.files.length > 0) {
         setForeign({ files: found.files, pick })
+        setAuto("off")
         setBusy(false)
         return
       }
     }
     if (pick.online && pick.server && !(await packReady(pick))) {
+      setAuto("off")
       setBusy(false)
       return
     }
@@ -81,10 +92,32 @@ export function ServersDialog({ onClose, onPlay }: { onClose(): void; onPlay(): 
     }
     await run({ type: "set_multi_server", server: pick.server })
     await run({ type: "set_multi", enabled: pick.online, lobby_code: pick.code, name })
+    if (pick.online && pick.server) {
+      localStorage.setItem(LAST_SERVER, pick.server)
+      localStorage.setItem(LAST_SERVER_NAME, list?.find((s) => s.address === pick.server)?.name ?? pick.server)
+    } else {
+      localStorage.removeItem(LAST_SERVER)
+      localStorage.removeItem(LAST_SERVER_NAME)
+    }
     setBusy(false)
     onClose()
     onPlay()
   }
+  // Once the list came: the kept server, else the RP; joined after a countdown when it answers and
+  // has room, else said why.
+  useEffect(() => {
+    if (list === null || auto !== null) return
+    // Kept by this window, else the online mod's own server (a player of 0.8.45 and older picked
+    // it at each Play; the last pick is there), else the RP.
+    const last = localStorage.getItem(LAST_SERVER) || mods?.multi.server || ""
+    const row = (last ? list.find((s) => s.address === last) : undefined) ?? list.find((s) => s.rp)
+    if (!row) return setAuto("off")
+    if (!row.online) return setAuto({ row, why: "offline" })
+    if (row.max != null && (row.players ?? 0) >= row.max) return setAuto({ row, why: "full" })
+    setAuto({ row, going: true })
+    void go({ server: row.address, code: row.code, online: true, ours: row.official || row.rp }, true)
+    // `go` is the render's own; it runs once, when the list came.
+  }, [list, auto, mods])
   const add = async () => {
     const view = await run<{ servers: OnlineServer[] }>({ type: "add_online_server", name: form.name, address: form.address, code: form.code })
     if (view) {
@@ -109,13 +142,33 @@ export function ServersDialog({ onClose, onPlay }: { onClose(): void; onPlay(): 
           <Button variant="secondary" disabled={busy} onClick={() => void go({ server: "", code: mods?.multi.lobby_code ?? "", online: false })}>
             <User /> {t("linko.servers.single")}
           </Button>
-          <Button variant="ghost" className="mr-auto" onClick={() => void load()}>
+          <Button
+            variant="ghost"
+            className="mr-auto"
+            onClick={() => {
+              // Asked again: the kept server is looked at again too (it may answer now).
+              setAuto(null)
+              void load()
+            }}
+          >
             <RefreshCw /> {t("linko.servers.refresh")}
           </Button>
         </>
       }
     >
       <div className="space-y-2">
+        {auto && auto !== "off" && (
+          <div className={cn("flex items-center gap-3 rounded-lg border px-3 py-2", "going" in auto ? "border-accent/50 bg-accent/8" : "border-warn/40 bg-warn/8")}>
+            {"going" in auto ? <Spinner /> : <AlertTriangle className="size-4 shrink-0 text-warn" />}
+            <p className="min-w-0 flex-1 text-secondary text-fg">
+              {"going" in auto
+                ? t("linko.servers.auto.going", { name: auto.row.own ? t("linko.servers.own") : auto.row.name })
+                : auto.why === "offline"
+                  ? t("linko.servers.auto.offline", { name: auto.row.name })
+                  : t("linko.servers.auto.full", { name: auto.row.name, players: String(auto.row.players ?? 0), max: String(auto.row.max ?? 0) })}
+            </p>
+          </div>
+        )}
         {foreign && (
           <div className="space-y-2 rounded-lg border border-warn/40 bg-warn/8 px-3 py-2">
             <p className="text-secondary font-medium text-fg">{t("linko.servers.foreign.title")}</p>
@@ -196,7 +249,17 @@ export function ServersDialog({ onClose, onPlay }: { onClose(): void; onPlay(): 
                 <Users className="size-3.5" />
                 {s.online ? `${s.players ?? 0}/${s.max ?? 30}` : t("linko.servers.offline")}
               </span>
-              <Button size="sm" variant="primary" disabled={busy || !s.online} onClick={() => void go({ server: s.address, code: s.code, online: true, ours: s.official || s.rp })}>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                onClick={() => {
+                  // A server that does not answer or is full: said at once, nothing started.
+                  if (!s.online) return setAuto({ row: s, why: "offline" })
+                  if (s.max != null && (s.players ?? 0) >= s.max) return setAuto({ row: s, why: "full" })
+                  void go({ server: s.address, code: s.code, online: true, ours: s.official || s.rp })
+                }}
+              >
                 {t("linko.servers.join")}
               </Button>
               {!s.own && (
