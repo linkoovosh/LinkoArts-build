@@ -68,7 +68,7 @@ TESTED = {
 # each signs them with. The address is as the launcher keeps it: `https://...` whole, or host:port.
 # The private key never comes here: it stays with the server. Empty: nothing is said of servers.
 SERVERS = [
-    # {"address": "https://linkoarst-murchat.ru/linkoarts/rp", "key": "<the server's public key>"},
+    {"address": "https://linkoarst-murchat.ru/linkoarts/rp", "key": "oTVq55Ze7uc6zeU9gUA4qzV3x4nr0wJrMoNPdFOobYA="},
 ]
 
 
