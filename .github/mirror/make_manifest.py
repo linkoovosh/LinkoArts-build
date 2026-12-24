@@ -42,11 +42,8 @@ ITEMS = [
     ("mod:kerosene-solo", "ACDevkit/Kerosene", "", "Kerosene-", "-larp.zip"),
     ("mod:vise", "letilav0/VISE", "", "VISE-Runner-Bundle-", "-windows-x64.zip"),
     ("mod:modmee", "Modmee/modmee-character-editor", "", "ModmeeCharacterEditor-", ".zip"),
-    # LinkoArts' core for Modmee and what goes with it. The launcher makes an id of each file's name:
-    # small letters, "-" for anything else (EditorFile::mirror_id in linko.rs).
-    ("mod:modmee-linkoarts", "linkoovosh/LA-Port", "modmee-linkoarts-", "modmee_core", ".dll"),
-    ("mod:notice-linkoarts-md", "linkoovosh/LA-Port", "modmee-linkoarts-", "NOTICE-LinkoArts", ".md"),
-    ("mod:linkoarts-names-ru-tsv", "linkoovosh/LA-Port", "modmee-linkoarts-", "linkoarts_names.ru", ".tsv"),
+    # LinkoArts' own release of Modmee's editor, whole (the build's table names its very file).
+    ("mod:modmee-linkoarts", "linkoovosh/LA-Port", "modmee-linkoarts-", "LinkoArts-Modmee-", ".zip"),
     ("mod:protagonist-swap", "Sweet-Victory/protagonist-swap-mod", "", "ProtagonistSwapMod-", ".zip"),
     # Since 1.1.0 a ZIP (ViceMon-v<version>-win64.zip) with its LICENSE and THIRD_PARTY_NOTICES.md.
     ("mod:vicemon", "PEVsufferer/ViceMon", "", "ViceMon-", "-win64.zip"),
