@@ -64,6 +64,14 @@ TESTED = {
 }
 
 
+# The servers whose packs the launcher (0.8.47 and newer) takes, and the public key (ed25519, base64)
+# each signs them with. The address is as the launcher keeps it: `https://...` whole, or host:port.
+# The private key never comes here: it stays with the server. Empty: nothing is said of servers.
+SERVERS = [
+    # {"address": "https://linkoarst-murchat.ru/linkoarts/rp", "key": "<the server's public key>"},
+]
+
+
 def numbers(tag):
     """The numbers of a tag in order (v0.48.16 is 0, 48, 16), as the launcher reads them."""
     found, part = [], ""
@@ -153,7 +161,7 @@ def main():
     if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
         try:
             current = json.load(open(sys.argv[2], encoding="utf-8"))
-            if current.get("items") == items and current.get("tested") == TESTED:
+            if current.get("items") == items and current.get("tested") == TESTED and current.get("servers", []) == SERVERS:
                 print("same")
                 return
         except Exception:
@@ -164,6 +172,8 @@ def main():
         "items": items,
         "tested": TESTED,
     }
+    if SERVERS:
+        manifest["servers"] = SERVERS
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
         f.write("\n")
