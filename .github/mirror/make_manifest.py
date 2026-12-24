@@ -32,6 +32,11 @@ ITEMS = [
     # whole list for an id of any other form; no launcher takes it for a mod: they ask by name.
     ("mod:launcher-online", HOME, "launcher-online-v", "LinkoArts-Launcher-Online", ".exe"),
     ("build", HOME, "v", "LinkoArts-build", ".zip"),
+    # From build 0.52 and online mod linkoarts.37 on, for launcher 0.8.47 and newer: under names the
+    # launchers before it do not look for, so that they stay with a build they start whole.
+    # "build" and "mod:kerosene-multi" keep the last files for them.
+    ("mod:build-rp", HOME, "v", "LinkoArts-RP-build", ".zip"),
+    ("mod:online-rp", "linkoovosh/Kerosene-multiplayer", "v", "linkoarts-online-", ".zip"),
     ("mod:kerosene-multi", "linkoovosh/Kerosene-multiplayer", "v", "kerosene-multi-", ".zip"),
     ("mod:kerosene", "linkoovosh/Kerosene", "", "Kerosene-", "-larp.zip"),
     ("mod:kerosene-solo", "ACDevkit/Kerosene", "", "Kerosene-", "-larp.zip"),
@@ -70,6 +75,11 @@ TESTED = {
 SERVERS = [
     {"address": "https://linkoarst-murchat.ru/linkoarts/rp", "key": "oTVq55Ze7uc6zeU9gUA4qzV3x4nr0wJrMoNPdFOobYA="},
 ]
+
+
+# The oldest launcher each build is for, from that build on (read by launcher 0.8.47 and newer): an
+# older one stays with the build before it. For example {"v0.53.0": "0.8.50"}.
+MIN_LAUNCHER = {"v0.52.0": "0.8.47"}
 
 
 def numbers(tag):
@@ -161,7 +171,7 @@ def main():
     if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
         try:
             current = json.load(open(sys.argv[2], encoding="utf-8"))
-            if current.get("items") == items and current.get("tested") == TESTED and current.get("servers", []) == SERVERS:
+            if current.get("items") == items and current.get("tested") == TESTED and current.get("servers", []) == SERVERS and current.get("min_launcher", {}) == MIN_LAUNCHER:
                 print("same")
                 return
         except Exception:
@@ -174,6 +184,8 @@ def main():
     }
     if SERVERS:
         manifest["servers"] = SERVERS
+    if MIN_LAUNCHER:
+        manifest["min_launcher"] = MIN_LAUNCHER
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
         f.write("\n")
