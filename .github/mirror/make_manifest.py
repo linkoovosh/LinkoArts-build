@@ -81,7 +81,12 @@ SERVERS = [
 
 # The oldest launcher each build is for, from that build on (read by launcher 0.8.47 and newer): an
 # older one stays with the build before it. For example {"v0.53.0": "0.8.50"}.
-MIN_LAUNCHER = {"v0.52.0": "0.8.47"}
+MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48"}
+
+
+# The build the mirror keeps for LinkoArts Launcher Online: 0.53.0 is for the single-player launcher
+# only, for now (the owner's word of 26 Dec 2026).
+ONLINE_BUILD = "v0.52.0"
 
 
 def numbers(tag):
@@ -110,6 +115,8 @@ def not_newer(tag, ceiling):
 
 def ceiling_of(id_):
     """The ceiling of a mod for the newest series of TESTED, if it has one."""
+    if id_ == "mod:build-rp":
+        return ONLINE_BUILD
     if not id_.startswith("mod:") or not TESTED:
         return None
     series = max(TESTED, key=numbers)
