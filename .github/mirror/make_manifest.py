@@ -84,9 +84,10 @@ SERVERS = [
 MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48"}
 
 
-# The build the mirror keeps for LinkoArts Launcher Online: 0.53.0 is for the single-player launcher
-# only, for now (the owner's word of 26 Dec 2026).
-ONLINE_BUILD = "v0.52.0"
+# The build kept as mod:build-rp, the one the single-player launcher 0.8.48 asks for (the owner's word
+# of 27 Dec 2026). MIN_LAUNCHER keeps the online launcher 0.8.47 off it: it takes 0.52.0 from GitHub.
+# The next online build gets a name of its own.
+ONLINE_BUILD = "v0.53.0"
 
 
 def numbers(tag):
