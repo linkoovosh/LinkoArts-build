@@ -41,9 +41,9 @@ jobs:
         env:
           KEY: ${{ secrets.MIRROR_SIGNING_KEY }}
           ID: ${{ github.event.inputs.id || 'linkoarts-rp' }}
-          VERSION: ${{ github.event.inputs.version || '3' }}
-          SHA: ${{ github.event.inputs.sha256 || '3cda8931c258c992ffb5b1802fb9dabbbfcc29243302ac30f7862da438e7c9b4' }}
-          SIZE: ${{ github.event.inputs.size || '10121' }}
+          VERSION: ${{ github.event.inputs.version || '5' }}
+          SHA: ${{ github.event.inputs.sha256 || '61cba88408cccf3d82de412668d374922609a128b9cb6c04810efddea41fe31b' }}
+          SIZE: ${{ github.event.inputs.size || '2436167' }}
         run: |
           set -euo pipefail
           [[ "$ID" =~ ^[a-z0-9-]{1,40}$ ]] || { echo "the id is not a-z, 0-9 and -"; exit 1; }
