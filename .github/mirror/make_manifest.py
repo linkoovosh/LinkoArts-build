@@ -36,6 +36,8 @@ ITEMS = [
     # launchers before it do not look for, so that they stay with a build they start whole.
     # "build" and "mod:kerosene-multi" keep the last files for them.
     ("mod:build-rp", HOME, "v", "LinkoArts-RP-build", ".zip"),
+    # The build for LinkoArts Launcher Online (0.8.50 and newer), under a name of its own (tag v<n>-online).
+    ("mod:build-online", HOME, "v", "LinkoArts-Online-build", ".zip"),
     ("mod:online-rp", "linkoovosh/Kerosene-multiplayer", "v", "linkoarts-online-", ".zip"),
     ("mod:kerosene-multi", "linkoovosh/Kerosene-multiplayer", "v", "kerosene-multi-", ".zip"),
     ("mod:kerosene", "linkoovosh/Kerosene", "", "Kerosene-", "-larp.zip"),
@@ -44,6 +46,9 @@ ITEMS = [
     ("mod:modmee", "Modmee/modmee-character-editor", "", "ModmeeCharacterEditor-", ".zip"),
     # LinkoArts' own release of Modmee's editor, whole (the build's table names its very file).
     ("mod:modmee-linkoarts", "linkoovosh/LA-Port", "modmee-linkoarts-", "LinkoArts-Modmee-", ".zip"),
+    # The newest one, for the build of LinkoArts Launcher Online; the line above keeps the one the
+    # single-player build 0.53 names (SOLO_EDITOR).
+    ("mod:modmee-linkoarts-next", "linkoovosh/LA-Port", "modmee-linkoarts-", "LinkoArts-Modmee-", ".zip"),
     ("mod:protagonist-swap", "Sweet-Victory/protagonist-swap-mod", "", "ProtagonistSwapMod-", ".zip"),
     # Since 1.1.0 a ZIP (ViceMon-v<version>-win64.zip) with its LICENSE and THIRD_PARTY_NOTICES.md.
     ("mod:vicemon", "PEVsufferer/ViceMon", "", "ViceMon-", "-win64.zip"),
@@ -89,6 +94,12 @@ MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48"}
 # The next online build gets a name of its own.
 ONLINE_BUILD = "v0.53.0"
 
+# The editor the single-player build 0.53 names in its table: the mirror keeps that very file.
+SOLO_EDITOR = "modmee-linkoarts-0.42.4-2"
+
+# Servers beside RP that are open to everyone: empty while the normal online is "soon".
+OPEN = []
+
 
 def numbers(tag):
     """The numbers of a tag in order (v0.48.16 is 0, 48, 16), as the launcher reads them."""
@@ -118,6 +129,8 @@ def ceiling_of(id_):
     """The ceiling of a mod for the newest series of TESTED, if it has one."""
     if id_ == "mod:build-rp":
         return ONLINE_BUILD
+    if id_ == "mod:modmee-linkoarts":
+        return SOLO_EDITOR
     if not id_.startswith("mod:") or not TESTED:
         return None
     series = max(TESTED, key=numbers)
@@ -181,7 +194,7 @@ def main():
     if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
         try:
             current = json.load(open(sys.argv[2], encoding="utf-8"))
-            if current.get("items") == items and current.get("tested") == TESTED and current.get("servers", []) == SERVERS and current.get("min_launcher", {}) == MIN_LAUNCHER:
+            if current.get("items") == items and current.get("tested") == TESTED and current.get("servers", []) == SERVERS and current.get("min_launcher", {}) == MIN_LAUNCHER and current.get("open") == OPEN:
                 print("same")
                 return
         except Exception:
@@ -196,6 +209,7 @@ def main():
         manifest["servers"] = SERVERS
     if MIN_LAUNCHER:
         manifest["min_launcher"] = MIN_LAUNCHER
+    manifest["open"] = OPEN
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
         f.write("\n")
