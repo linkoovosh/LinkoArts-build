@@ -155,8 +155,10 @@ def needs_now(items):
     kept = {i["id"]: (i["tag"], i["size"], i["sha256"]) for i in items}
     out = {}
     for address, needs in NEEDS.items():
+        # The launcher's line is the oldest one the server takes: the mirror may keep a newer one.
         wrong = [n["id"] for n in needs["items"]
-                 if kept.get(NEEDS_ITEMS.get(n["id"])) != (n["version"], n["size"], n["sha256"])]
+                 if (kept.get(NEEDS_ITEMS.get(n["id"])) != (n["version"], n["size"], n["sha256"]) if n["id"] != "launcher"
+                     else numbers(kept.get("mod:launcher-online", ("0",))[0]) < numbers(n["version"]))]
         if wrong:
             print(f"needs of {address} left out, not the mirror's files: {wrong}", file=sys.stderr)
         else:
