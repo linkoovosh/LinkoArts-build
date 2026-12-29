@@ -100,6 +100,69 @@ SOLO_EDITOR = "modmee-linkoarts-0.42.4-2"
 # Servers beside RP that are open to everyone: empty while the normal online is "soon".
 OPEN = []
 
+# The files the RP server needs, by its address: launchers read it here when the server does not say
+# it itself. It goes out only while every line is the very file the mirror keeps (needs_now).
+NEEDS = {'https://linkoarst-murchat.ru/linkoarts/rp': {'format': 1,
+                                               'address': 'https://linkoarst-murchat.ru/linkoarts/rp',
+                                               'issued': 1798556321,
+                                               'items': [{'id': 'build',
+                                                          'version': 'v0.55.0-online',
+                                                          'size': 32266778,
+                                                          'sha256': '1e50245fcebc61a8c810aae461f7af07a48f7370286c3c72418a1aa396458b4f',
+                                                          'why': {'ru': 'Сборка для РП и онлайна',
+                                                                  'en': 'The build for RP and online'}},
+                                                         {'id': 'kerosene-multi',
+                                                          'version': 'v1.1.1-linkoarts.41',
+                                                          'size': 4483025,
+                                                          'sha256': '65d773dff60a537c6e59370483a528e9dd68164dc6426975a2b5bc40ffc5bd10',
+                                                          'why': {'ru': 'Сетевая игра: без неё на сервер не '
+                                                                        'войти',
+                                                                  'en': 'The online mod: no server without '
+                                                                        'it'}},
+                                                         {'id': 'kerosene',
+                                                          'version': 'v0.11.1-linkoarts.5',
+                                                          'size': 6827239,
+                                                          'sha256': '5f178c99db88a3d3796814e607b5daab0225ffc056f7988639e575cb56e45979',
+                                                          'why': {'ru': 'Загружает онлайн-мод в игру',
+                                                                  'en': 'Loads the online mod into the '
+                                                                        'game'}},
+                                                         {'id': 'vise',
+                                                          'version': 'v0.9.1',
+                                                          'size': 15568918,
+                                                          'sha256': '22237d6acde43eb4e04fc2fcad8d23ce2191569620d764fead37f52ffe84a0b9',
+                                                          'why': {'ru': 'Нужна редактору персонажа',
+                                                                  'en': 'The character editor needs it'}},
+                                                         {'id': 'modmee',
+                                                          'version': 'modmee-linkoarts-0.42.4-5',
+                                                          'size': 3405121,
+                                                          'sha256': '01969e3001d0a0442c3aeb8a85595c75cd212c32e2059aec22e745ff4702b5d5',
+                                                          'why': {'ru': 'Редактор персонажа',
+                                                                  'en': 'The character editor'}},
+                                                         {'id': 'launcher',
+                                                          'version': 'launcher-online-v0.8.55',
+                                                          'size': 22994944,
+                                                          'sha256': '67b60bdbb289a965f34f4b2a563e8fc41a751a39ee346c7952c29e02e53d0adc',
+                                                          'why': {'ru': 'Лаунчер, с которым пускает сервер',
+                                                                  'en': 'The launcher this server is for'}}]}}
+
+# The name each line of NEEDS has on the mirror.
+NEEDS_ITEMS = {"build": "mod:build-online", "kerosene-multi": "mod:online-rp", "kerosene": "mod:kerosene",
+               "vise": "mod:vise", "modmee": "mod:modmee-linkoarts-next", "launcher": "mod:launcher-online"}
+
+
+def needs_now(items):
+    """NEEDS without the servers whose files are not the ones the mirror keeps."""
+    kept = {i["id"]: (i["tag"], i["size"], i["sha256"]) for i in items}
+    out = {}
+    for address, needs in NEEDS.items():
+        wrong = [n["id"] for n in needs["items"]
+                 if kept.get(NEEDS_ITEMS.get(n["id"])) != (n["version"], n["size"], n["sha256"])]
+        if wrong:
+            print(f"needs of {address} left out, not the mirror's files: {wrong}", file=sys.stderr)
+        else:
+            out[address] = needs
+    return out
+
 
 def numbers(tag):
     """The numbers of a tag in order (v0.48.16 is 0, 48, 16), as the launcher reads them."""
@@ -191,10 +254,11 @@ def main():
             found = None
         if found:
             items.append({"id": id_, **found})
+    needs = needs_now(items)
     if len(sys.argv) > 2 and os.path.exists(sys.argv[2]):
         try:
             current = json.load(open(sys.argv[2], encoding="utf-8"))
-            if current.get("items") == items and current.get("tested") == TESTED and current.get("servers", []) == SERVERS and current.get("min_launcher", {}) == MIN_LAUNCHER and current.get("open") == OPEN:
+            if current.get("items") == items and current.get("tested") == TESTED and current.get("servers", []) == SERVERS and current.get("min_launcher", {}) == MIN_LAUNCHER and current.get("open") == OPEN and current.get("needs", {}) == needs:
                 print("same")
                 return
         except Exception:
@@ -210,6 +274,8 @@ def main():
     if MIN_LAUNCHER:
         manifest["min_launcher"] = MIN_LAUNCHER
     manifest["open"] = OPEN
+    if needs:
+        manifest["needs"] = needs
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=1)
         f.write("\n")
