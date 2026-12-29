@@ -104,7 +104,7 @@ OPEN = []
 # it itself. It goes out only while every line is the very file the mirror keeps (needs_now).
 NEEDS = {'https://linkoarst-murchat.ru/linkoarts/rp': {'format': 1,
                                                'address': 'https://linkoarst-murchat.ru/linkoarts/rp',
-                                               'issued': 1798556321,
+                                               'issued': 1798559828,
                                                'items': [{'id': 'build',
                                                           'version': 'v0.55.0-online',
                                                           'size': 32266778,
@@ -139,9 +139,9 @@ NEEDS = {'https://linkoarst-murchat.ru/linkoarts/rp': {'format': 1,
                                                           'why': {'ru': 'Редактор персонажа',
                                                                   'en': 'The character editor'}},
                                                          {'id': 'launcher',
-                                                          'version': 'launcher-online-v0.8.55',
-                                                          'size': 22994944,
-                                                          'sha256': '67b60bdbb289a965f34f4b2a563e8fc41a751a39ee346c7952c29e02e53d0adc',
+                                                          'version': 'launcher-online-v0.8.56',
+                                                          'size': 22998528,
+                                                          'sha256': '1153aec459b0c56cf056f41d72757a5f0c08329293c76986e1119ec38bbee21a',
                                                           'why': {'ru': 'Лаунчер, с которым пускает сервер',
                                                                   'en': 'The launcher this server is for'}}]}}
 
