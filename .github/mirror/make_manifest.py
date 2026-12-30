@@ -47,7 +47,7 @@ ITEMS = [
     # LinkoArts' own release of Modmee's editor, whole (the build's table names its very file).
     ("mod:modmee-linkoarts", "linkoovosh/LA-Port", "modmee-linkoarts-", "LinkoArts-Modmee-", ".zip"),
     # The newest one, for the build of LinkoArts Launcher Online; the line above keeps the one the
-    # single-player build 0.53 names (SOLO_EDITOR).
+    # single-player build 0.55 names (SOLO_EDITOR).
     ("mod:modmee-linkoarts-next", "linkoovosh/LA-Port", "modmee-linkoarts-", "LinkoArts-Modmee-", ".zip"),
     ("mod:protagonist-swap", "Sweet-Victory/protagonist-swap-mod", "", "ProtagonistSwapMod-", ".zip"),
     # Since 1.1.0 a ZIP (ViceMon-v<version>-win64.zip) with its LICENSE and THIRD_PARTY_NOTICES.md.
@@ -92,10 +92,10 @@ MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48"}
 # The build kept as mod:build-rp, the one the single-player launcher 0.8.48 asks for (the owner's word
 # of 27 Dec 2026). MIN_LAUNCHER keeps the online launcher 0.8.47 off it: it takes 0.52.0 from GitHub.
 # The next online build gets a name of its own.
-ONLINE_BUILD = "v0.53.0"
+ONLINE_BUILD = "v0.55.0"
 
-# The editor the single-player build 0.53 names in its table: the mirror keeps that very file.
-SOLO_EDITOR = "modmee-linkoarts-0.42.4-2"
+# The editor the single-player build 0.55 names in its table: the mirror keeps that very file.
+SOLO_EDITOR = "modmee-linkoarts-0.42.4-5"
 
 # Servers beside RP that are open to everyone: empty while the normal online is "soon".
 OPEN = []
