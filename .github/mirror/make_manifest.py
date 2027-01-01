@@ -92,7 +92,7 @@ MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48"}
 # The build kept as mod:build-rp, the one the single-player launcher 0.8.48 asks for (the owner's word
 # of 27 Dec 2026). MIN_LAUNCHER keeps the online launcher 0.8.47 off it: it takes 0.52.0 from GitHub.
 # The next online build gets a name of its own.
-ONLINE_BUILD = "v0.55.0"
+ONLINE_BUILD = "v0.55.1"
 
 # The editor the single-player build 0.55 names in its table: the mirror keeps that very file.
 SOLO_EDITOR = "modmee-linkoarts-0.42.4-5"
@@ -104,11 +104,11 @@ OPEN = []
 # it itself. It goes out only while every line is the very file the mirror keeps (needs_now).
 NEEDS = {'https://linkoarst-murchat.ru/linkoarts/rp': {'format': 1,
                                                'address': 'https://linkoarst-murchat.ru/linkoarts/rp',
-                                               'issued': 1798559828,
+                                               'issued': 1798842678,
                                                'items': [{'id': 'build',
-                                                          'version': 'v0.55.0-online',
-                                                          'size': 32266778,
-                                                          'sha256': '1e50245fcebc61a8c810aae461f7af07a48f7370286c3c72418a1aa396458b4f',
+                                                          'version': 'v0.55.1-online',
+                                                          'size': 32272988,
+                                                          'sha256': '498d737a0e3bcc26581fb50e251aa5cb6eecb38acc8af6e5976b5e17edca2a0b',
                                                           'why': {'ru': 'Сборка для РП и онлайна',
                                                                   'en': 'The build for RP and online'}},
                                                          {'id': 'kerosene-multi',
