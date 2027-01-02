@@ -86,7 +86,7 @@ SERVERS = [
 
 # The oldest launcher each build is for, from that build on (read by launcher 0.8.47 and newer): an
 # older one stays with the build before it. For example {"v0.53.0": "0.8.50"}.
-MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48", "v0.56.0": "0.8.61"}
+MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48", "v0.56.0": "0.8.61", "v0.56.0-online": "0.8.61"}
 
 
 # The build kept as mod:build-rp, the one the single-player launcher 0.8.48 asks for (the owner's word
@@ -104,17 +104,17 @@ OPEN = []
 # it itself. It goes out only while every line is the very file the mirror keeps (needs_now).
 NEEDS = {'https://linkoarst-murchat.ru/linkoarts/rp': {'format': 1,
                                                'address': 'https://linkoarst-murchat.ru/linkoarts/rp',
-                                               'issued': 1798842678,
+                                               'issued': 1798877834,
                                                'items': [{'id': 'build',
-                                                          'version': 'v0.55.1-online',
-                                                          'size': 32272988,
-                                                          'sha256': '498d737a0e3bcc26581fb50e251aa5cb6eecb38acc8af6e5976b5e17edca2a0b',
+                                                          'version': 'v0.56.0-online',
+                                                          'size': 34225717,
+                                                          'sha256': 'be2b0e39e41a2d390d6df457bda22e291b962a8ffd841d7a759c0ab9bae07603',
                                                           'why': {'ru': 'Сборка для РП и онлайна',
                                                                   'en': 'The build for RP and online'}},
                                                          {'id': 'kerosene-multi',
-                                                          'version': 'v1.1.1-linkoarts.41',
-                                                          'size': 4483025,
-                                                          'sha256': '65d773dff60a537c6e59370483a528e9dd68164dc6426975a2b5bc40ffc5bd10',
+                                                          'version': 'v1.1.1-linkoarts.43',
+                                                          'size': 4606245,
+                                                          'sha256': '42208e10b938e686333ebc0b4996ba33a7bf36d7acef6baed85f45a426fe8816',
                                                           'why': {'ru': 'Сетевая игра: без неё на сервер не '
                                                                         'войти',
                                                                   'en': 'The online mod: no server without '
@@ -124,8 +124,7 @@ NEEDS = {'https://linkoarst-murchat.ru/linkoarts/rp': {'format': 1,
                                                           'size': 6827239,
                                                           'sha256': '5f178c99db88a3d3796814e607b5daab0225ffc056f7988639e575cb56e45979',
                                                           'why': {'ru': 'Загружает онлайн-мод в игру',
-                                                                  'en': 'Loads the online mod into the '
-                                                                        'game'}},
+                                                                  'en': 'Loads the online mod into the game'}},
                                                          {'id': 'vise',
                                                           'version': 'v0.9.1',
                                                           'size': 15568918,
@@ -139,9 +138,9 @@ NEEDS = {'https://linkoarst-murchat.ru/linkoarts/rp': {'format': 1,
                                                           'why': {'ru': 'Редактор персонажа',
                                                                   'en': 'The character editor'}},
                                                          {'id': 'launcher',
-                                                          'version': 'launcher-online-v0.8.56',
-                                                          'size': 22998528,
-                                                          'sha256': '1153aec459b0c56cf056f41d72757a5f0c08329293c76986e1119ec38bbee21a',
+                                                          'version': 'launcher-online-v0.8.61',
+                                                          'size': 23114240,
+                                                          'sha256': 'ccc4f301eeee0001f23e96dcaf83b4df499d3b452b9b0d56b2282d8b2205e673',
                                                           'why': {'ru': 'Лаунчер, с которым пускает сервер',
                                                                   'en': 'The launcher this server is for'}}]}}
 
