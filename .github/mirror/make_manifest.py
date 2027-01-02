@@ -86,13 +86,13 @@ SERVERS = [
 
 # The oldest launcher each build is for, from that build on (read by launcher 0.8.47 and newer): an
 # older one stays with the build before it. For example {"v0.53.0": "0.8.50"}.
-MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48"}
+MIN_LAUNCHER = {"v0.52.0": "0.8.47", "v0.53.0": "0.8.48", "v0.56.0": "0.8.61"}
 
 
 # The build kept as mod:build-rp, the one the single-player launcher 0.8.48 asks for (the owner's word
 # of 27 Dec 2026). MIN_LAUNCHER keeps the online launcher 0.8.47 off it: it takes 0.52.0 from GitHub.
 # The next online build gets a name of its own.
-ONLINE_BUILD = "v0.55.1"
+ONLINE_BUILD = "v0.56.0"
 
 # The editor the single-player build 0.55 names in its table: the mirror keeps that very file.
 SOLO_EDITOR = "modmee-linkoarts-0.42.4-5"
